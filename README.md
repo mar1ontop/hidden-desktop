@@ -8,9 +8,9 @@ Hidden is a Windows desktop app for discovering and reading manga, manhwa, and l
 
 ![Hidden home window](screenshots/main-window.jpg)
 
-### Series details and chapters
+### Manga series details (AsuraScans)
 
-![Light novel series page](screenshots/series-window.jpg)
+![AsuraScans manga series page](screenshots/series-window.jpg)
 
 ### Reader
 
@@ -48,3 +48,4 @@ Scrapers retrieve content from third-party sites, whose availability and behavio
 ## License
 
 This project is distributed under the MIT License. See [LICENSE](LICENSE).
+
