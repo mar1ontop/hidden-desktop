@@ -1,0 +1,934 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+
+    <Geometry x:Key="LucideTrashIconGeometry">M3 6 H5 H19 H21 M8 6 V4 A2 2 0 0 1 10 2 H14 A2 2 0 0 1 16 4 V6 M19 6 V20 A2 2 0 0 1 17 22 H7 A2 2 0 0 1 5 20 V6</Geometry>
+    <Geometry x:Key="LucideArrowRightIconGeometry">M5 12 H19 M12 5 L19 12 L12 19</Geometry>
+    <Geometry x:Key="LucideSquareCheckIconGeometry">M9 11 L12 14 L22 4 M21 12 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 H16</Geometry>
+    <Geometry x:Key="LucideRotateCcwIconGeometry">M3 12 A9 9 0 1 0 9 21 M3 3 V9 H9</Geometry>
+    <Geometry x:Key="LucideListChecksIconGeometry">M11 6 H21 M11 12 H21 M11 18 H21 M4 6 L5 7 L8 4 M4 12 L5 13 L8 10 M4 18 L5 19 L8 16</Geometry>
+    <Geometry x:Key="LucidePlusIconGeometry">M12 5 V19 M5 12 H19</Geometry>
+    <Geometry x:Key="LucideFolderIconGeometry">M22 19 A2 2 0 0 1 20 21 H4 A2 2 0 0 1 2 19 V5 A2 2 0 0 1 4 3 H9 L11 5 H20 A2 2 0 0 1 22 7 Z</Geometry>
+    <Geometry x:Key="LucideEyeOffIconGeometry">M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24 M1 1l22 22</Geometry>
+    <Geometry x:Key="LucideClockIconGeometry">M12 22 A10 10 0 1 0 12 2 A10 10 0 0 0 12 22 Z M12 6 V12 L16 14</Geometry>
+
+    <Style x:Key="BookmarkCmdButtonStyle" TargetType="Button">
+        <Setter Property="Height" Value="34" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextCFCFCFBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface121212Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder282828Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="17"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsPressed" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface161616Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+            </MultiTrigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface101010Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder282828Brush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder5F5F5FBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BookmarkCmdPrimaryStyle" TargetType="Button" BasedOn="{StaticResource BookmarkCmdButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface161616Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Style.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsPressed" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface151515Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputActiveBorderBrush}" />
+            </MultiTrigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputActiveBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BookmarkCmdIconStyle" TargetType="Button">
+        <Setter Property="Width" Value="34" />
+        <Setter Property="MinWidth" Value="34" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextCFCFCFBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="17"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Margin="{TemplateBinding Padding}"
+                                          RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsPressed" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+            </MultiTrigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface111111Brush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder5F5F5FBrush}" />
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BookmarkCmdIconSecondaryStyle" TargetType="Button" BasedOn="{StaticResource BookmarkCmdIconStyle}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeText7A7A7ABrush}" />
+        <Style.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsPressed" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder232323Brush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+            </MultiTrigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface111111Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder232323Brush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder5F5F5FBrush}" />
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BookmarkCmdIconDangerStyle" TargetType="Button" BasedOn="{StaticResource BookmarkCmdIconStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource ThemeStatusErrorMutedBrush}" />
+        <Style.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsPressed" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface151515Brush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeStatusErrorBrush}" />
+            </MultiTrigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeStatusErrorBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder5F5F5FBrush}" />
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BookmarkCmdSecondaryStyle" TargetType="Button" BasedOn="{StaticResource BookmarkCmdButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface101010Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder232323Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextA9A9A9Brush}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Style.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsPressed" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface121212Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+            </MultiTrigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputActiveBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BookmarkCmdDangerStyle" TargetType="Button" BasedOn="{StaticResource BookmarkCmdButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder292929Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeStatusErrorMutedBrush}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Style.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsPressed" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface151515Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeStatusErrorBrush}" />
+            </MultiTrigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeStatusErrorBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputActiveBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BookmarkCmdToggleStyle" TargetType="ToggleButton">
+        <Setter Property="Height" Value="34" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder292929Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="17"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Margin="{TemplateBinding Padding}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True" />
+                                <Condition Property="IsChecked" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True" />
+                                <Condition Property="IsChecked" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder5F5F5FBrush}" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsPressed" Value="True" />
+                                <Condition Property="IsChecked" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface111111Brush}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsChecked" Value="True" />
+                                <Condition Property="IsPressed" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeBorder333333Brush}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsPressed" Value="True" />
+                                <Condition Property="IsChecked" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface151515Brush}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </MultiTrigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BookmarkCmdToggleEmphasisStyle" TargetType="ToggleButton" BasedOn="{StaticResource BookmarkCmdToggleStyle}">
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="17"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Margin="{TemplateBinding Padding}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True" />
+                                <Condition Property="IsChecked" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True" />
+                                <Condition Property="IsChecked" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsPressed" Value="True" />
+                                <Condition Property="IsChecked" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface111111Brush}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsChecked" Value="True" />
+                                <Condition Property="IsPressed" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsPressed" Value="True" />
+                                <Condition Property="IsChecked" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface151515Brush}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </MultiTrigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BookmarkSearchClearButtonStyle" TargetType="Button">
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeText7A7A7ABrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="10"
+                            SnapsToDevicePixels="True">
+                        <Viewbox Width="9" Height="9" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path Data="{StaticResource LucideXIconGeometry}" Stroke="{TemplateBinding Foreground}" StrokeThickness="2.5" Stretch="Uniform" />
+                        </Viewbox>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface222222Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface222222Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BookmarkToolbarSearchBoxStyle" TargetType="TextBox">
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder292929Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="34,0,34,0" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Grid>
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="17" />
+                        <Viewbox Width="13" Height="13" HorizontalAlignment="Left" Margin="12,0,0,0" IsHitTestVisible="False" Opacity="0.75">
+                            <Path Data="{StaticResource LucideSearchIconGeometry}" Style="{StaticResource LucideIconPathStyle}" />
+                        </Viewbox>
+                        <ScrollViewer x:Name="PART_ContentHost"
+                                      Margin="{TemplateBinding Padding}"
+                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <TextBlock x:Name="Watermark"
+                                   Text="{TemplateBinding Tag}"
+                                   Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                   Margin="34,0,34,0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False"
+                                   Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="Text" Value="" />
+                                <Condition Property="IsKeyboardFocusWithin" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Watermark" Property="Visibility" Value="Visible" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True" />
+                                <Condition Property="IsKeyboardFocusWithin" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
+                        </MultiTrigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeInputActiveBorderBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BookmarkToolbarComboStyle" TargetType="ComboBox">
+        <Setter Property="Height" Value="34" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder292929Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="8,0,22,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid SnapsToDevicePixels="True">
+                        <ToggleButton x:Name="ToggleButton"
+                                      OverridesDefaultStyle="True"
+                                      Background="{TemplateBinding Background}"
+                                      BorderBrush="{TemplateBinding BorderBrush}"
+                                      BorderThickness="1"
+                                      Focusable="False"
+                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="PillRoot"
+                                            Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                            CornerRadius="6"
+                                            SnapsToDevicePixels="True">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="22" />
+                                            </Grid.ColumnDefinitions>
+                                            <ContentPresenter Margin="{Binding Padding, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                              VerticalAlignment="Center"
+                                                              HorizontalAlignment="Left"
+                                                              Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                              ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                              ContentTemplateSelector="{Binding ItemTemplateSelector, RelativeSource={RelativeSource AncestorType=ComboBox}}">
+                                                <ContentPresenter.Resources>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                                        <Setter Property="TextWrapping" Value="NoWrap" />
+                                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                                    </Style>
+                                                </ContentPresenter.Resources>
+                                            </ContentPresenter>
+                                            <Path Grid.Column="1"
+                                                  Data="M0,0 L3,3 L6,0"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                  StrokeThickness="1.2"
+                                                  Width="6"
+                                                  Height="4"
+                                                  Stretch="Uniform"
+                                                  VerticalAlignment="Center"
+                                                  HorizontalAlignment="Center"
+                                                  Opacity="0.6" />
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <MultiTrigger>
+                                            <MultiTrigger.Conditions>
+                                                <Condition Property="IsMouseOver" Value="True" />
+                                                <Condition Property="IsChecked" Value="False" />
+                                            </MultiTrigger.Conditions>
+                                            <Setter TargetName="PillRoot" Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
+                                        </MultiTrigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="PillRoot" Property="BorderBrush" Value="{DynamicResource ThemeInputActiveBorderBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <Popup x:Name="PART_Popup"
+                               Placement="Bottom"
+                               IsOpen="{TemplateBinding IsDropDownOpen}"
+                               AllowsTransparency="True"
+                               Focusable="False"
+                               VerticalOffset="2"
+                               PopupAnimation="Fade">
+                            <Border Background="{DynamicResource ThemeSurface0D0D0DBrush}"
+                                    BorderBrush="{DynamicResource ThemeBorder292929Brush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                    MaxHeight="280"
+                                    Padding="4">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel IsItemsHost="True"
+                                                KeyboardNavigation.DirectionalNavigation="Contained" />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputActiveBorderBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BookmarkToolbarComboItemStyle" TargetType="ComboBoxItem">
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface0D0D0DBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+        <Setter Property="Padding" Value="8,5" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="4">
+                        <ContentPresenter Margin="2,0,2,0" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface111111Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeBorder2A2A2ABrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BookmarkToolbarComboProminentStyle" TargetType="ComboBox" BasedOn="{StaticResource BookmarkToolbarComboStyle}">
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
+    </Style>
+
+    <Style x:Key="BookmarkCmdDividerStyle" TargetType="Border">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Background" Value="{DynamicResource ThemeBorder292929Brush}" />
+        <Setter Property="Margin" Value="8,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="BookmarkSelectionBadgeStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+
+    <Style x:Key="BookmarkUnreadCardBadgeStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource ThemeUnreadBadgeSurfaceBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="MinWidth" Value="20" />
+        <Setter Property="Padding" Value="7,0" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="UseLayoutRounding" Value="True" />
+    </Style>
+
+    <Style x:Key="BookmarkUnreadNavBadgeStyle" TargetType="Border" BasedOn="{StaticResource BookmarkUnreadCardBadgeStyle}">
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="MinWidth" Value="20" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+
+
+    <Style x:Key="BookmarkSectionPillButtonStyle" TargetType="Button">
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextA9A9A9Brush}" />
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface101010Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder232323Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="17"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Margin="{TemplateBinding Padding}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface0D0D0DBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BookmarkSectionPillActiveStyle" TargetType="Button" BasedOn="{StaticResource BookmarkSectionPillButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource ThemeBorder333333Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputActiveBorderBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+
+    <Style x:Key="BookmarkStatusSegmentButtonStyle" TargetType="Button">
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeText7A7A7ABrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="15"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Margin="{TemplateBinding Padding}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface0D0D0DBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BookmarkStatusSegmentActiveStyle" TargetType="Button" BasedOn="{StaticResource BookmarkStatusSegmentButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource ThemeBorder333333Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+
+    <Style x:Key="BookmarkToolbarButtonStyle" TargetType="Button" BasedOn="{StaticResource BookmarkCmdButtonStyle}" />
+    <Style x:Key="BookmarkToolbarPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource BookmarkCmdPrimaryStyle}" />
+    <Style x:Key="BookmarkToolbarDangerButtonStyle" TargetType="Button" BasedOn="{StaticResource BookmarkCmdDangerStyle}" />
+    <Style x:Key="BookmarkToolbarTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource BookmarkToolbarSearchBoxStyle}" />
+
+
+    <Style x:Key="BookmarkSidebarHeaderStyle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ThemeText7A7A7ABrush}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="8,16,0,6" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="BookmarkSidebarAddBtnStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="border"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="10"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource ThemeSurface161616Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource ThemeBorder292929Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource ThemeSurface161616Brush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BookmarkSidebarItemStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextA9A9A9Brush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="12,6,12,6" />
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Margin" Value="0,2,0,2" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="border"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="Transparent"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter x:Name="contentPresenter"
+                                          Focusable="False"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource ThemeSurface181818Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BookmarkSidebarItemActiveStyle" TargetType="Button" BasedOn="{StaticResource BookmarkSidebarItemStyle}">
+        <Setter Property="Background" Value="{DynamicResource ThemeSurface181818Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="border"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{DynamicResource ThemeBorder2A2A2ABrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="0"
+                            SnapsToDevicePixels="True">
+                        <Grid>
+                            <Border Width="3"
+                                    HorizontalAlignment="Left"
+                                    CornerRadius="1.5"
+                                    Margin="6,8,0,8"
+                                    Background="{DynamicResource AccentGradientBrush}" />
+                            <ContentPresenter x:Name="contentPresenter"
+                                              Margin="12,6,12,6"
+                                              Focusable="False"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource ThemeSurface222222Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

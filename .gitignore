@@ -1,0 +1,151 @@
+# --- User-requested ignores ---
+node_modules/
+dist/
+# Only ignore a root-level /build output dir — not scripts/build tooling
+/build/
+.cache/
+.artifacts/
+coverage/
+
+*.log
+.env
+.env.local
+.env.*
+!.env.example
+!.env.*.example
+supabase/scripts/.discord-bot-token
+.DS_Store
+Thumbs.db
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+test_venv_extraction/
+hidden-venv.zip
+pyinstaller_work/
+
+# --- .NET / WPF ---
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.wpftmp.csproj
+project.lock.json
+project.fragment.lock.json
+artifacts/
+*.nupkg
+
+# --- Build & publish outputs ---
+publish/
+obfuscated_build/
+releases/*.exe
+releases/*.zip
+releases/*.nupkg
+build.log
+build_warnings.log
+build_output.txt
+build_release.log
+build_fix*.log
+build_agent*.log
+e2e_ambient_fix*.log
+run_fix_build.ps1
+_build_out/
+rewrite/**/temp_check/
+publish_local/
+pyarmor.bug.log
+smoke_results.txt
+
+# --- Runtime caches & local app data ---
+image_cache/
+*.pid
+
+# --- Secrets & user-specific runtime data (never commit) ---
+data/config.json
+data/secrets.local.json
+data/session.json
+data/bookmarks.json
+data/bookmarks_anime.json
+data/download_queue.json
+data/read_history.json
+data/reading_progress.json
+data/*.bak
+data/*.corrupt
+data/offline_chapters/**/*.bak
+data/offline_chapters/**/*.corrupt
+data/offline_chapters.json
+data/offline_chapters/
+dev/config.json
+dev/bookmarks.json
+dev/read_history.json
+# Generated registry scratch (recreate: python tools/registry/sync_site_registry.py)
+tools/audit/registry_sync.json
+
+# Keep example/template files
+!data/secrets.local.json.example
+!data/config.json.example
+
+# --- Local databases & bundled tool runtimes (not needed to build the app) ---
+tools/mysql/
+tools/supabase/
+.tools/
+
+# --- IDE / editor ---
+.vscode/
+.idea/
+*.swp
+*~
+
+# --- OS ---
+Desktop.ini
+ehthumbs.db
+
+# --- Temp projects ---
+temp_check/
+supabase/.temp/
+rewrite/**/temp_check/
+# Local test/build noise
+backend/scraper_all_test_results.txt
+**/Nf10.Desktop_*_wpftmp.csproj
+rewrite/build-out.txt
+rewrite/build-result.txt
+rewrite/physics-test.txt
+rewrite/test-results-after.txt
+rewrite/**/build*.txt
+rewrite/**/test-results*.txt
+.artifacts_perf_rg.txt
+debug-*.log
+TestTrust.cs
+TestZip.cs
+
+# One-off agent session scratch (archive under docs/archive if keeping)
+agents/
+
+# Desktop project should not host audit/bugfix scratch notes
+rewrite/Nf10.Desktop/*.md
+!rewrite/Nf10.Desktop/README.md
+
+# --- Test results ---
+TestResults/
+**/TestResults/
+
+# --- Virtual environments & portable runtimes ---
+hidden-venv/
+.venv_portable/
+.venv-stage-*/
+
+# --- Release packages & scratch folders ---
+releases/
+prev_releases/
+plans/
+all_code.txt
+TestPlayerRunner/
+
+# Internal audit reports (not for public release)
+docs/full-audit-report.md

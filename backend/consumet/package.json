@@ -1,0 +1,19 @@
+{
+  "name": "consumet",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@consumet/extensions": "1.8.8"
+  },
+  "overrides": {
+    "undici": "7.29.0"
+  }
+}

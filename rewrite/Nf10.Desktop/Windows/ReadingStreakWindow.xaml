@@ -1,0 +1,190 @@
+<Window x:Class="Nf10.Desktop.ReadingStreakWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
+        Title="Reading streak"
+        Width="560"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="Transparent"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        Loaded="OnLoaded"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <Border x:Name="ChromeRoot"
+            Style="{DynamicResource ModalChromeBorderStyle}"
+            Background="{DynamicResource ThemeSurface111111Brush}"
+            Padding="32,30,32,30"
+            ClipToBounds="True"
+            RenderTransformOrigin="0.5,0.5">
+        <Border.RenderTransform>
+            <TransformGroup>
+                <ScaleTransform x:Name="ChromeEntryScale" ScaleX="1" ScaleY="1" />
+                <TranslateTransform x:Name="ChromeEntryTranslate" Y="0" />
+            </TransformGroup>
+        </Border.RenderTransform>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0"
+                    Background="{DynamicResource ThemeSurface0D0D0DBrush}"
+                    BorderBrush="{DynamicResource ThemeBorder232323Brush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="18,16">
+            <Grid MouseLeftButtonDown="OnTitleBarMouseDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="84" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border x:Name="StreakIconSurface"
+                        Width="68"
+                        Height="68"
+                        CornerRadius="34"
+                        Background="{DynamicResource ThemeSurface161616Brush}"
+                        BorderBrush="{DynamicResource ThemeAccentBrush}"
+                        BorderThickness="1.5"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="🔥"
+                                FontSize="30"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="0,-1,0,0" />
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="CONSISTENCY MILESTONE"
+                               FontSize="10"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource ThemeText7A7A7ABrush}" />
+                    <TextBlock Text="Keep the chain alive"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource ThemeTextF2F2F2Brush}"
+                               Margin="0,2,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                        <TextBlock x:Name="DaysText"
+                                    Text="5 days"
+                                    FontSize="42"
+                                    FontWeight="Bold"
+                                    Foreground="{DynamicResource ThemeAccentBrush}"
+                                    VerticalAlignment="Center" />
+                        <Border Margin="8,0,0,0"
+                                Padding="8,3"
+                                CornerRadius="9"
+                                Background="{DynamicResource ThemeSurface202020Brush}"
+                                BorderBrush="{DynamicResource ThemeBorder333333Brush}"
+                                BorderThickness="1"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="TierText"
+                                       Text="Flame"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource ThemeTextCFCFCFBrush}" />
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+            </Border>
+
+            <TextBlock x:Name="SubtitleText"
+                        Grid.Row="1"
+                       FontSize="13"
+                       Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                       TextWrapping="Wrap"
+                       Margin="2,20,2,0" />
+
+            <Border Grid.Row="2"
+                    Margin="0,22,0,0"
+                    Padding="18,16"
+                    Background="{DynamicResource ThemeSurface111111Brush}"
+                    BorderBrush="{DynamicResource ThemeBorder333333Brush}"
+                    BorderThickness="1"
+                    CornerRadius="10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="BEST STREAK"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource ThemeText7A7A7ABrush}" />
+                        <TextBlock x:Name="BestValueText"
+                                   Margin="0,5,0,0"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}" />
+                    </StackPanel>
+                    <Border Grid.Column="1"
+                            Margin="18,0"
+                            Background="{DynamicResource ThemeBorder292929Brush}" />
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="NEXT TIER"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource ThemeText7A7A7ABrush}" />
+                        <TextBlock x:Name="NextMilestoneText"
+                                   Margin="0,5,0,0"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <CheckBox x:Name="DontShowAgainCheck"
+                      Grid.Row="3"
+                      Margin="2,18,0,0"
+                      Content="Don't show this celebration again"
+                      automation:AutomationProperties.Name="Don't show reading streak popup again"
+                      Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                      FontSize="12"
+                      Style="{DynamicResource DarkCheckBoxStyle}" />
+
+            <StackPanel Grid.Row="4"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        Margin="0,26,0,0">
+                <Button x:Name="ViewProfileButton"
+                        Content="View profile"
+                        automation:AutomationProperties.Name="View reading profile"
+                        MinWidth="108"
+                        Height="40"
+                        Margin="0,0,8,0"
+                        Padding="12,0"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Cursor="Hand"
+                        Click="OnViewProfileClick"
+                        Style="{DynamicResource SharedDarkButtonStyle}" />
+                <Button x:Name="ContinueButton"
+                        Content="Keep reading"
+                        automation:AutomationProperties.Name="Keep reading and close streak popup"
+                        MinWidth="118"
+                        Height="40"
+                        Padding="12,0"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Cursor="Hand"
+                        IsDefault="True"
+                        Click="OnContinueClick"
+                        Style="{DynamicResource PrimaryLargeButtonStyle}" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

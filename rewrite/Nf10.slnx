@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Nf10.Core/Nf10.Core.csproj" />
+  <Project Path="Nf10.Desktop/Nf10.Desktop.csproj" />
+  <Project Path="Nf10.Desktop.E2ETests/Nf10.Desktop.E2ETests.csproj" />
+  <Project Path="Nf10.Desktop.PhysicsTests/Nf10.Desktop.PhysicsTests.csproj" />
+</Solution>

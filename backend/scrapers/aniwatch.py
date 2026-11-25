@@ -1,0 +1,929 @@
+
+from __future__ import annotations
+
+import base64
+import html as html_lib
+import json
+import re
+from urllib.parse import quote_plus, urljoin, urlparse
+
+from .cache import cached
+from ._cf import build_sessions, request_with_fallback
+from ._errors import CloudflareBlockedError
+from ._http import is_ssrf_blocked_url, make_soup, response_text, upgrade_cover_url
+from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
+from ._megaplay import playback_referer_for, resolve_megaplay_stream, resolve_megavid_stream
+
+
+class AniWatch:
+    SITE_TAG = "aniwatch"
+    BASE_URL = "https://aniwatchtv.ro"
+    TIMEOUT = 15
+    _REST_PREFIX = "wp-json/v1/otakuthemes/"
+    _EPISODE_REF_RE = re.compile(
+        r"^(?P<slug>.+?)__epid__(?P<epid>\d+)\s*(?:#\s*(?P<variant>sub|dub)\s*)?$",
+        re.I,
+    )
+    _KNOWN_RESOLVER_HOSTS = ("megaplay", "vidwish", "megavid", "1anime", "kisskh", "kissasian")
+
+    def __init__(self):
+        self.domain = self.BASE_URL.rstrip("/")
+        self.session, self.cf_session, _ua = build_sessions(
+            self.SITE_TAG,
+            f"{self.domain}/",
+        )
+        self.session.headers.setdefault("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        self.session.headers.setdefault("Accept-Language", "en-US,en;q=0.9")
+
+    def close(self):
+        for s in (self.session, self.cf_session):
+            if s is None:
+                continue
+            try:
+                s.close()
+            except Exception:
+                pass
+
+    def _full_url(self, path: str) -> str:
+        value = (path or "").strip()
+        if not value:
+            return ""
+        if value.startswith(("http://", "https://")):
+            return value
+        if value.startswith("//"):
+            return "https:" + value
+        return urljoin(self.domain + "/", value.lstrip("/"))
+
+    def _request(self, method: str, path_or_url: str, **kwargs):
+        url = path_or_url if str(path_or_url).startswith("http") else self._full_url(path_or_url)
+        headers = kwargs.pop("headers", {}) or {}
+        merged = {"Referer": f"{self.domain}/", "Accept-Language": "en-US,en;q=0.9"}
+        merged.update(headers)
+        kwargs["headers"] = merged
+        kwargs.setdefault("timeout", self.TIMEOUT)
+        return request_with_fallback([self.session], method, url, **kwargs)
+
+    def _get_text(self, path_or_url: str) -> str:
+        resp = self._request("GET", path_or_url)
+        resp.raise_for_status()
+        return response_text(resp)
+
+    def _get_soup(self, path_or_url: str):
+        return make_soup(self._get_text(path_or_url))
+
+    @staticmethod
+    def _unavailable_episodes(reason: str) -> dict:
+        return {"_error": {"type": "EpisodesUnavailable", "message": reason}}
+
+    @staticmethod
+    def _unavailable_playback(reason: str) -> dict:
+        return {"_error": {"type": "PlaybackUnavailable", "message": reason}}
+
+    @staticmethod
+    def _is_safe_external_url(value: object) -> bool:
+        url = str(value or "").strip()
+        return bool(url) and not is_ssrf_blocked_url(url)
+
+    def _is_safe_series_page_url(self, value: str) -> bool:
+        if not self._is_safe_external_url(value):
+            return False
+        return (urlparse(value).hostname or "").lower() == (urlparse(self.domain).hostname or "").lower()
+
+    @staticmethod
+    def _slug_from_href(href: str) -> str:
+        m = re.search(r'/anime/([^/?#]+)', href or "")
+        return m.group(1).rstrip("/") if m else ""
+
+    def _cards_from_soup(self, soup, limit: int = 48) -> list[dict]:
+        seen: set[str] = set()
+        cards: list[dict] = []
+        for a in soup.select("a[href*='/anime/']"):
+            href = a.get("href") or ""
+            slug = self._slug_from_href(href)
+            if not slug or slug in seen:
+                continue
+            seen.add(slug)
+            title = (a.get("title") or "").strip()
+            if not title:
+                title_el = a.select_one(".entry-title, h2, h3, .title")
+                title = title_el.get_text().strip() if title_el else slug.replace("-", " ").title()
+            parent_text = ""
+            node = a.parent
+            for _ in range(3):
+                if node is None:
+                    break
+                parent_text += " " + node.get_text(" ", strip=True)
+                node = getattr(node, "parent", None)
+
+            latest_ep = ""
+            ep_m = re.search(r'\b(?:Episode|Ep)\.?\s*(\d+)\b', f"{title} {parent_text}", re.I)
+            if ep_m:
+                latest_ep = f"Episode {ep_m.group(1)}"
+            else:
+                sub_m = re.search(r'\b(\d+)\s*Sub\b', parent_text, re.I)
+                if sub_m:
+                    latest_ep = f"Episode {sub_m.group(1)}"
+
+            clean_title = re.sub(r'\s+(?:Episode|Ep)\s*\d+.*$', '', title, flags=re.I).strip()
+            if clean_title:
+                title = clean_title
+
+            image = ""
+            node = a.parent
+            for _ in range(5):
+                if node is None:
+                    break
+                img_el = node.select_one("img")
+                if img_el:
+                    image = (img_el.get("data-src") or img_el.get("src") or "").strip()
+                    if image and "/loading.gif" not in image:
+                        break
+                    image = ""
+                node = getattr(node, "parent", None)
+            if not title:
+                continue
+            cards.append({"id": slug, "title": title, "image": upgrade_cover_url(image), "latestChapter": latest_ep})
+            if len(cards) >= limit:
+                break
+        return cards
+
+    @cached("aniwatch_home_v1", ttl_seconds=1800)
+    def get_home_page_sections(self):
+        updated: list[dict] = []
+        popular: list[dict] = []
+        try:
+            soup = self._get_soup(f"{self.domain}/")
+            updated = self._cards_from_soup(soup, limit=36)
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            pass
+        popular = updated[:15]
+        return {"updated": updated, "popular": popular}
+
+    def _search_via_suggestions(self, query: str) -> list[dict]:
+        resp = self._request(
+            "GET",
+            f"{self.domain}/wp-json/hianime/v1/search/suggestions?keyword={quote_plus(query)}",
+            headers={"Accept": "application/json"},
+        )
+        resp.raise_for_status()
+        data = json.loads(response_text(resp))
+        html = data.get("html") if isinstance(data, dict) else ""
+        if not html or (isinstance(data, dict) and data.get("success") is False):
+            return []
+        soup = make_soup(html)
+        cards: list[dict] = []
+        seen: set[str] = set()
+        for a in soup.select("a[href*='/anime/']"):
+            slug = self._slug_from_href(a.get("href") or "")
+            if not slug or slug in seen:
+                continue
+            seen.add(slug)
+            title_el = a.select_one("h3.film-name, .film-name")
+            title = title_el.get_text(" ", strip=True) if title_el else ""
+            if not title:
+                title = (a.get("title") or "").strip()
+            if not title:
+                img_alt = a.select_one("img[alt]")
+                title = (img_alt.get("alt") or "").strip() if img_alt else ""
+            if not title:
+                title = slug.replace("-", " ").title()
+            img_el = a.select_one("img")
+            image = ""
+            if img_el is not None:
+                image = (img_el.get("data-src") or img_el.get("src") or "").strip()
+            cards.append({
+                "id": slug,
+                "title": title,
+                "image": upgrade_cover_url(image),
+                "latestChapter": "",
+            })
+            if len(cards) >= 40:
+                break
+        return cards
+
+    def search_manga(self, query: str):
+        q = (query or "").strip()
+        if not q:
+            return []
+        try:
+            try:
+                cards = self._search_via_suggestions(q)
+            except Exception:
+                cards = []
+            try:
+                soup = self._get_soup(f"{self.domain}/?s={quote_plus(q)}")
+                _seen_ids = {card.get("id") for card in cards}
+                cards.extend(
+                    card for card in self._cards_from_soup(soup, limit=40)
+                    if card.get("id") not in _seen_ids
+                )
+            except Exception:
+                pass
+            tokens = [t for t in re.split(r'\s+', q.lower()) if len(t) > 1]
+
+            def rank(c: dict) -> tuple:
+                t = f"{c.get('title', '')} {c.get('id', '')}".lower()
+                miss = sum(1 for tok in tokens if tok not in t)
+                return (miss, c.get("title") or "")
+
+            cards.sort(key=rank)
+            if tokens:
+                cards = [
+                    c for c in cards
+                    if any(tok in (str(c.get("title") or "") + " " + str(c.get("id") or "")).lower() for tok in tokens)
+                ]
+            return cards
+        except Exception:
+            return []
+
+    @staticmethod
+    def _episode_sort_key(episode: dict) -> float:
+        match = re.search(r"(?:episode|ep)?\s*(\d+(?:\.\d+)?)", str(episode.get("name") or ""), re.I)
+        try:
+            return float(match.group(1)) if match else -1.0
+        except (TypeError, ValueError):
+            return -1.0
+
+    @staticmethod
+    def _declared_series_audio_variant(manga_id: object) -> str:
+        slug = str(manga_id or "").strip().strip("/").lower()
+        return "dub" if re.search(r"(?:^|-)dub(?:bed)?$", slug) else "sub"
+
+    @classmethod
+    def _episode_audio_variant(cls, chapter_id: object, manga_id: object) -> str:
+        episode_slug = str(chapter_id or "").strip().strip("/").lower()
+        pinned = re.search(r"#\s*(sub|dub)\s*$", episode_slug)
+        if pinned:
+            return pinned.group(1)
+        if re.search(r"(?:^|-)dub(?:bed)?(?:-|$)", episode_slug):
+            return "dub"
+        return cls._declared_series_audio_variant(manga_id)
+
+    @classmethod
+    def _parse_episode_ref(cls, chapter_id: object) -> tuple[str, str, str]:
+        match = cls._EPISODE_REF_RE.match(str(chapter_id or "").strip().strip("/"))
+        if not match:
+            return "", "", ""
+        return (
+            match.group("slug") or "",
+            match.group("epid") or "",
+            (match.group("variant") or "").lower(),
+        )
+
+    @staticmethod
+    def _anime_id_from_series_html(html: str, manga_id: str) -> str:
+        markup = html or ""
+        mid = str(manga_id or "").strip().strip("/")
+        if mid:
+            declared: list[str] = []
+            for tag in re.findall(r'<link[^>]+rel=["\']canonical["\'][^>]*>', markup, re.I):
+                href = re.search(r'href=["\']([^"\']+)["\']', tag, re.I)
+                if href:
+                    declared.append(href.group(1))
+            og_tag = re.search(r'<meta[^>]+property=["\']og:url["\'][^>]*>', markup, re.I)
+            if og_tag:
+                content = re.search(r'content=["\']([^"\']+)["\']', og_tag.group(0), re.I)
+                if content:
+                    declared.append(content.group(1))
+            if declared and not any(f"/anime/{mid}" in str(url) for url in declared):
+                return ""
+        match = re.search(r'data-anime-?id=["\'](\d+)["\']', markup)
+        return match.group(1) if match else ""
+
+    def _rest_json(self, path: str) -> dict:
+        url = f"{self.domain}/{self._REST_PREFIX}{path.lstrip('/')}"
+        resp = self._request("GET", url, headers={"Accept": "application/json"})
+        resp.raise_for_status()
+        data = json.loads(response_text(resp))
+        return data if isinstance(data, dict) else {}
+
+    @staticmethod
+    def _rest_episode_rows(rest_html: object) -> list[dict]:
+        rows: list[dict] = []
+        seen: set[tuple[str, str]] = set()
+        for tag in re.findall(
+            r'<a[^>]*class=(?:"[^"]*ep-item[^"]*"|\'[^\']*ep-item[^\']*\')[^>]*>', str(rest_html or ""), re.I
+        ):
+            number = re.search(r'data-number=["\']?(\d+(?:\.\d+)?)["\']?', tag, re.I)
+            epid = re.search(r'data-id=["\']?(\d+)["\']?', tag, re.I)
+            href = re.search(r'href=["\']([^"\']+)["\']', tag, re.I)
+            if not (number and epid and href):
+                continue
+            slug = href.group(1).rstrip("/").split("/")[-1]
+            key = (slug, epid.group(1))
+            if not slug or key in seen:
+                continue
+            seen.add(key)
+            rows.append({
+                "number": number.group(1),
+                "episode_id": epid.group(1),
+                "slug": slug,
+                "href": href.group(1),
+            })
+        return rows
+
+    def _episodes_from_rest_rows(
+        self, rows: list[dict], manga_id: str, episode_label_suffix: str
+    ) -> list[dict]:
+        episodes: list[dict] = []
+        prefix = f"{(manga_id or '').strip().strip('/').lower()}-episode-"
+        for row in rows:
+            if prefix != "-episode-" and not row["slug"].lower().startswith(prefix):
+                continue
+            href = row["href"]
+            episodes.append({
+                "id": f"{row['slug']}__epid__{row['episode_id']}",
+                "name": f"Episode {row['number']} - {episode_label_suffix}",
+                "url": href if href.startswith("http") else self._full_url(href),
+            })
+        episodes.sort(key=self._episode_sort_key, reverse=True)
+        return episodes
+
+    def _server_embeds(self, servers_html: object, variant: str) -> list[str]:
+        grouped: dict[str, list[str]] = {"sub": [], "dub": [], "": []}
+        for tag in re.findall(
+            r'<[^>]*class=(?:"[^"]*server-item[^"]*"|\'[^\']*server-item[^\']*\')[^>]*>', str(servers_html or ""), re.I
+        ):
+            dtype_match = re.search(r'data-type=["\']([^"\']+)["\']', tag, re.I)
+            dtype = (dtype_match.group(1) if dtype_match else "").strip().lower()
+            if variant in ("sub", "dub") and dtype != variant:
+                continue
+            hash_match = re.search(r'data-hash=["\']([^"\']+)["\']', tag, re.I)
+            if not hash_match:
+                continue
+            try:
+                clean = re.sub(r"\s+", "", html_lib.unescape(hash_match.group(1)))
+                clean += "=" * (-len(clean) % 4)
+                decoded = base64.b64decode(clean, validate=True).decode("utf-8", errors="ignore").strip()
+            except (ValueError, UnicodeError):
+                continue
+            candidate = self._normalize_embed_url(decoded)
+            if not candidate or any(candidate in group for group in grouped.values()):
+                continue
+            grouped[dtype if dtype in ("sub", "dub") else ""].append(candidate)
+        ordered: list[str] = []
+        for key in ((variant,) if variant in ("sub", "dub") else ("sub", "dub", "")):
+            group = grouped[key]
+            group.sort(
+                key=lambda url: (
+                    0 if any(host in url.lower() for host in self._KNOWN_RESOLVER_HOSTS) else 1
+                )
+            )
+            ordered.extend(group)
+        return ordered
+
+    def get_manga_details(self, manga_id: str):
+        mid = (manga_id or "").strip().strip("/")
+        try:
+            html = self._get_text(f"{self.domain}/anime/{mid}/")
+            soup = make_soup(html)
+            title_el = soup.select_one("h1.entry-title, h1, h2.film-name, .film-name")
+            title = title_el.get_text().strip() if title_el else mid.replace("-", " ").title()
+            image = ""
+            og_img = soup.select_one('meta[property="og:image"]')
+            if og_img:
+                image = (og_img.get("content") or "").strip()
+
+            if not image or "150x150" in image:
+                img_el = soup.select_one(".film-poster img, .poster img, .entry-thumbnail img")
+                if img_el:
+                    src = (img_el.get("data-src") or img_el.get("src") or "").strip()
+                    if src and not src.startswith("data:image"):
+                        image = src
+            desc_el = soup.select_one(".entry-content p, .description, .overview, .film-description")
+            description = desc_el.get_text().strip() if desc_el else ""
+            tags = first_nonempty(
+                from_labeled_rows(soup),
+                from_link_selectors(soup, ["a[href*='/genre/']", ".genres a"]),
+                from_ld_json(soup),
+            )
+            description = append_marker(description, tags, max_chars=0)
+            return {"id": mid, "title": title, "description": description,
+                    "image": upgrade_cover_url(image), "source": self.SITE_TAG}
+        except Exception:
+            return {"id": mid, "title": mid.replace("-", " ").title(), "description": "",
+                    "image": "", "source": self.SITE_TAG}
+
+    def get_chapters(self, manga_id: str):
+        mid = (manga_id or "").strip().strip("/")
+        audio_variant = self._declared_series_audio_variant(mid)
+        episode_label_suffix = "Dub" if audio_variant == "dub" else "EN Sub"
+        episodes: list[dict] = []
+        try:
+            html = self._get_text(f"{self.domain}/anime/{mid}/")
+            anime_id = self._anime_id_from_series_html(html, mid)
+            if anime_id:
+                try:
+                    data = self._rest_json(f"episode/list/{anime_id}")
+                    rest_html = data.get("html") if isinstance(data, dict) else ""
+                    episodes = self._episodes_from_rest_rows(
+                        self._rest_episode_rows(rest_html), mid, episode_label_suffix
+                    )
+                except CloudflareBlockedError:
+                    raise
+                except Exception:
+                    episodes = []
+            if not episodes:
+                episodes = self._episodes_from_legacy_html(html, mid, episode_label_suffix)
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            return self._unavailable_episodes("AniWatch episode data could not be loaded.")
+
+        if not episodes:
+            return self._unavailable_episodes("AniWatch did not provide playable episode metadata.")
+        return episodes
+
+    def _episodes_from_legacy_html(
+        self, html: str, manga_id: str, episode_label_suffix: str
+    ) -> list[dict]:
+        episodes: list[dict] = []
+        prefix = f"{(manga_id or '').strip().strip('/').lower()}-episode-"
+        ep_links = re.findall(
+            r'href=["\']([^"\']+)["\'][^>]*class=["\'][^"\']*ep-item[^"\']*["\']',
+            html, re.I
+        )
+        if not ep_links:
+            ep_links = re.findall(
+                r'class=["\'][^"\']*ep-item[^"\']*["\'][^>]*href=["\']([^"\']+)["\']',
+                html, re.I
+            )
+        if not ep_links:
+            ep_links = re.findall(
+                rf'href=["\']({re.escape(self.domain)}/[^"\']+episode-\d+(?:\.\d+)?/)["\']',
+                html, re.I
+            )
+        ep_data = re.findall(
+            r'<a[^>]+href=["\']([^"\']+)["\'][^>]*data-number=["\']?(\d+(?:\.\d+)?)["\']?',
+            html, re.I
+        )
+        seen_slugs: set[str] = set()
+
+        def append_episode(href: str) -> None:
+            ep_m = re.search(r'episode[-/]?(\d+(?:\.\d+)?)', href, re.I)
+            if not ep_m:
+                return
+            slug = href.rstrip("/").split("/")[-1]
+            if not slug or slug in seen_slugs:
+                return
+            if prefix != "-episode-" and not slug.lower().startswith(prefix):
+                return
+            seen_slugs.add(slug)
+            episodes.append({
+                "id": slug,
+                "name": f"Episode {ep_m.group(1)} - {episode_label_suffix}",
+                "url": href if href.startswith("http") else self._full_url(href),
+            })
+
+        if ep_data:
+            for href, _num in sorted(ep_data, key=lambda x: float(x[1]), reverse=True):
+                append_episode(href)
+        elif ep_links:
+            for href in ep_links:
+                append_episode(href)
+            episodes.sort(key=self._episode_sort_key, reverse=True)
+        return episodes
+
+    def get_episode_variants(self, manga_id: str):
+        mid = (manga_id or "").strip().strip("/")
+        if not mid:
+            return self._unavailable_episodes("AniWatch rejected an invalid series id.")
+
+        is_dub = self._declared_series_audio_variant(mid) == "dub"
+        base_slug = re.sub(r"(?:^|-)dub(?:bed)?$", "", mid, flags=re.I).strip("-")
+        dub_slug = mid if is_dub else f"{mid}-dub"
+        sub_slug = base_slug or mid
+
+        current_eps = self.get_chapters(mid)
+        if isinstance(current_eps, dict) and "_error" in current_eps:
+            return current_eps
+        if not isinstance(current_eps, list) or not current_eps:
+            return self._unavailable_episodes("AniWatch did not provide playable episode metadata.")
+
+        sub_eps = current_eps if not is_dub else []
+        dub_eps = current_eps if is_dub else []
+
+        alt_slug = dub_slug if not is_dub else sub_slug
+        try:
+            alt_res = self.get_chapters(alt_slug)
+            if isinstance(alt_res, list) and alt_res:
+                if is_dub:
+                    sub_eps = alt_res
+                else:
+                    dub_eps = alt_res
+        except Exception:
+            pass
+
+        variants = []
+        if sub_eps:
+            variants.append({
+                "id": "sub",
+                "label": "Sub",
+                "episodes": sub_eps,
+            })
+        if dub_eps:
+            variants.append({
+                "id": "dub",
+                "label": "Dub",
+                "episodes": dub_eps,
+            })
+        if not any(v["id"] == "dub" for v in variants):
+            native_dub = self._native_dub_variant(sub_eps or current_eps)
+            if native_dub is not None:
+                variants.append(native_dub)
+
+        default_variant = "dub" if is_dub and dub_eps else "sub"
+        if not any(v["id"] == default_variant for v in variants):
+            default_variant = variants[0]["id"]
+
+        return {
+            "defaultVariant": default_variant,
+            "variants": variants,
+        }
+
+    def _native_dub_variant(self, episodes: list) -> dict | None:
+        if not episodes:
+            return None
+        sampled_ids: list[str] = []
+        seen_ids: set[str] = set()
+        for episode in list(reversed(episodes))[:2] + episodes[:1]:
+            if not isinstance(episode, dict):
+                continue
+            _slug, episode_id, _variant = self._parse_episode_ref(episode.get("id"))
+            if episode_id and episode_id not in seen_ids:
+                seen_ids.add(episode_id)
+                sampled_ids.append(episode_id)
+        has_dub = False
+        for episode_id in sampled_ids:
+            try:
+                data = self._rest_json(f"episode/servers?episodeId={episode_id}")
+            except Exception:
+                continue
+            servers_html = data.get("html") if isinstance(data, dict) else ""
+            if re.search(r'data-type=["\']dub["\']', str(servers_html or ""), re.I):
+                has_dub = True
+                break
+        if not has_dub:
+            return None
+        dub_episodes: list[dict] = []
+        for episode in episodes:
+            if not isinstance(episode, dict):
+                continue
+            base_id = str(episode.get("id") or "")
+            if not base_id:
+                continue
+            dub_id = base_id if base_id.endswith("#dub") else f"{base_id}#dub"
+            name = re.sub(
+                r" - (EN Sub|Sub|Dub)$", "", str(episode.get("name") or ""), flags=re.I
+            ).strip()
+            dub_episodes.append({
+                "id": dub_id,
+                "name": f"{name} - Dub" if name else "Dub",
+                "url": episode.get("url", ""),
+            })
+        if not dub_episodes:
+            return None
+        return {"id": "dub", "label": "Dub", "episodes": dub_episodes}
+
+    def _resolve_kisskh_direct(self, embed_url: str) -> tuple[str, list[dict]]:
+        if not self._is_safe_external_url(embed_url):
+            return "", []
+
+        try:
+            clean_url = embed_url.rstrip("/")
+            source_api = clean_url if clean_url.endswith("/source") else f"{clean_url}/source"
+            if not self._is_safe_external_url(source_api):
+                return "", []
+            resp = self._request("GET", source_api, headers={"Referer": embed_url, "Accept": "application/json"})
+            if resp.status_code == 200:
+                data = json.loads(response_text(resp))
+                if isinstance(data, dict) and data.get("status") == "ok":
+                    s_url = data.get("source") or ""
+                    if not self._is_safe_external_url(s_url):
+                        s_url = ""
+                    tracks = data.get("tracks") or []
+                    subs = [
+                        {"url": t.get("file"), "lang": t.get("label") or "English"}
+                        for t in tracks
+                        if isinstance(t, dict)
+                        and t.get("file")
+                        and self._is_safe_external_url(str(t.get("file")))
+                    ]
+                    return s_url, subs
+        except Exception:
+            pass
+        return "", []
+
+    def _normalize_embed_url(self, value: object) -> str:
+        candidate = html_lib.unescape(str(value or "")).strip()
+        if candidate.startswith("//"):
+            candidate = "https:" + candidate
+        elif not candidate.startswith(("http://", "https://")):
+            candidate = self._full_url(candidate)
+        return candidate if self._is_safe_external_url(candidate) else ""
+
+    def _embed_candidates_from_html(self, markup: str) -> list[str]:
+        candidates: list[str] = []
+        seen: set[str] = set()
+
+        def append(raw: object) -> None:
+            candidate = self._normalize_embed_url(raw)
+            if candidate and candidate not in seen and len(candidates) < 4:
+                seen.add(candidate)
+                candidates.append(candidate)
+
+        for encoded in re.findall(r'data-hash=["\']([^"\']+)["\']', markup or "", re.I):
+            try:
+                clean = re.sub(r"\s+", "", html_lib.unescape(encoded))
+                clean += "=" * (-len(clean) % 4)
+                try:
+                    decoded_bytes = base64.b64decode(clean, validate=True)
+                except ValueError:
+                    decoded_bytes = base64.urlsafe_b64decode(clean)
+                decoded = decoded_bytes.decode("utf-8", errors="ignore")
+            except (ValueError, UnicodeError):
+                continue
+            for raw in re.findall(r'<iframe\b[^>]*?\bsrc\s*=\s*["\']\s*([^"\']+?)\s*["\']', decoded, re.I):
+                append(raw)
+
+        for tag in re.findall(r"<iframe\b[^>]*>", markup or "", re.I):
+            looks_like_player = bool(re.search(
+                r"\ballowfullscreen\b|\ballow\s*=\s*[\"'][^\"']*\bfullscreen\b|\b(?:id|class)\s*=\s*[\"'][^\"']*(?:player|video|embed)",
+                tag,
+                re.I,
+            ))
+            if not looks_like_player:
+                continue
+            src_match = re.search(r"\bsrc\s*=\s*[\"']\s*([^\"']+?)\s*[\"']", tag, re.I)
+            if src_match:
+                append(src_match.group(1))
+
+        return candidates
+
+    def _caption_tracks_from_html(self, markup: str, base_url: str) -> list[dict]:
+        tracks: list[dict] = []
+        seen: set[str] = set()
+        try:
+            soup = make_soup(markup)
+            for track in soup.select("track[src], track[data-src]"):
+                raw_url = track.get("src") or track.get("data-src") or ""
+                candidate = self._normalize_embed_url(urljoin(base_url, raw_url))
+                if not candidate or candidate in seen:
+                    continue
+                if not urlparse(candidate).path.lower().endswith(".vtt"):
+                    continue
+                kind = str(track.get("kind") or "subtitles").lower()
+                if kind not in {"subtitle", "subtitles", "caption", "captions"}:
+                    continue
+                seen.add(candidate)
+                tracks.append({
+                    "url": candidate,
+                    "lang": str(track.get("srclang") or track.get("label") or "English").strip()[:96] or "English",
+                })
+                if len(tracks) >= 32:
+                    break
+        except Exception:
+            pass
+        return tracks
+
+    def _resolve_embed(self, embed_url: str, page_url: str) -> tuple[str, list[dict]]:
+        stream_url = ""
+        subtitles: list[dict] = []
+
+        lowered_embed = embed_url.lower()
+        if "kisskh" in lowered_embed or "kissasian" in lowered_embed or lowered_embed.rstrip("/").endswith("/source"):
+            stream_url, subtitles = self._resolve_kisskh_direct(embed_url)
+
+        if not stream_url:
+            if "megavid" in lowered_embed:
+                try:
+                    m_res = resolve_megavid_stream(embed_url, session=self.session or None, timeout=self.TIMEOUT)
+                    m_stream = m_res.get("stream_url") or ""
+                    if m_stream and self._is_safe_external_url(m_stream):
+                        stream_url = m_stream
+                        if m_res.get("subtitles"):
+                            subtitles = m_res["subtitles"]
+                except CloudflareBlockedError:
+                    raise
+                except Exception:
+                    pass
+            elif any(x in lowered_embed for x in ("vidwish", "megaplay", "1anime")):
+                try:
+                    m_res = resolve_megaplay_stream(embed_url, session=self.session or None, timeout=self.TIMEOUT)
+                    m_stream = m_res.get("stream_url") or ""
+                    if m_stream and self._is_safe_external_url(m_stream):
+                        stream_url = m_stream
+                        if m_res.get("subtitles"):
+                            subtitles = m_res["subtitles"]
+                except CloudflareBlockedError:
+                    raise
+                except Exception:
+                    pass
+
+        if not stream_url:
+            try:
+                emb_resp = self._request("GET", embed_url, headers={"Referer": page_url})
+                emb_html = response_text(emb_resp)
+                m3u8_matches = re.findall(r'https?://[^\s"\'<>\\]+?\.(?:m3u8|mp4)[^\s"\'<>\\]*', emb_html, re.I)
+                for candidate in m3u8_matches:
+                    if self._is_safe_external_url(candidate):
+                        stream_url = candidate
+                        break
+                else:
+                    json_src = re.findall(
+                        r'["\'](?:source|file|url|src)["\']\s*:\s*["\'](https?://[^"\']+)["\']',
+                        emb_html,
+                        re.I,
+                    )
+                    for src in json_src:
+                        if (any(ext in src.lower() for ext in [".m3u8", ".mp4", "/hls/", "playlist", "master"])
+                                and self._is_safe_external_url(src)):
+                            stream_url = src
+                            break
+                subtitles = self._caption_tracks_from_html(emb_html, embed_url)
+            except CloudflareBlockedError:
+                raise
+            except Exception:
+                pass
+
+        if not stream_url:
+            try:
+                try:
+                    from scrapers.consumet_helper import ConsumetHelper
+                except ImportError:
+                    from backend.scrapers.consumet_helper import ConsumetHelper
+                c_res = ConsumetHelper().resolve_embed(embed_url)
+                candidate_stream = c_res.get("stream_url") or ""
+                if self._is_safe_external_url(candidate_stream):
+                    stream_url = candidate_stream
+                    resolver_subtitles = [
+                        subtitle
+                        for subtitle in c_res.get("subtitles", [])
+                        if isinstance(subtitle, dict)
+                        and self._is_safe_external_url(str(subtitle.get("url") or ""))
+                    ]
+                    if resolver_subtitles:
+                        subtitles = resolver_subtitles
+            except Exception:
+                pass
+
+        return stream_url, subtitles
+
+    @staticmethod
+    def _series_slug_from_episode_slug(slug: str) -> tuple[str, str]:
+        cleaned = re.sub(r"#\s*(sub|dub)\s*$", "", str(slug or "").strip().strip("/"), flags=re.I)
+        number_match = re.search(r"-episode[-/]?(\d+(?:\.\d+)?)$", cleaned, re.I)
+        if not number_match:
+            return "", ""
+        return cleaned[:number_match.start()].strip("-"), number_match.group(1)
+
+    def _chapter_details_via_servers(
+        self, manga_id: str, chapter_id: str, slug: str, episode_id: str, variant: str
+    ) -> dict:
+        try:
+            data = self._rest_json(f"episode/servers?episodeId={episode_id}")
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            return self._unavailable_playback("AniWatch episode servers could not be loaded.")
+        servers_html = data.get("html") if isinstance(data, dict) else ""
+        embeds = self._server_embeds(servers_html, variant)
+        page_url = f"{self.domain}/{slug.strip('/')}/" if slug else f"{self.domain}/"
+
+        stream_url = ""
+        subtitles: list[dict] = []
+        found_embed = embeds[0] if embeds else ""
+        for embed in embeds:
+            try:
+                candidate_stream, candidate_subtitles = self._resolve_embed(embed, page_url)
+            except CloudflareBlockedError:
+                raise
+            except Exception:
+                continue
+            if candidate_stream:
+                stream_url = candidate_stream
+                subtitles = candidate_subtitles
+                found_embed = embed
+                break
+
+        if not stream_url and not found_embed:
+            return self._unavailable_playback("AniWatch did not provide a safe playable source for this episode.")
+
+        has_subtitles = (
+            self._episode_audio_variant(chapter_id, manga_id) == "sub"
+            or bool(subtitles)
+        )
+        lowered_embed = (found_embed or "").lower()
+        use_megaplay_referer = stream_url and any(h in lowered_embed for h in ("vidwish", "megaplay", "megavid"))
+        if use_megaplay_referer:
+            referer = playback_referer_for(stream_url, found_embed or page_url)
+        else:
+            referer = found_embed or page_url
+        return {
+            "streamUrl": stream_url,
+            "embedUrl": found_embed,
+            "streamReferer": referer,
+            "streamPageUrl": page_url,
+            "hasSubtitles": has_subtitles,
+            "subtitleLanguage": "en" if has_subtitles else "",
+            "subtitles": subtitles,
+            "subtitleTracks": subtitles,
+        }
+
+    def _chapter_details_via_number(self, manga_id: str, chapter_id: str) -> dict | None:
+        slug = str(chapter_id or "").strip().strip("/")
+        if not slug or slug.startswith("http") or "__epid__" in slug:
+            return None
+        series_slug, number = self._series_slug_from_episode_slug(slug)
+        if not series_slug or not number:
+            return None
+        try:
+            series_html = self._get_text(f"{self.domain}/anime/{series_slug}/")
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            return None
+        anime_id = self._anime_id_from_series_html(series_html, series_slug)
+        if not anime_id:
+            return None
+        try:
+            data = self._rest_json(f"episode/list/{anime_id}")
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            return None
+        rest_html = data.get("html") if isinstance(data, dict) else ""
+        for row in self._rest_episode_rows(rest_html):
+            if row["number"] == number or row["slug"].lower() == slug.lower():
+                return self._chapter_details_via_servers(
+                    manga_id, chapter_id, row["slug"], row["episode_id"], ""
+                )
+        return None
+
+    def get_chapter_details(self, manga_id: str, chapter_id: str):
+        cid = (chapter_id or "").strip().strip("/")
+        slug, episode_id, variant = self._parse_episode_ref(cid)
+        if episode_id:
+            return self._chapter_details_via_servers(manga_id, cid, slug, episode_id, variant)
+
+        url = cid if cid.startswith("http") else f"{self.domain}/{cid}/"
+        if not self._is_safe_series_page_url(url):
+            return self._unavailable_playback("AniWatch rejected an invalid episode page URL.")
+
+        embeds: list[str] = []
+        try:
+            html = self._get_text(url)
+            embeds = self._embed_candidates_from_html(html)
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            pass
+
+        stream_url = ""
+        subtitles: list[dict] = []
+        found_embed = embeds[0] if embeds else ""
+        for embed in embeds:
+            candidate_stream, candidate_subtitles = self._resolve_embed(embed, url)
+            if candidate_stream:
+                stream_url = candidate_stream
+                subtitles = candidate_subtitles
+                found_embed = embed
+                break
+
+        if not stream_url and not found_embed:
+            fallback = self._chapter_details_via_number(manga_id, cid)
+            if fallback is not None:
+                return fallback
+            return self._unavailable_playback("AniWatch did not provide a safe playable source for this episode.")
+
+        has_subtitles = (
+            self._episode_audio_variant(cid, manga_id) == "sub"
+            or bool(subtitles)
+        )
+
+        lowered_embed = (found_embed or "").lower()
+        use_megaplay_referer = stream_url and any(h in lowered_embed for h in ("vidwish", "megaplay", "megavid"))
+        if use_megaplay_referer:
+            referer = playback_referer_for(stream_url, found_embed or url)
+        else:
+            referer = found_embed or url
+        return {
+            "streamUrl": stream_url,
+            "embedUrl": found_embed,
+            "streamReferer": referer,
+            "streamPageUrl": url,
+            "hasSubtitles": has_subtitles,
+            "subtitleLanguage": "en" if has_subtitles else "",
+            "subtitles": subtitles,
+            "subtitleTracks": subtitles,
+        }
+
+
+    def get_series_comments(self, manga_id, offset=0, limit=30):
+        from ._comments import guarded_page_comments
+        slug = str(manga_id or "").strip().strip("/")
+        if not slug:
+            return {"supported": False, "comments": [], "has_more": False}
+        return guarded_page_comments(lambda: self._get_text(f"{self.domain}/anime/{slug}/"), offset=offset, limit=limit)

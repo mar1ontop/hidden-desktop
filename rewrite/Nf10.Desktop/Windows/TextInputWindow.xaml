@@ -1,0 +1,98 @@
+<Window x:Class="Nf10.Desktop.TextInputWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
+        Title="Input" MinHeight="200" Width="380"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="Transparent"
+        AllowsTransparency="True"
+        WindowStyle="None"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource SharedDarkButtonStyle}" />
+
+        <Style x:Key="TextInputFieldBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource ThemeSurface111111Brush}" />
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Border Style="{StaticResource ModalChromeBorderStyle}">
+        <Grid x:Name="DialogRoot" Margin="24" Opacity="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="16" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" MouseLeftButtonDown="OnTitleBarMouseDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TitleText"
+                           Text="Input"
+                           Style="{StaticResource ModalChromeTitleStyle}"
+                           FontSize="16"
+                           FontWeight="SemiBold" />
+                <Button Grid.Column="1"
+                        Style="{StaticResource TitleBarCloseButtonStyle}"
+                        Content="✕"
+                        automation:AutomationProperties.Name="Close input dialog"
+                        Click="OnCancelClick"
+                        Cursor="Hand" />
+            </Grid>
+
+            <TextBlock x:Name="PromptText"
+                       Grid.Row="2"
+                       Text="Enter value:"
+                       Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                       FontSize="13"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,12" />
+
+            <Border Grid.Row="3"
+                    Style="{StaticResource TextInputFieldBorderStyle}"
+                    Margin="0,0,0,16">
+                <TextBox x:Name="InputText"
+                         Background="Transparent"
+                         Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                         CaretBrush="{DynamicResource ThemeTextE8E8E8Brush}"
+                         BorderThickness="0"
+                         Padding="10,7"
+                         FontSize="13"
+                         VerticalContentAlignment="Center"
+                         KeyDown="OnInputKeyDown" />
+            </Border>
+
+            <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel"
+                        Style="{StaticResource DialogCancelButtonStyle}"
+                        IsCancel="True"
+                        Click="OnCancelClick"
+                        Margin="0,0,10,0" />
+                <Button Content="OK"
+                        Click="OnOkClick"
+                        IsDefault="True"
+                        Padding="14,6"
+                        FontSize="12" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

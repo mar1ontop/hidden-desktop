@@ -1,0 +1,115 @@
+<Window x:Class="Nf10.Desktop.Controls.DarkMessageBox"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Prompt" MinHeight="180" MinWidth="360" MaxWidth="520" MaxHeight="480"
+        SizeToContent="WidthAndHeight"
+        WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="Transparent"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Window.Resources>
+        <Geometry x:Key="MessageBoxInfoIconGeometry">M12 16v.01M12 8v4M22 12A10 10 0 1 1 2 12A10 10 0 0 1 22 12</Geometry>
+
+        <Style x:Key="DialogMessageBoxButtonStyle" TargetType="Button" BasedOn="{StaticResource SharedDarkButtonStyle}">
+            <Setter Property="Background" Value="{DynamicResource ThemeSurface111111Brush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder232323Brush}" />
+            <Setter Property="Padding" Value="16,6" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="MinWidth" Value="72" />
+        </Style>
+    </Window.Resources>
+    <Border x:Name="RootBorder" Style="{StaticResource ModalChromeBorderStyle}" RenderTransformOrigin="0.5,0.5" Opacity="0">
+        <Border.RenderTransform>
+            <ScaleTransform x:Name="RootScaleTransform" ScaleX="0.96" ScaleY="0.96" />
+        </Border.RenderTransform>
+        <Grid Margin="24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="16"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0"
+                  Background="Transparent"
+                  Cursor="SizeAll"
+                  MouseLeftButtonDown="OnTitleBarMouseDown">
+                <TextBlock x:Name="TitleText"
+                           Text="Title"
+                           Style="{StaticResource ModalChromeTitleStyle}"
+                           FontSize="16"
+                           FontWeight="SemiBold"/>
+            </Grid>
+
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Viewbox x:Name="MessageIcon"
+                         Grid.Column="0"
+                         Width="28" Height="28"
+                         Margin="0,2,14,0"
+                         VerticalAlignment="Top">
+                    <Path Data="{StaticResource MessageBoxInfoIconGeometry}"
+                          Style="{StaticResource LucideIconPathStyle}"
+                          Stroke="{DynamicResource ThemeTextA9A9A9Brush}"
+                          StrokeThickness="2"/>
+                </Viewbox>
+                <TextBox x:Name="MessageText"
+                         Grid.Column="1"
+                         Text="Message"
+                         IsReadOnly="True"
+                         IsReadOnlyCaretVisible="True"
+                         IsTabStop="True"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                         CaretBrush="{DynamicResource ThemeTextE8E8E8Brush}"
+                         FocusVisualStyle="{x:Null}"
+                         FontSize="13"
+                         VerticalScrollBarVisibility="Auto"
+                         MaxWidth="430"
+                         MaxHeight="320"
+                         Padding="0"
+                         VerticalAlignment="Top"/>
+            </Grid>
+
+            <CheckBox x:Name="DismissCheckBox"
+                      Grid.Row="3"
+                      Margin="0,16,0,0"
+                      Visibility="Collapsed"
+                      Style="{StaticResource DarkCheckBoxStyle}"
+                      FontSize="13"
+                      FocusVisualStyle="{x:Null}"/>
+
+            <Grid Grid.Row="4" Margin="0,20,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="CopyButton"
+                        Grid.Column="0"
+                        Content="Copy error"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed"
+                        Click="OnCopyClick"
+                        Style="{StaticResource DialogMessageBoxButtonStyle}"
+                        ToolTip="Copy full message to clipboard (Ctrl+Shift+C)"/>
+                <WrapPanel x:Name="ButtonPanel"
+                           Grid.Column="1"
+                           Orientation="Horizontal"
+                           HorizontalAlignment="Right">
+
+                </WrapPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

@@ -1,0 +1,1884 @@
+<Window x:Class="Nf10.Desktop.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
+        Title="Settings"
+        Width="700"
+        Height="640"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Opacity="0"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <Window.Resources>
+        <Storyboard x:Key="SettingsWindowEntrance">
+            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                             From="0" To="1"
+                             Duration="0:0:0.3">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+
+        <Style TargetType="Button" BasedOn="{StaticResource SharedDarkButtonStyle}" />
+        
+        <Style TargetType="TextBox" BasedOn="{StaticResource SharedTextBoxStyle}" />
+        <Style TargetType="ComboBox" BasedOn="{StaticResource SharedComboBoxStyle}" />
+        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource SharedComboBoxItemStyle}" />
+        <Style x:Key="SettingsWrappedCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource DarkCheckBoxStyle}">
+            <Setter Property="MinWidth" Value="24" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="CheckBorder"
+                                    Width="15"
+                                    Height="15"
+                                    CornerRadius="3"
+                                    Background="{DynamicResource ThemeSurface141414Brush}"
+                                    BorderBrush="{DynamicResource ThemeBorder4A4A4ABrush}"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Top"
+                                    Margin="0,2,0,0"
+                                    HorizontalAlignment="Center">
+                                <Path x:Name="CheckMark"
+                                      Data="M2 7 L6 11 L13 3"
+                                      Stroke="{DynamicResource ThemeTextE8E8E8Brush}"
+                                      StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Visibility="Collapsed" />
+                            </Border>
+                            <ContentPresenter Grid.Column="1"
+                                              Margin="8,0,0,0"
+                                              VerticalAlignment="Top"
+                                              RecognizesAccessKey="True" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CheckBorder" Property="Background" Value="{DynamicResource ThemeBorder232323Brush}" />
+                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="{DynamicResource ThemeBorder5F5F5FBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CheckBorder" Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="CheckBorder" Property="Background" Value="{DynamicResource ThemeBorder292929Brush}" />
+                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="{DynamicResource ThemeText7A7A7ABrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource DarkCheckBoxStyle}">
+            <Setter Property="MinWidth" Value="24" />
+            <Setter Property="MinHeight" Value="24" />
+        </Style>
+        <Style TargetType="Slider" BasedOn="{StaticResource DarkSliderStyle}" />
+
+        <Style x:Key="ThemeAccentSwatchButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeText7A7A7ABrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.8" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SettingsSubsectionHeaderStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextA9A9A9Brush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <Style x:Key="SettingsHintTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource ThemeText7A7A7ABrush}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="24,0,0,10" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="SettingsDestructiveActionButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource SettingsActionButtonStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource ThemeStatusErrorBrush}" />
+        </Style>
+
+        <Style x:Key="ThemePresetButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource SharedDarkButtonStyle}">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
+
+        <Style x:Key="SettingsSectionDividerStyle" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Margin" Value="0,4,0,14" />
+            <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+        </Style>
+    </Window.Resources>
+    <Border Style="{StaticResource ModalChromeBorderStyle}">
+        <Grid Margin="24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="20" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="20" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+
+            <Grid Grid.Row="0" MouseLeftButtonDown="OnTitleBarMouseDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Viewbox Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <Path Data="{StaticResource LucideSettingsIconGeometry}"
+                              Style="{StaticResource LucideIconPathStyle}"
+                              Stroke="{DynamicResource ThemeTextE8E8E8Brush}"
+                              StrokeThickness="2" />
+                    </Viewbox>
+                    <TextBlock Text="Settings" Style="{StaticResource ModalChromeTitleStyle}" />
+                </StackPanel>
+                <Button x:Name="CloseSettingsButton"
+                        Grid.Column="3"
+                        Style="{StaticResource TitleBarCloseButtonStyle}"
+                        Content="✕"
+                        ToolTip="Close"
+                        automation:AutomationProperties.Name="Close"
+                        Click="OnCloseClick"
+                        Cursor="Hand" />
+            </Grid>
+
+
+            <ScrollViewer Grid.Row="2"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          PanningMode="VerticalOnly"
+                          ClipToBounds="False"
+                          Margin="0,0,-10,0"
+                          Padding="0,0,10,0">
+                <StackPanel x:Name="SettingsSectionsHost">
+
+                    <Border x:Name="CacheSectionCard" Style="{StaticResource SettingsSectionCardStyle}" Opacity="0">
+                        <StackPanel>
+                            <ToggleButton x:Name="CacheSectionToggle"
+                                          IsChecked="False"
+                                          Style="{StaticResource SettingsSectionHeaderToggleStyle}"
+                                          HorizontalContentAlignment="Stretch"
+                                          automation:AutomationProperties.Name="Storage and Data section"
+                                          automation:AutomationProperties.HelpText="Expand or collapse section"
+                                          Checked="OnSettingsSectionToggleChanged"
+                                          Unchecked="OnSettingsSectionToggleChanged">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource SettingsSectionIconStyle}">
+                                        <Viewbox Width="18" Height="18">
+                                            <Path Data="M3 3h18v18H3z M8 12l3-3 4 4" Stroke="{DynamicResource ThemeTextA9A9A9Brush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                        </Viewbox>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="Storage &amp; Data" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock x:Name="StorageSectionSubtitle"
+                                                   Text="Cache, offline downloads, local-only data, and app reset."
+                                                   Style="{StaticResource ModalChromeSubtitleStyle}" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="CacheSectionChevron" Grid.Column="2" Text="❯" Foreground="{DynamicResource ThemeTextC7C7C7Brush}" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <RotateTransform Angle="90" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Grid>
+                            </ToggleButton>
+
+                            <Border x:Name="CacheSectionContent" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <Border Padding="12"
+                                            Margin="0,0,0,10"
+                                            BorderBrush="{DynamicResource ThemeBorder232323Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Background="{DynamicResource ThemeSurface101010Brush}">
+                                        <StackPanel>
+                                            <TextBlock Text="Image cache"
+                                                       Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="Artwork and page images saved for faster loading."
+                                                       Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                                       FontSize="11"
+                                                       Margin="0,3,0,0" />
+
+                                            <TextBlock x:Name="CacheLimitLabel"
+                                                       Text="Maximum cache size"
+                                                       Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                       FontSize="12"
+                                                       Margin="0,14,0,8" />
+                                            <Slider x:Name="CacheSizeSlider"
+                                                    Minimum="50" Maximum="5000" TickFrequency="50" IsSnapToTickEnabled="True"
+                                                    Value="500" ValueChanged="OnCacheSizeChanged"
+                                                    ToolTip="Sets the maximum disk space used for cached page and cover images."
+                                                    automation:AutomationProperties.LabeledBy="{Binding ElementName=CacheLimitLabel}"
+                                                    automation:AutomationProperties.Name="Maximum cache size" />
+                                            <Grid Margin="0,4,0,0">
+                                                <TextBlock Text="50 MB" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Left" />
+                                                <TextBlock Text="5000 MB" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Right" />
+                                            </Grid>
+
+                                            <Border Height="1" Margin="0,12,0,10" Background="{DynamicResource ThemeSurface141414Brush}" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="CacheUsageLabel"
+                                                           Text="Cache usage"
+                                                           Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                           FontSize="12"
+                                                           TextWrapping="Wrap"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,12,0" />
+                                                <Button x:Name="ClearCacheButton" Grid.Column="1" Content="Clear cache"
+                                                        Style="{StaticResource SettingsActionButtonStyle}"
+                                                        Width="110"
+                                                        VerticalAlignment="Center"
+                                                        automation:AutomationProperties.Name="Clear cache"
+                                                        Click="OnClearCacheClick" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Padding="12"
+                                            Margin="0,0,0,10"
+                                            BorderBrush="{DynamicResource ThemeBorder232323Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Background="{DynamicResource ThemeSurface101010Brush}">
+                                        <StackPanel>
+                                            <TextBlock Text="Offline library"
+                                                       Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="Downloaded chapters and episodes stored on this PC."
+                                                       Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                                       FontSize="11"
+                                                       Margin="0,3,0,0" />
+                                            <TextBlock x:Name="OfflineStorageUsageLabel"
+                                                       Text="Calculating offline storage…"
+                                                       Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                       FontSize="12"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,12,0,10" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button x:Name="RepairOfflineButton"
+                                                        Content="Repair"
+                                                        Style="{StaticResource SettingsActionButtonStyle}"
+                                                        Width="100" Margin="0,0,8,0"
+                                                        automation:AutomationProperties.Name="Repair offline storage"
+                                                        Click="OnRepairOfflineClick" />
+                                                <Button x:Name="ClearOfflineButton"
+                                                        Content="Clear offline"
+                                                        Style="{StaticResource SettingsActionButtonStyle}"
+                                                        Width="110"
+                                                        automation:AutomationProperties.Name="Clear offline storage"
+                                                        Click="OnClearOfflineClick" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border x:Name="LocalOnlyModeCard"
+                                            Padding="10,7"
+                                            CornerRadius="6"
+                                            Background="{DynamicResource ThemeSurface101010Brush}"
+                                            BorderBrush="{DynamicResource ThemeBorder232323Brush}"
+                                            BorderThickness="1"
+                                            Margin="0,0,0,8">
+                                        <CheckBox x:Name="EnableLocalOnlyModeCheckBox"
+                                                  Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                                  Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                  automation:AutomationProperties.Name="Enable local-only mode"
+                                                  automation:AutomationProperties.HelpText="Keeps your Hidden data on this PC. When enabled, Hidden does not read from or write to its cloud database. Browsing, scraping, covers, playback, downloads, Cloudflare verification, and updates still use the internet normally."
+                                                  Checked="OnEnableLocalOnlyModeChanged"
+                                                  Unchecked="OnEnableLocalOnlyModeChanged">
+                                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="Local-only data mode"
+                                                           Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                           FontWeight="SemiBold" />
+                                                <TextBlock x:Name="LocalOnlyModeStatusText"
+                                                           Text="Cloud sync paused"
+                                                           Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                                           FontSize="11"
+                                                           Margin="8,1,0,0"
+                                                           Visibility="Collapsed" />
+                                            </WrapPanel>
+                                        </CheckBox>
+                                    </Border>
+
+                                    <Border x:Name="LocalOnlyModeNotice"
+                                            Padding="10,8"
+                                            CornerRadius="6"
+                                            Background="{DynamicResource ThemeSurface181818Brush}"
+                                            BorderBrush="{DynamicResource ThemeBorder3A3A3ABrush}"
+                                            BorderThickness="1"
+                                            Margin="0,0,0,10"
+                                            Visibility="Collapsed"
+                                            automation:AutomationProperties.LiveSetting="Polite"
+                                            automation:AutomationProperties.Name="Local-only mode status">
+                                        <StackPanel>
+                                            <TextBlock Text="Cloud database is paused"
+                                                       Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                       FontWeight="SemiBold"
+                                                       FontSize="12" />
+                                            <TextBlock Text="Hidden will not read from or write to its cloud database. Account sign-in, cloud sync, and Community are paused; queued sync data stays on this PC. Browsing, scraping, covers, playback, downloads, Cloudflare verification, and updates continue normally."
+                                                       Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                       FontSize="11"
+                                                       Margin="0,3,0,0"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock Text="Danger zone"
+                                               Foreground="{DynamicResource ThemeStatusErrorBrush}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Margin="0,2,0,6" />
+
+                                    <Border Margin="0,0,0,0"
+                                            Padding="10"
+                                            BorderBrush="{DynamicResource ThemeBorder232323Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Background="{DynamicResource ThemeSurface0D0D0DBrush}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <TextBlock Text="Reset app data"
+                                                           Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold" />
+                                                <TextBlock Text="Deletes bookmarks, history, insights, offline content, cache, and session state."
+                                                           Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                                           FontSize="11"
+                                                           Margin="0,4,0,0"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+
+                                            <Button x:Name="ResetAppDataButton"
+                                                    Grid.Column="1"
+                                                    Content="Reset"
+                                                    Style="{StaticResource SettingsDestructiveActionButtonStyle}"
+                                                    Width="100"
+                                                    VerticalAlignment="Center"
+                                                    automation:AutomationProperties.Name="Reset app data"
+                                                    ToolTip="Permanently removes local app data after confirmation."
+                                                    Click="OnResetAppDataClick" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+
+                    <Border x:Name="ThemeSectionCard" Style="{StaticResource SettingsSectionCardStyle}" Opacity="0">
+                        <StackPanel>
+                            <ToggleButton x:Name="ThemeSectionToggle"
+                                          IsChecked="False"
+                                          Style="{StaticResource SettingsSectionHeaderToggleStyle}"
+                                          HorizontalContentAlignment="Stretch"
+                                          automation:AutomationProperties.Name="Appearance and motion section"
+                                          automation:AutomationProperties.HelpText="Expand or collapse section"
+                                          Checked="OnSettingsSectionToggleChanged"
+                                          Unchecked="OnSettingsSectionToggleChanged">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource SettingsSectionIconStyle}">
+                                        <Viewbox Width="18" Height="18">
+                                            <Path Data="M12 3v18M3 12h18" Stroke="{DynamicResource ThemeTextA9A9A9Brush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        </Viewbox>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="Appearance &amp; Motion" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock Text="Themes, accent color, motion, and visual effects." Style="{StaticResource ModalChromeSubtitleStyle}" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="ThemeSectionChevron" Grid.Column="2" Text="❯" Foreground="{DynamicResource ThemeTextC7C7C7Brush}" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <RotateTransform Angle="90" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Grid>
+                            </ToggleButton>
+
+                            <Border x:Name="ThemeSectionContent" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Premade Themes" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="12" Margin="0,0,0,6" />
+                                    <WrapPanel x:Name="ThemePresetPanel" Margin="0,0,0,8">
+
+                                    </WrapPanel>
+
+                                    <Border Height="1" Margin="0,4,0,10" Background="{DynamicResource ThemeSurface141414Brush}" />
+
+                                    <TextBlock Text="Accent Color" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="12" Margin="0,0,0,4" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="ThemeAccentTextBox"
+                                                 Style="{StaticResource SharedTextBoxStyle}"
+                                                 Width="140"
+                                                 Margin="0,0,8,0"
+                                                 Text="#5F5F5F"
+                                                 TextChanged="OnThemeAccentTextChanged"
+                                                 LostFocus="OnThemeAccentLostFocus"
+                                                 KeyDown="OnThemeAccentKeyDown"
+                                                 automation:AutomationProperties.Name="Theme accent color hex" />
+                                        <Button x:Name="ThemeAccentPreview"
+                                                Style="{StaticResource ThemeAccentSwatchButtonStyle}"
+                                                ToolTip="Choose theme accent color"
+                                                automation:AutomationProperties.Name="Theme accent color preview"
+                                                automation:AutomationProperties.HelpText="Open or close the accent color picker"
+                                                Click="OnThemeAccentPreviewClick" />
+                                    </StackPanel>
+
+                                    <Grid x:Name="AccentColorWheelContainer" Visibility="Collapsed" Margin="0,10,0,0" HorizontalAlignment="Left">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Width="150" Height="150">
+                                            <Image x:Name="AccentColorWheelImage" Source="pack://application:,,,/Assets/color_wheel.png" 
+                                                   Width="150" Height="150" Cursor="Cross" 
+                                                   MouseDown="OnAccentColorWheelMouseDown" MouseMove="OnAccentColorWheelMouseMove" MouseUp="OnAccentColorWheelMouseUp" />
+                                            <Canvas x:Name="AccentColorWheelCanvas" IsHitTestVisible="False" Width="150" Height="150">
+                                                <Ellipse x:Name="AccentColorWheelMarker" Width="8" Height="8" Stroke="{DynamicResource ThemeTextF2F2F2Brush}" StrokeThickness="1.5" Fill="Transparent" Margin="-4,-4,0,0" />
+                                            </Canvas>
+                                        </Grid>
+                                    </Grid>
+                                    <TextBlock Text="Used for buttons, highlights, and interactive elements." Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                    <TextBlock Text="Motion &amp; accessibility" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="ReduceMotionCheckBox"
+                                              Content="Reduce Motion"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              ToolTip="Disables decorative UI animations, ambient motion, and theme transitions. Smooth scrolling stays available."
+                                              automation:AutomationProperties.Name="Reduce Motion"
+                                              Checked="OnReduceMotionChanged"
+                                              Unchecked="OnReduceMotionChanged" />
+                                    <TextBlock x:Name="ReduceMotionHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Turns decorative animation into calmer static or fade-based feedback. Smooth scrolling stays available." />
+
+                                    <CheckBox x:Name="ShowCardPointerFocusRingCheckBox"
+                                              Content="Card press focus ring"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,10,0,4"
+                                              ToolTip="Also show the focus ring when pressing cards with mouse or touch. Keyboard focus always shows the ring."
+                                              automation:AutomationProperties.Name="Card press focus ring"
+                                              Checked="OnShowCardPointerFocusRingChanged"
+                                              Unchecked="OnShowCardPointerFocusRingChanged" />
+                                    <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Off by default. Keyboard focus always shows the ring; this only adds it for mouse and touch presses." />
+
+                                    <CheckBox x:Name="EnableSmoothScrollingCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Enable smooth scrolling"
+                                              Checked="OnEnableSmoothScrollingChanged"
+                                              Unchecked="OnEnableSmoothScrollingChanged">
+                                        <TextBlock Text="Smooth scrolling"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="SmoothScrollingHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Momentum-based wheel scrolling in home feeds, lists, and series pages." />
+
+                                    <CheckBox x:Name="EnableArtworkBackdropCheckBox"
+                                              Content="Artwork Backdrop"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              ToolTip="Animated gradient behind cover art and content lists on series pages."
+                                              automation:AutomationProperties.Name="Artwork Backdrop"
+                                              Checked="OnEnableArtworkBackdropChanged"
+                                              Unchecked="OnEnableArtworkBackdropChanged" />
+                                    <TextBlock x:Name="ArtworkBackdropHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Uses series artwork to add a subtle animated backdrop behind the cover and content list." />
+
+                                    <CheckBox x:Name="EnableAnimatedHeroBackdropCheckBox"
+                                              Content="Animated hero backdrop"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,10,0,4"
+                                              ToolTip="Adds a gentle motion treatment to the artwork behind the Home hero rail."
+                                              automation:AutomationProperties.Name="Animated hero backdrop"
+                                              Checked="OnEnableAnimatedHeroBackdropChanged"
+                                              Unchecked="OnEnableAnimatedHeroBackdropChanged" />
+                                    <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Off by default. The normal hero backdrop stays still while artwork changes crossfade smoothly." />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+
+                    <Border x:Name="ReaderSectionCard" Style="{StaticResource SettingsSectionCardStyle}" Opacity="0">
+                        <StackPanel>
+                            <ToggleButton x:Name="ReaderSectionToggle"
+                                          IsChecked="True"
+                                          Style="{StaticResource SettingsSectionHeaderToggleStyle}"
+                                          HorizontalContentAlignment="Stretch"
+                                          automation:AutomationProperties.Name="Reader and playback section"
+                                          automation:AutomationProperties.HelpText="Expand or collapse section"
+                                          Checked="OnSettingsSectionToggleChanged"
+                                          Unchecked="OnSettingsSectionToggleChanged">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource SettingsSectionIconStyle}">
+                                        <Viewbox Width="18" Height="18">
+                                            <Path Data="M12 5v14 M19 12l-7 7-7-7" Stroke="{DynamicResource ThemeTextA9A9A9Brush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                        </Viewbox>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock x:Name="ReaderSectionTitle" Text="Reader &amp; Playback" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock x:Name="ReaderSectionSubtitle" Text="Scrolling, reader appearance, ambient effects, and overlays." Style="{StaticResource ModalChromeSubtitleStyle}" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="ReaderSectionChevron" Grid.Column="2" Text="❯" Foreground="{DynamicResource ThemeTextC7C7C7Brush}" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <RotateTransform Angle="90" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Grid>
+                            </ToggleButton>
+
+                            <Border x:Name="ReaderSectionContent" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <StackPanel x:Name="MangaReaderSettingsPanel">
+                                    <TextBlock Text="Reader controls" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <TextBlock x:Name="ReaderScrollSpeedLabel"
+                                               Text="Scroll speed"
+                                               Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                               FontSize="12"
+                                               Margin="0,0,0,10" />
+                                    <Slider x:Name="ReaderScrollSpeedSlider"
+                                            Minimum="1" Maximum="12" TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                            Value="3.5" ValueChanged="OnReaderScrollSpeedChanged"
+                                            ToolTip="Controls how fast the reader scrolls when using the mouse wheel."
+                                            automation:AutomationProperties.LabeledBy="{Binding ElementName=ReaderScrollSpeedLabel}"
+                                            automation:AutomationProperties.Name="Reader scroll speed" />
+                                    <Grid Margin="0,4,0,0">
+                                        <TextBlock Text="1.0x" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Left" />
+                                        <TextBlock Text="12.0x" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Right" />
+                                    </Grid>
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                    <TextBlock Text="Reader performance" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="EnableReaderPageVirtualizationCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              IsChecked="True"
+                                              automation:AutomationProperties.Name="Enable reader page virtualization"
+                                              Checked="OnEnableReaderPageVirtualizationChanged"
+                                              Unchecked="OnEnableReaderPageVirtualizationChanged">
+                                        <TextBlock Text="Page virtualization"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="ReaderPageVirtualizationHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Keeps only nearby pages live while reading for smoother FPS. Applies when you open or switch chapters." />
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                    <TextBlock Text="Reader tools &amp; overlays" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="AutoHideReaderCursorCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              IsChecked="True"
+                                              automation:AutomationProperties.Name="Auto-hide reader cursor while reading"
+                                              Checked="OnAutoHideReaderCursorChanged"
+                                              Unchecked="OnAutoHideReaderCursorChanged">
+                                        <TextBlock Text="Auto-hide cursor while reading"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="AutoHideCursorHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Hides the mouse cursor during scroll and keyboard navigation. A small movement keeps it hidden; a larger movement shows it again." />
+
+                                    <StackPanel x:Name="AutoHideCursorDistancePanel" Margin="0,12,0,4" Visibility="Collapsed">
+                                        <TextBlock x:Name="AutoHideCursorDistanceLabel"
+                                                   Text="Reveal after 48 px"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                   FontSize="12"
+                                                   Margin="0,0,0,10" />
+                                        <Slider x:Name="AutoHideCursorDistanceSlider"
+                                                Minimum="16" Maximum="160" TickFrequency="8" IsSnapToTickEnabled="True"
+                                                Value="48" ValueChanged="OnAutoHideCursorDistanceChanged"
+                                                ToolTip="How far the pointer must move in the chapter view before the hidden cursor comes back."
+                                                automation:AutomationProperties.LabeledBy="{Binding ElementName=AutoHideCursorDistanceLabel}"
+                                                automation:AutomationProperties.Name="Cursor reveal distance" />
+                                        <Grid Margin="0,4,0,0">
+                                            <TextBlock Text="16 px" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Left" />
+                                            <TextBlock Text="160 px" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Right" />
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <CheckBox x:Name="ShowSourceHealthCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Show source health and reader info overlays"
+                                              Checked="OnShowSourceHealthChanged"
+                                              Unchecked="OnShowSourceHealthChanged">
+                                        <TextBlock Text="Show source health and reader info overlays"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                    <TextBlock Text="Visual effects" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="EnableReaderFocusModeCheckBox"
+                                              Content="Reader Focus Mode"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Margin="0,0,0,4"
+                                              ToolTip="Hides reader chrome and widens pages for distraction-free reading."
+                                              automation:AutomationProperties.Name="Reader Focus Mode"
+                                              Checked="OnEnableReaderFocusModeChanged"
+                                              Unchecked="OnEnableReaderFocusModeChanged" />
+                                    <TextBlock x:Name="ReaderFocusModeHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Hides reader chrome, widens pages, and shows a minimal progress pill in the top-left while scrolling." />
+
+                                    <CheckBox x:Name="EnableReaderAmbientModeCheckBox"
+                                               Content="Ambient Mode"
+                                               Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                               Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                               Margin="0,0,0,4"
+                                               ToolTip="Soft side lighting sampled from panel artwork colors."
+                                               automation:AutomationProperties.Name="Ambient Mode"
+                                               Checked="OnEnableReaderAmbientModeChanged"
+                                               Unchecked="OnEnableReaderAmbientModeChanged" />
+                                     <TextBlock x:Name="ReaderAmbientModeHintText"
+                                                Style="{StaticResource SettingsHintTextStyle}"
+                                                Text="Soft side lighting sampled from on-screen panel colors. Side background color is disabled while ambient is on." />
+
+                                     <CheckBox x:Name="AmbientModeAdvancedCheckBox"
+                                               Content="Ambient tuning"
+                                               Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                               Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                               Margin="24,4,0,4"
+                                               Visibility="Collapsed"
+                                               ToolTip="Fine-tune intensity, saturation, brightness, and transitions for either ambient mode."
+                                               automation:AutomationProperties.Name="Ambient tuning options"
+                                               Checked="OnAmbientModeAdvancedChanged"
+                                               Unchecked="OnAmbientModeAdvancedChanged" />
+
+                                     <StackPanel x:Name="AmbientConfigPanel" Margin="24,0,0,12" Visibility="Collapsed">
+
+                                         <Grid Margin="12,4,0,2">
+                                             <TextBlock Text="Intensity" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="11" FontWeight="Medium"
+                                                        ToolTip="Controls how visible the ambient glow is on the sides of the reader." />
+                                             <TextBlock x:Name="AmbientIntensityValueText" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Right" Text="74%" />
+                                         </Grid>
+                                         <Slider x:Name="AmbientIntensitySlider"
+                                                 Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                 ToolTip="Higher values make the ambient lighting stronger and more noticeable."
+                                                 ValueChanged="OnAmbientSettingChanged" Margin="12,2,0,8" />
+
+
+                                         <Grid Margin="12,4,0,2">
+                                             <TextBlock Text="Saturation" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="11" FontWeight="Medium"
+                                                        ToolTip="Boosts or reduces color vibrancy extracted from the artwork." />
+                                             <TextBlock x:Name="AmbientSaturationValueText" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Right" Text="100%" />
+                                         </Grid>
+                                         <Slider x:Name="AmbientSaturationSlider"
+                                                 Minimum="0" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                 ToolTip="Increase for richer colors; decrease for a softer, muted glow."
+                                                 ValueChanged="OnAmbientSettingChanged" Margin="12,2,0,8" />
+
+
+                                         <Grid Margin="12,4,0,2">
+                                             <TextBlock Text="Brightness" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="11" FontWeight="Medium"
+                                                        ToolTip="Adjusts how light or dark the ambient colors appear." />
+                                             <TextBlock x:Name="AmbientBrightnessValueText" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Right" Text="100%" />
+                                         </Grid>
+                                         <Slider x:Name="AmbientBrightnessSlider"
+                                                 Minimum="0" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                 ToolTip="Raise to brighten the backdrop; lower for a deeper, moodier look."
+                                                 ValueChanged="OnAmbientSettingChanged" Margin="12,2,0,8" />
+
+                                         <CheckBox x:Name="AmbientUseLookaheadMixingCheckBox"
+                                                   Content="Use Lookahead Color Mixing"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   Margin="12,8,0,2"
+                                                   ToolTip="Gradually introduces the next panel's colors by mixing early during scroll transitions for natural, planned fades instead of instant switches." />
+
+                                         <CheckBox x:Name="AmbientReactsToScrollCheckBox"
+                                                   Content="React to scrolling"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   Margin="12,8,0,2"
+                                                   ToolTip="When on, scrolling warps and pulses the dynamic ambient fluid and speeds up color transitions. When off, ambient motion stays fully autonomous." />
+
+                                        <Grid Margin="12,4,0,2">
+                                            <TextBlock Text="Early Mix Amount" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="11" FontWeight="Medium"
+                                                       ToolTip="How much of the upcoming color to start blending in early (higher = smoother planned transition)." />
+                                            <TextBlock x:Name="AmbientMixAmountValueText" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Right" Text="25%" />
+                                        </Grid>
+                                        <Slider x:Name="AmbientTransitionMixAmountSlider"
+                                                Minimum="0" Maximum="0.8" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                ToolTip="Start mixing the lookahead color sooner for less jarring changes."
+                                                ValueChanged="OnAmbientSettingChanged" Margin="12,2,0,8" />
+
+
+                                    </StackPanel>
+
+                                    <CheckBox x:Name="EnableDynamicAmbientMotionCheckBox"
+                                              Content="Dynamic Animated Ambient Mode"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,10,0,4"
+                                              ToolTip="Renders continuous fluid, organic blur blobs drifting along the side gutters of the reader."
+                                              automation:AutomationProperties.Name="Dynamic Animated Ambient Mode"
+                                              Checked="OnDynamicAmbientMotionChanged"
+                                              Unchecked="OnDynamicAmbientMotionChanged" />
+                                    <TextBlock x:Name="DynamicAmbientMotionHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Renders fluid, organic, GPU-accelerated animated blur blobs on reader sidebars using artwork colors." />
+
+
+                                    <StackPanel x:Name="DynamicAmbientStylesSubPanel" Margin="12,6,0,8" Visibility="Visible">
+                                        <TextBlock Text="Dynamic Shape &amp; Motion Style"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                   FontSize="11" FontWeight="Medium" Margin="0,0,0,4"
+                                                   ToolTip="Select the procedural motion geometry rendered in the reader sidebars." />
+                                        <ComboBox x:Name="DynamicAmbientShapeStyleComboBox"
+                                                  Height="32"
+                                                  Margin="0,0,0,4"
+                                                  SelectionChanged="OnDynamicAmbientShapeStyleChanged"
+                                                  automation:AutomationProperties.Name="Dynamic shape and motion style"
+                                                  ToolTip="Procedural geometry and motion style for dynamic ambient lighting">
+                                            <ComboBoxItem Content="Fluid Waves (Default)" Tag="OrganicFluid" />
+                                            <ComboBoxItem Content="Lava Lamp (Metaballs)" Tag="Metaballs" />
+                                            <ComboBoxItem Content="Aurora Curtains" Tag="AuroraCurtains" />
+                                            <ComboBoxItem Content="Crystal Caustics (Voronoi)" Tag="CrystalCaustics" />
+                                            <ComboBoxItem Content="Breathing Orbs" Tag="BreathingOrbs" />
+                                            <ComboBoxItem Content="Floating Bokeh" Tag="FloatingBokeh" />
+                                            <ComboBoxItem Content="Nebula Vortex" Tag="NebulaVortex" />
+                                            <ComboBoxItem Content="Ripple Waves" Tag="RippleWaves" />
+                                        </ComboBox>
+                                        <TextBlock x:Name="DynamicAmbientShapeStyleDescriptionText"
+                                                   Style="{StaticResource SettingsHintTextStyle}"
+                                                   Margin="0,0,0,4"
+                                                   Text="2-octave fluid domain-warped liquid plasma with rubber-band scroll elasticity." />
+                                    </StackPanel>
+
+
+                                    <StackPanel x:Name="ReaderSideColorSection" Margin="0,10,0,4">
+                                        <StackPanel.Resources>
+                                            <Style x:Key="SettingsPillBaseStyle" TargetType="Control">
+                                                <Setter Property="Background" Value="{DynamicResource ThemeSurface121212Brush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder2A2A2ABrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource ThemeTextA9A9A9Brush}" />
+                                                <Setter Property="BorderThickness" Value="1" />
+                                                <Setter Property="FontSize" Value="11" />
+                                                <Setter Property="Cursor" Value="Hand" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="Control">
+                                                            <Border x:Name="border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="13" SnapsToDevicePixels="true">
+                                                                <ContentPresenter x:Name="contentPresenter" Focusable="false" HorizontalAlignment="Center" Margin="{TemplateBinding Padding}" RecognizesAccessKey="true" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="true">
+                                                                    <Setter TargetName="border" Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                                                                    <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                    <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                            <Style x:Key="SettingsToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource SettingsPillBaseStyle}">
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsChecked" Value="true">
+                                                        <Setter Property="Background" Value="{DynamicResource ThemeBorder232323Brush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+
+                                            <Style x:Key="SettingsPresetButtonStyle" TargetType="Button" BasedOn="{StaticResource SettingsPillBaseStyle}" />
+                                        </StackPanel.Resources>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Reader Side Background" Foreground="{DynamicResource ThemeTextE8E8E8Brush}" FontSize="12.5" FontWeight="SemiBold" />
+                                                <TextBlock Text="Side borders/gutters color in the reader when ambient mode is off." Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" TextWrapping="Wrap" Margin="0,2,10,0" />
+                                                <TextBlock x:Name="ReaderSideColorAmbientWarningText"
+                                                           Text="Disabled while Ambient Mode or Dynamic Ambient Mode is on."
+                                                           Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                                           FontSize="11"
+                                                           Margin="0,3,10,0"
+                                                           TextWrapping="Wrap"
+                                                           Visibility="Collapsed" />
+                                            </StackPanel>
+                                            
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+
+                                                <Button x:Name="ReaderSideColorPreview"
+                                                        Width="24"
+                                                        Height="24"
+                                                        MinWidth="24"
+                                                        MinHeight="24"
+                                                        Padding="0"
+                                                        Margin="0,0,8,0"
+                                                        Cursor="Hand"
+                                                        Background="{DynamicResource ThemePrimaryBlackBrush}"
+                                                        BorderBrush="{DynamicResource ThemeBorder3A3A3ABrush}"
+                                                        BorderThickness="1"
+                                                        ToolTip="Pick reader side background color"
+                                                        automation:AutomationProperties.Name="Reader side background color preview"
+                                                        Click="OnReaderSideColorPreviewClick">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="Swatch"
+                                                                    Background="{TemplateBinding Background}"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                                    CornerRadius="12"
+                                                                    SnapsToDevicePixels="True" />
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                    <Setter TargetName="Swatch" Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                                
+
+                                                <TextBox x:Name="ReaderSideColorTextBox" Width="75" Height="28" 
+                                                         Background="{DynamicResource ThemeSurface101010Brush}" 
+                                                         BorderBrush="{DynamicResource ThemeBorder3A3A3ABrush}" BorderThickness="1" 
+                                                         Foreground="{DynamicResource ThemeTextE8E8E8Brush}" FontSize="12" 
+                                                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center" 
+                                                         Padding="0" Margin="0,0,6,0" LostFocus="OnReaderSideColorTextBoxLostFocus"
+                                                         KeyDown="OnReaderSideColorTextBoxKeyDown"
+                                                         PreviewMouseDown="OnReaderSideColorTextBoxPreviewMouseDown" />
+                                                
+
+                                                <ToggleButton x:Name="ToggleColorWheelBtn" Content="Pick" Width="55" Height="28" 
+                                                              Style="{StaticResource SettingsToggleButtonStyle}" 
+                                                              automation:AutomationProperties.Name="Pick reader side background color"
+                                                              Click="OnToggleColorWheelClick" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid x:Name="ColorWheelContainer" Visibility="Collapsed" Margin="0,10,0,0" HorizontalAlignment="Right">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            
+
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                                <Button Content="Black" Width="75" Height="26" Style="{StaticResource SettingsPresetButtonStyle}" Click="OnColorPresetClick" Tag="#000000" Margin="0,0,0,6" />
+                                                <Button Content="Dark Gray" Width="75" Height="26" Style="{StaticResource SettingsPresetButtonStyle}" Click="OnColorPresetClick" Tag="#0A0A0A" Margin="0,0,0,6" />
+                                                <Button Content="Gray" Width="75" Height="26" Style="{StaticResource SettingsPresetButtonStyle}" Click="OnColorPresetClick" Tag="#181818" />
+                                            </StackPanel>
+
+
+                                            <Grid Grid.Column="1" Width="150" Height="150">
+                                                <Image x:Name="ColorWheelImage" Source="pack://application:,,,/Assets/color_wheel.png" 
+                                                       Width="150" Height="150" Cursor="Cross" 
+                                                       MouseDown="OnColorWheelMouseDown" MouseMove="OnColorWheelMouseMove" MouseUp="OnColorWheelMouseUp" />
+                                                
+
+                                                <Canvas x:Name="ColorWheelCanvas" IsHitTestVisible="False" Width="150" Height="150">
+                                                    <Ellipse x:Name="ColorWheelMarker" Width="8" Height="8" Stroke="{DynamicResource ThemeTextF2F2F2Brush}" StrokeThickness="1.5" Fill="Transparent" Margin="-4,-4,0,0" />
+                                                </Canvas>
+                                            </Grid>
+                                        </Grid>
+                                    </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="LightNovelReaderSettingsPanel" Visibility="Collapsed">
+                                        <TextBlock Text="Prose" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+                                        <TextBlock x:Name="LightNovelFontSizeLabel"
+                                                   Text="Font size 18"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                   FontSize="12"
+                                                   Margin="0,0,0,10" />
+                                        <Slider x:Name="LightNovelFontSizeSlider"
+                                                Minimum="14" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Value="18" ValueChanged="OnLightNovelFontSizeChanged"
+                                                MinHeight="24"
+                                                ToolTip="Text size in the light-novel reader."
+                                                automation:AutomationProperties.LabeledBy="{Binding ElementName=LightNovelFontSizeLabel}"
+                                                automation:AutomationProperties.Name="Light novel font size" />
+                                        <TextBlock x:Name="LightNovelLineWidthLabel"
+                                                   Text="Line width 720"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                   FontSize="12"
+                                                   Margin="0,16,0,10" />
+                                        <Slider x:Name="LightNovelLineWidthSlider"
+                                                Minimum="480" Maximum="1100" TickFrequency="20" IsSnapToTickEnabled="True"
+                                                Value="720" ValueChanged="OnLightNovelLineWidthChanged"
+                                                MinHeight="24"
+                                                ToolTip="Measure of the prose column in the light-novel reader."
+                                                automation:AutomationProperties.LabeledBy="{Binding ElementName=LightNovelLineWidthLabel}"
+                                                automation:AutomationProperties.Name="Light novel line width" />
+                                        <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                                   Text="Applies the next time a light-novel chapter opens. Scroll position is saved as how far through the chapter you had read." />
+
+                                        <Border Style="{StaticResource SettingsInsetSectionCardStyle}">
+                                            <StackPanel>
+                                        <TextBlock Text="Narrator" Style="{StaticResource TypeTitle}" Margin="0,0,0,12" />
+                                        <TextBlock x:Name="LightNovelNarratorStatus"
+                                                   Text="Not installed"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,10" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                            <Button x:Name="LightNovelNarratorInstallButton"
+                                                    Content="Install voices (~350 MB)"
+                                                    MinWidth="120"
+                                                    Height="34"
+                                                    Style="{StaticResource SettingsActionButtonStyle}"
+                                                    Click="OnLightNovelNarratorInstallClick"
+                                                    automation:AutomationProperties.Name="Install light novel narrator voices" />
+                                            <Button x:Name="LightNovelNarratorSamplesButton"
+                                                    Content="Voice samples"
+                                                    MinWidth="104"
+                                                    Height="34"
+                                                    Margin="8,0,0,0"
+                                                    Style="{StaticResource SettingsActionButtonStyle}"
+                                                    Click="OnLightNovelNarratorSamplesClick"
+                                                    ToolTip="Listen to short samples for every narrator voice before downloading the model."
+                                                    automation:AutomationProperties.Name="Listen to light novel narrator voice samples" />
+                                            <Button x:Name="LightNovelNarratorPreviewButton"
+                                                    Content="Preview"
+                                                    MinWidth="88"
+                                                    Height="34"
+                                                    Margin="8,0,0,0"
+                                                    Style="{StaticResource SettingsActionButtonStyle}"
+                                                    Click="OnLightNovelNarratorPreviewClick"
+                                                    ToolTip="Plays the selected voice for 3 seconds."
+                                                    automation:AutomationProperties.Name="Preview light novel narrator voice" />
+                                            <Button x:Name="LightNovelNarratorDeleteButton"
+                                                    Content="Delete voices"
+                                                    MinWidth="108"
+                                                    Height="34"
+                                                    Margin="8,0,0,0"
+                                                    Style="{StaticResource SettingsDestructiveActionButtonStyle}"
+                                                    Click="OnLightNovelNarratorDeleteClick"
+                                                    ToolTip="Remove downloaded narrator models from this PC."
+                                                    automation:AutomationProperties.Name="Delete downloaded light novel narrator voices" />
+                                        </StackPanel>
+                                        <ComboBox x:Name="LightNovelNarratorVoiceCombo"
+                                                  Height="32"
+                                                  MinWidth="260"
+                                                  SelectionChanged="OnLightNovelNarratorVoiceChanged"
+                                                  ToolTip="Voice used by the Listen button in the light-novel reader."
+                                                  automation:AutomationProperties.Name="Light novel narrator voice" />
+                                        <TextBlock x:Name="LightNovelNarratorSpeedLabel"
+                                                   Text="Speaking speed 1.00×"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                   FontSize="12"
+                                                   Margin="0,16,0,8" />
+                                        <Slider x:Name="LightNovelNarratorSpeedSlider"
+                                                Minimum="0.7" Maximum="1.5" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                Value="1" ValueChanged="OnLightNovelNarratorSpeedChanged"
+                                                MinHeight="24"
+                                                ToolTip="Narration speed. Applies to the next Listen or Preview."
+                                                automation:AutomationProperties.LabeledBy="{Binding ElementName=LightNovelNarratorSpeedLabel}"
+                                                automation:AutomationProperties.Name="Light novel narrator speaking speed" />
+                                        <TextBlock x:Name="LightNovelNarratorPauseLabel"
+                                                   Text="Paragraph pause 0.6 seconds"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                   FontSize="12"
+                                                   Margin="0,12,0,8" />
+                                        <Slider x:Name="LightNovelNarratorPauseSlider"
+                                                Minimum="0" Maximum="2" TickFrequency="0.1" IsSnapToTickEnabled="True"
+                                                Value="0.6" ValueChanged="OnLightNovelNarratorPauseChanged"
+                                                MinHeight="24"
+                                                ToolTip="Pause requested at a blank line between paragraphs."
+                                                automation:AutomationProperties.LabeledBy="{Binding ElementName=LightNovelNarratorPauseLabel}"
+                                                automation:AutomationProperties.Name="Light novel narrator paragraph pause" />
+                                        <TextBlock x:Name="LightNovelNarratorVolumeLabel"
+                                                   Text="Narrator volume 100%"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                   FontSize="12"
+                                                   Margin="0,12,0,8" />
+                                        <Slider x:Name="LightNovelNarratorVolumeSlider"
+                                                Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                Value="1" ValueChanged="OnLightNovelNarratorVolumeChanged"
+                                                MinHeight="24"
+                                                ToolTip="Narrator playback volume, independent of Windows system volume."
+                                                automation:AutomationProperties.LabeledBy="{Binding ElementName=LightNovelNarratorVolumeLabel}"
+                                                automation:AutomationProperties.Name="Light novel narrator volume" />
+                                        <CheckBox x:Name="LightNovelNarratorPrefetchCheckBox"
+                                                  Content="Prefetch narrator paragraphs across chapters"
+                                                  Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                                  Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                  Margin="0,12,0,4"
+                                                  ToolTip="Keeps a few narration paragraphs ready, including across chapter boundaries."
+                                                  automation:AutomationProperties.Name="Prefetch narrator paragraphs across chapters"
+                                                  Checked="OnLightNovelNarratorPrefetchChanged"
+                                                  Unchecked="OnLightNovelNarratorPrefetchChanged" />
+                                        <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                                   Margin="0,8,0,10"
+                                                   Text="Use Listen in a chapter to start narration." />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="AnimePlaybackSettingsPanel" Visibility="Collapsed">
+                                        <TextBlock Text="Playback" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                        <CheckBox x:Name="EnableAnimeIntroAutoSkipCheckBox"
+                                                  Content="Automatically skip verified intros"
+                                                  Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                                  Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                  Margin="0,0,0,4"
+                                                  ToolTip="Skips only opening timings that Hidden can match confidently for the current episode."
+                                                  automation:AutomationProperties.Name="Automatically skip verified anime intros"
+                                                  Checked="OnEnableAnimeIntroAutoSkipChanged"
+                                                  Unchecked="OnEnableAnimeIntroAutoSkipChanged" />
+                                        <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                                   Text="Uses verified opening timings when available. Resuming an episode never jumps past your saved position." />
+
+                                        <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                        <TextBlock Text="Audio preference" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+                                        <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                                   Margin="0,0,0,6"
+                                                   Text="Choose your default audio version when an anime series or episode provides both Sub and Dub." />
+                                        <ComboBox x:Name="PreferredAnimeAudioComboBox"
+                                                  Height="32"
+                                                  MinWidth="260"
+                                                  HorizontalAlignment="Left"
+                                                  Margin="0,0,0,4"
+                                                  SelectionChanged="OnPreferredAnimeAudioSelectionChanged"
+                                                  automation:AutomationProperties.Name="Preferred anime audio track"
+                                                  ToolTip="Default audio version (Sub or Dub) automatically chosen on series and episode pages">
+                                            <ComboBoxItem Content="Sub (Original audio + subtitles)" Tag="sub" />
+                                            <ComboBoxItem Content="Dub (English / localized dub)" Tag="dub" />
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+
+                    <Border x:Name="StartupSectionCard" Style="{StaticResource SettingsSectionCardStyle}" Opacity="0">
+                        <StackPanel>
+                            <ToggleButton x:Name="StartupSectionToggle"
+                                          IsChecked="False"
+                                          Style="{StaticResource SettingsSectionHeaderToggleStyle}"
+                                          HorizontalContentAlignment="Stretch"
+                                          automation:AutomationProperties.Name="App and performance section"
+                                          automation:AutomationProperties.HelpText="Expand or collapse section"
+                                          Checked="OnSettingsSectionToggleChanged"
+                                          Unchecked="OnSettingsSectionToggleChanged">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource SettingsSectionIconStyle}">
+                                        <Viewbox Width="18" Height="18">
+                                            <Path Data="M13 2L3 14h9l-1 8 10-12h-9l1-8z" Stroke="{DynamicResource ThemeTextA9A9A9Brush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                        </Viewbox>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="App &amp; Performance" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock Text="Startup, background behavior, updates, and rendering." Style="{StaticResource ModalChromeSubtitleStyle}" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="StartupSectionChevron" Grid.Column="2" Text="❯" Foreground="{DynamicResource ThemeTextC7C7C7Brush}" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <RotateTransform Angle="90" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Grid>
+                            </ToggleButton>
+
+                            <Border x:Name="StartupSectionContent" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Startup &amp; window behavior" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="StartWithWindowsCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Start Hidden when Windows starts"
+                                              Checked="OnStartWithWindowsChanged"
+                                              Unchecked="OnStartWithWindowsChanged">
+                                        <TextBlock Text="Start Hidden when Windows starts"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+
+                                    <CheckBox x:Name="MinimizeToTrayCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Minimize to system tray"
+                                              Checked="OnMinimizeToTrayChanged"
+                                              Unchecked="OnMinimizeToTrayChanged">
+                                        <TextBlock Text="Minimize to hidden icons (system tray) and keep running in background"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+
+                                    <CheckBox x:Name="SessionResumeCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Restore last app screen on startup"
+                                              Checked="OnSessionResumeChanged"
+                                              Unchecked="OnSessionResumeChanged">
+                                        <TextBlock Text="Restore last app screen on startup"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Reopens your last home or series view and its list position. This is separate from Continue reading progress." />
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                    <TextBlock Text="Startup loading" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="EnableFastStartupCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Fast startup"
+                                              Checked="OnEnableFastStartupChanged"
+                                              Unchecked="OnEnableFastStartupChanged">
+                                        <TextBlock Text="Fast startup (skip preload covers; load on demand)"
+                                               Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                               TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="FastStartupHintText"
+                                               Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                               FontSize="11"
+                                               Margin="24,0,0,6"
+                                               TextWrapping="Wrap"
+                                               Text="Uses cached feeds only; sources load when you open them. This cannot be used with startup warmup." />
+
+                                    <CheckBox x:Name="EnableExtendedSplashWarmupCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Enable loading screen warmup"
+                                              Checked="OnEnableExtendedSplashWarmupChanged"
+                                              Unchecked="OnEnableExtendedSplashWarmupChanged">
+                                        <TextBlock Text="Enable loading screen warmup (preload startup feeds and covers)"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Preloads startup feeds and covers while the loading screen is visible. This cannot be used with Fast startup." />
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                    <TextBlock Text="Rendering" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="EnableHardwareAccelerationCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Use GPU rendering"
+                                              Checked="OnEnableHardwareAccelerationChanged"
+                                              Unchecked="OnEnableHardwareAccelerationChanged">
+                                        <TextBlock Text="Use GPU rendering (applies immediately)"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="HardwareAccelerationStatusText"
+                                               Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                               FontSize="11"
+                                               Margin="24,0,0,10"
+                                               TextWrapping="Wrap"
+                                               automation:AutomationProperties.LiveSetting="Polite"
+                                               Text="" />
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                    <TextBlock Text="Updates" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="EnableAutomaticUpdatesCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Enable automatic updates from GitHub"
+                                              Checked="OnEnableAutomaticUpdatesChanged"
+                                              Unchecked="OnEnableAutomaticUpdatesChanged">
+                                        <TextBlock Text="Enable automatic updates from GitHub"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+
+                                    <TextBlock x:Name="AutomaticUpdatesStatusText"
+                                               Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                               FontSize="11"
+                                               Margin="24,0,0,8"
+                                               TextWrapping="Wrap"
+                                               automation:AutomationProperties.LiveSetting="Polite"
+                                               Text="" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+
+                    <Border x:Name="UsageSectionCard" Style="{StaticResource SettingsSectionCardStyle}" Opacity="0">
+                        <StackPanel>
+                            <ToggleButton x:Name="UsageSectionToggle"
+                                          IsChecked="False"
+                                          Style="{StaticResource SettingsSectionHeaderToggleStyle}"
+                                          HorizontalContentAlignment="Stretch"
+                                          automation:AutomationProperties.Name="Library and notifications section"
+                                          automation:AutomationProperties.HelpText="Expand or collapse section"
+                                          Checked="OnSettingsSectionToggleChanged"
+                                          Unchecked="OnSettingsSectionToggleChanged">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource SettingsSectionIconStyle}">
+                                        <Viewbox Width="18" Height="18">
+                                            <Path Data="M22 12H2 M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z M6 16h.01 M10 16h.01" Stroke="{DynamicResource ThemeTextA9A9A9Brush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                        </Viewbox>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="Library &amp; Notifications" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock Text="Library insights, alerts, content sources, and connected services." Style="{StaticResource ModalChromeSubtitleStyle}" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="UsageSectionChevron" Grid.Column="2" Text="❯" Foreground="{DynamicResource ThemeTextC7C7C7Brush}" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <RotateTransform Angle="90" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Grid>
+                            </ToggleButton>
+
+                            <Border x:Name="UsageSectionContent" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="ActivityTrackingHeader" Text="Reading activity" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="ReadingInsightsCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Track reading insights"
+                                              Checked="OnReadingInsightsChanged"
+                                              Unchecked="OnReadingInsightsChanged">
+                                        <TextBlock x:Name="ActivityInsightsLabel" Text="Track reading insights"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="ActivityInsightsHintText" Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Builds weekly and monthly trends, reading streaks, and peak reading times from your local activity." />
+
+                                    <CheckBox x:Name="ShowReadingStreakPopupCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Show reading streak popup on startup"
+                                              Checked="OnShowReadingStreakPopupChanged"
+                                              Unchecked="OnShowReadingStreakPopupChanged">
+                                        <TextBlock x:Name="ActivityStreakPopupLabel" Text="Show reading streak popup on startup"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Shows after a multi-day streak; the streak still remains visible on your profile when this is off." />
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                    <TextBlock x:Name="ContentNotificationsHeader" Text="Notifications" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="EnableNewChapterNotificationsCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              IsChecked="True"
+                                              automation:AutomationProperties.Name="New chapter notifications"
+                                              Checked="OnEnableNewChapterNotificationsChanged"
+                                              Unchecked="OnEnableNewChapterNotificationsChanged">
+                                        <TextBlock x:Name="NewContentNotificationsLabel" Text="New chapter notifications"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="NewChapterNotificationsHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Shows a tray popup when a bookmarked series gets a new chapter." />
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
+                                    <StackPanel x:Name="MangaContentSourcesSettings">
+                                        <TextBlock Text="Content sources" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                        <CheckBox x:Name="EnableAdultSourcesCheckBox"
+                                                  Content="Show 18+ sources"
+                                                  Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                                  Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                  Margin="0,0,0,4"
+                                                  ToolTip="Shows adult-rated sources in the source list. Requires a restart to take effect."
+                                                  automation:AutomationProperties.Name="Show 18+ sources"
+                                                  Checked="OnEnableAdultSourcesChanged"
+                                                  Unchecked="OnEnableAdultSourcesChanged" />
+                                        <TextBlock x:Name="AdultSourcesHintText"
+                                                   Style="{StaticResource SettingsHintTextStyle}"
+                                                   Text="Changes to adult source visibility apply after restarting Hidden." />
+
+                                        <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="Connected services" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="EnableDiscordRichPresenceCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Enable Discord Rich Presence"
+                                              Checked="OnEnableDiscordRichPresenceChanged"
+                                              Unchecked="OnEnableDiscordRichPresenceChanged">
+                                        <TextBlock Text="Discord Rich Presence"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="DiscordRichPresenceHintText" Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Shows your current manga or chapter through the default Hidden Discord app." />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+
+                    <Border x:Name="DatabaseSectionCard" Style="{StaticResource SettingsSectionCardStyle}" Opacity="0">
+                        <StackPanel>
+                            <ToggleButton x:Name="DatabaseSectionToggle"
+                                          IsChecked="False"
+                                          Style="{StaticResource SettingsSectionHeaderToggleStyle}"
+                                          HorizontalContentAlignment="Stretch"
+                                          automation:AutomationProperties.Name="Account and cloud sync section"
+                                          automation:AutomationProperties.HelpText="Expand or collapse section"
+                                          Checked="OnSettingsSectionToggleChanged"
+                                          Unchecked="OnSettingsSectionToggleChanged">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource SettingsSectionIconStyle}">
+                                        <Viewbox Width="18" Height="18">
+                                            <Path Data="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" Stroke="{DynamicResource ThemeTextA9A9A9Brush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                        </Viewbox>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="Account &amp; Cloud Sync" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock x:Name="DatabaseSectionSubtitle"
+                                                   Text="Sign in, check cloud sync, and manage your cloud account."
+                                                   Style="{StaticResource ModalChromeSubtitleStyle}" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="DatabaseSectionChevron" Grid.Column="2" Text="❯" Foreground="{DynamicResource ThemeTextC7C7C7Brush}" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <RotateTransform Angle="90" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Grid>
+                            </ToggleButton>
+
+                            <Border x:Name="DatabaseSectionContent" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <Border Padding="10,8" CornerRadius="6" Background="{DynamicResource ThemeSurface101010Brush}" BorderBrush="{DynamicResource ThemeBorder232323Brush}" BorderThickness="1" Margin="0,0,0,12">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" MinWidth="0" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse x:Name="SettingsDbDot" Grid.Column="0" Width="8" Height="8" Fill="{DynamicResource ThemeBorder5F5F5FBrush}" Margin="0,4,8,0" VerticalAlignment="Top" />
+                                            <TextBlock x:Name="SettingsDbStatusText"
+                                                       Grid.Column="1"
+                                                       automation:AutomationProperties.LiveSetting="Polite"
+                                                       Text="Status: checking..."
+                                                       Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                       FontSize="12"
+                                                       VerticalAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       automation:AutomationProperties.Name="Database connection status" />
+                                        </Grid>
+                                    </Border>
+
+
+                                    <Border x:Name="SettingsSyncStatusCard"
+                                            Padding="10,8"
+                                            CornerRadius="6"
+                                            Background="{DynamicResource ThemeSurface101010Brush}"
+                                            BorderBrush="{DynamicResource ThemeBorder232323Brush}"
+                                            BorderThickness="1"
+                                            Margin="0,0,0,12"
+                                            Visibility="Collapsed">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" MinWidth="0" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse x:Name="SettingsSyncDot" Width="8" Height="8" Fill="{DynamicResource ThemeBorder5F5F5FBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="SettingsSyncStatusText"
+                                                           Grid.Column="1"
+                                                           Text="Sync pending"
+                                                           Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                           FontSize="12"
+                                                           VerticalAlignment="Center"
+                                                           TextWrapping="Wrap"
+                                                           automation:AutomationProperties.Name="Cloud sync status"
+                                                           automation:AutomationProperties.LiveSetting="Polite" />
+                                            </Grid>
+                                            <Button x:Name="SettingsSyncRetryButton"
+                                                    Grid.Column="1"
+                                                    Content="Sync now"
+                                                    Style="{StaticResource SettingsActionButtonStyle}"
+                                                    MinWidth="88"
+                                                    Padding="10,0"
+                                                    VerticalAlignment="Center"
+                                                    Click="OnSyncRetryClick"
+                                                    automation:AutomationProperties.Name="Sync reading history now" />
+                                        </Grid>
+                                    </Border>
+
+
+                                    <StackPanel Margin="0,0,0,10">
+                                        <TextBlock x:Name="SettingsAccountInfoText"
+                                                   Text="Not signed in"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="12"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   automation:AutomationProperties.Name="Account information"
+                                                   automation:AutomationProperties.LiveSetting="Polite" />
+                                        <WrapPanel x:Name="SettingsRoleBadgesPanel"
+                                                   Margin="0,8,0,0"
+                                                   Orientation="Horizontal"
+                                                   Visibility="Collapsed"
+                                                   automation:AutomationProperties.Name="Account role badges" />
+                                    </StackPanel>
+
+
+                                    <WrapPanel Margin="0,4,0,0">
+                                        <Button x:Name="SignOutButton"
+                                                Content="Sign Out"
+                                                Style="{StaticResource SettingsActionButtonStyle}"
+                                                MinWidth="120"
+                                                Margin="0,0,10,8"
+                                                automation:AutomationProperties.Name="Sign out"
+                                                Click="OnSignOutClick"
+                                                Visibility="Collapsed" />
+                                        <Button x:Name="DeleteAccountButton"
+                                                Content="Delete Account"
+                                                Style="{StaticResource SettingsDestructiveActionButtonStyle}"
+                                                MinWidth="130"
+                                                Margin="0,0,10,8"
+                                                automation:AutomationProperties.Name="Delete account and cloud data"
+                                                ToolTip="Permanently delete your account and synced cloud data (bookmarks, history, preferences)."
+                                                Click="OnDeleteAccountClick"
+                                                Visibility="Collapsed" />
+                                        <Button x:Name="SignInButton"
+                                                Content="Sign In"
+                                                Style="{StaticResource SettingsActionButtonStyle}"
+                                                MinWidth="120"
+                                                Margin="0,0,10,8"
+                                                automation:AutomationProperties.Name="Sign in"
+                                                Click="OnSignInClick"
+                                                Visibility="Collapsed" />
+                                    </WrapPanel>
+
+
+                                    <Border x:Name="WarningDisclaimerPanel"
+                                            Background="{DynamicResource ThemeSurface181818Brush}"
+                                            BorderBrush="{DynamicResource ThemeBorder3A3A3ABrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="8,6"
+                                            Margin="0,6,0,0"
+                                            Visibility="Collapsed">
+                                        <StackPanel>
+                                            <TextBlock x:Name="WarningDisclaimerText"
+                                                       Foreground="{DynamicResource ThemeRoleSupporterBrush}"
+                                                       FontSize="11"
+                                                       TextWrapping="Wrap"
+                                                       Text="You have active administrator warnings for comments. Warnings expire after 7 days." />
+                                            <TextBlock x:Name="WarningDetailsText"
+                                                       Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                       FontSize="11"
+                                                       Margin="0,2,0,0"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+
+                    <Border x:Name="PrivacySectionCard"
+                            Style="{StaticResource SettingsSectionCardStyle}"
+                            Opacity="0">
+                        <StackPanel>
+                            <ToggleButton x:Name="PrivacySectionToggle"
+                                          IsChecked="False"
+                                          Style="{StaticResource SettingsSectionHeaderToggleStyle}"
+                                          HorizontalContentAlignment="Stretch"
+                                          automation:AutomationProperties.Name="Privacy and data section"
+                                          automation:AutomationProperties.HelpText="Expand or collapse section"
+                                          Checked="OnSettingsSectionToggleChanged"
+                                          Unchecked="OnSettingsSectionToggleChanged">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource SettingsSectionIconStyle}">
+                                        <Viewbox Width="18" Height="18">
+                                            <Path Data="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z M9 12l2 2 4-4"
+                                                  Stroke="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                  StrokeThickness="1.5"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" />
+                                        </Viewbox>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="Privacy &amp; Data" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock Text="Terms of use, what Hidden stores, and what stays on this PC."
+                                                   Style="{StaticResource ModalChromeSubtitleStyle}" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="PrivacySectionChevron"
+                                               Grid.Column="2"
+                                               Text="❯"
+                                               Foreground="{DynamicResource ThemeTextC7C7C7Brush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center"
+                                               Margin="10,0,0,0"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <RotateTransform Angle="90" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Grid>
+                            </ToggleButton>
+
+                            <Border x:Name="PrivacySectionContent" Margin="0,10,0,0">
+                                <StackPanel>
+
+                            <TextBlock x:Name="PrivacySummaryText"
+                                       Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                       FontSize="11"
+                                       LineHeight="17"
+                                       TextWrapping="Wrap"
+                                       Text="Hidden is a reader for manga and anime that are hosted on third-party sites. Using the app means you accept these terms. A signed-in account syncs bookmarks, reading and watch progress, and settings. We store the account, library, and reading statistics needed for that sync, plus a signup IP address used only to limit abuse. Chapter images, downloads, and crash logs stay on this PC. We collect tracking data and reserve the right to sell it should we determine that a sale is necessary. Open the details for the full terms." />
+
+                            <Button x:Name="PrivacyShowMoreButton"
+                                    Content="Show more"
+                                    Margin="0,8,0,0"
+                                    Padding="8,4"
+                                    HorizontalAlignment="Left"
+                                    Background="Transparent"
+                                    BorderBrush="{DynamicResource ThemeBorder3A3A3ABrush}"
+                                    BorderThickness="1"
+                                    Cursor="Hand"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                    Click="OnPrivacyShowMoreClick"
+                                    automation:AutomationProperties.Name="Show more privacy and data details" />
+
+
+                            <StackPanel x:Name="PrivacyDetailsPanel"
+                                        Visibility="Collapsed"
+                                        Margin="0,12,0,0">
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,0,4"
+                                           Text="Agreement" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="These terms are the agreement between you and Hidden for the desktop app. Creating an account, including an account created with Discord, requires you to check that you agree. If you do not agree, do not create an account. You may keep using the app in local-only mode or stop using it. Continuing to use a signed-in account after these terms change means you accept the terms shown on this page." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="The service" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="Hidden is a desktop reader for manga, manhwa, novels, and anime. It requests catalogs, covers, chapter pages, and video from third-party sites so those materials can be shown inside the app. Hidden does not own those works, does not host them as its own library, and does not give you a license to copy, redistribute, or sell them. Each source keeps its own rules. Availability depends on those sites, on your connection, and on checks such as Cloudflare. A title, chapter, or episode can disappear, fail to load, or change without notice from Hidden." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Your responsibilities" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="You are responsible for following the rules of each source and the law where you live. Do not use the app to break into a site, bypass a block, share an account, impersonate someone else, or create extra accounts to get around a limit. Do not post a comment, display name, or profile field that you do not want other signed-in users to see. You are responsible for activity on your account, including activity from a Discord login you connect. Abusive use of the app or the community can be removed, and an account can be limited or closed." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Accounts" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="You can browse without an account. Creating an account stores a username and a user id. You may set a display name. You may also create or sign in with Discord, which stores the Discord id needed to recognize that login. Role badges such as Admin or Supporter are stored so they can show on your profile. A signed-in account can sync bookmarks, reading and watch progress, and settings you choose to sync. New signups are limited to 2 accounts per IP address per hour. The IP address seen at signup and login is kept for that abuse limit." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Tracking data" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="When you are signed in, Hidden collects tracking data about how you use the app. Reading and watching are recorded separately. A record can include the source, series, chapter or episode, whether you finished it or left it unfinished, and how far you got. For anime, it can also include playback speed, subtitle language, and the percent watched. The record can also include searches, source changes, downloads you start, and bookmarks you add or remove. These events are stored with your account. Local-only mode does not upload them.&#10;&#10;We collect this tracking data and reserve the right to sell it, in whole or in part, to a buyer, partner, or successor if we determine that a sale is necessary. A sale may include combined statistics or records that can be tied to an account. Acceptance of these terms is the permission for that sale. We do not need to ask again at the time of a sale. Hidden does not build an advertising profile from what you read for the purpose of showing advertisements inside the app." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="What we store in the cloud" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="• Profile: username, display name, user id, role, and an optional Discord id&#10;• Library: bookmarks, custom folders, reading history, chapter name, how far you got in a chapter (percent, page, and page count), and watch progress&#10;• Activity: completion and drop-off, playback details, searches, source changes, downloads, and bookmark changes, as described above&#10;• Settings you choose to sync, such as theme and reader preferences&#10;• Insights: reading or watching time, active days, streak, peak hours, and top series shown on your profile&#10;• Community: comments and public profile fields you choose to post. Other signed-in users can see those&#10;• Security: the IP address seen at signup and login, used to limit abuse" />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Why we keep it" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="• Sync: your library, progress, and settings follow you to another device when you sign in&#10;• Continue reading or watching: the app can reopen the chapter, page, or episode you left, including the percent you had finished&#10;• Profile and insights: streaks, peak hours, and top series are calculated from your own history&#10;• Community: comments and profiles need an account so they can be shown and removed&#10;• Abuse limits: the signup IP check blocks mass account creation&#10;• Product records: activity events show which sources, searches, and sessions are used, and may be sold under the right reserved above&#10;• Stability: failed source requests help show a Cloudflare block or a dead catalog instead of an empty page" />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="What stays on this PC" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="• Cover and page cache under %LOCALAPPDATA%\NF10, so chapters you already opened load faster&#10;• Manga chapters and anime episodes you explicitly download for offline use&#10;• Theme, window size, and reader settings, including a copy used when cloud sync is off&#10;• A local reading and watching history used for insights on this device&#10;• Cloudflare clearance cookies you save for a source, so a later visit can pass a check you already completed&#10;• Crash and diagnostic logs, kept on this machine to troubleshoot the app&#10;Clear the image cache and offline downloads from Storage &amp; Data. A settings wipe resets local preferences. It does not by itself delete a cloud account, and it does not retrieve a copy of tracking data that has already been uploaded." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Third-party sites and video" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="Catalogs, images, and video come from sites and hosts Hidden does not control. Those services see the request your PC makes, including your IP address from their side, and they may set their own cookies, apply their own limits, or show their own ads. Hidden does not control their accounts, their takedowns, or their privacy rules. A Cloudflare window opens only after a source has actually blocked the request. It is not opened just because no cookie is saved yet. Streaming a video loads it from that host. Hidden does not re-upload the video file to its own cloud. If a source is unavailable, the app may show an error instead of the title you asked for." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Discord" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="Discord sign-in and sign-up are optional. If you use them, Hidden receives the Discord identity needed to create or reopen your account and to suggest a username. If you use the export command, the export can include your library and the percent read on a chapter. Disconnecting Discord does not delete the Hidden account. Discord's own terms apply to the Discord side of that connection. Hidden is not responsible for a Discord outage, a revoked Discord authorization, or a Discord username that you no longer control." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Local-only mode" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="Local-only mode stops Hidden from reading or writing its cloud database. Bookmarks, history, and settings you change stay on this PC. Sources, covers, streaming, downloads, Cloudflare verification, and updates still run. Account sync, community, and upload of tracking data stay paused until you turn local-only mode off. These terms still apply to the local cache, downloads, and third-party sources while that mode is on." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Availability" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="The app, the account service, and third-party sources are provided as available. Hidden does not promise that a catalog, chapter, episode, sync, or download will succeed, or that a source will remain compatible after the source changes its site. Features can be added, limited, or removed. A failure to load a title is not a failure to deliver a work that Hidden owns." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Your controls" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="• Sign out at any time. The local cache remains until you clear it&#10;• Turn on local-only mode to keep new library changes on this PC and to stop new tracking uploads&#10;• Clear the image cache and offline downloads from Storage &amp; Data&#10;• Delete the account to remove the cloud profile, bookmarks, history, activity records, and synced settings&#10;Deleting the account does not erase files already on a device until you clear them. It does not remove logs a third-party site already kept, and it does not pull back tracking data that was sold before the account was deleted. Do not post a comment or profile field you do not want other signed-in users to see." />
+
+                                <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,12,0,4"
+                                           Text="Changes" />
+                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Text="These terms describe how this build of Hidden behaves. If sync, storage, tracking, or community features change, this page is where those terms are updated. The summary above is a short notice. The sections on this page are the agreement. Continuing to use the app after an update means you accept the terms shown here." />
+                                </StackPanel>
+                            </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+
+            <Button Grid.Row="4"
+                    Style="{StaticResource SharedDarkButtonStyle}"
+                    Background="{DynamicResource ThemeSurface151515Brush}"
+                    BorderBrush="{DynamicResource ThemeBorder3A3A3ABrush}"
+                    Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    Content="Done"
+                    Height="38" Width="130"
+                    HorizontalAlignment="Right"
+                    IsDefault="True"
+                    automation:AutomationProperties.Name="Done"
+                    Cursor="Hand"
+                    Click="OnCloseClick" />
+        </Grid>
+    </Border>
+</Window>

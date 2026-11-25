@@ -1,0 +1,83 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Assets\hidden_mark.ico</ApplicationIcon>
+    <AssemblyName>Hidden</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Suppress platform analyzer warnings: this is a Windows-only WPF app (net10.0-windows) -->
+    <NoWarn>$(NoWarn);CA1416;WFO0003</NoWarn>
+    <StartupObject>Nf10.Desktop.Program</StartupObject>
+    <DesktopShortcutName>Hidden Dev</DesktopShortcutName>
+    <!-- Shortcut creation uses COM and must never delay a build. Opt in locally when needed. -->
+    <UpdateDesktopShortcutOnBuild>false</UpdateDesktopShortcutOnBuild>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Nf10.Core\Nf10.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\hidden_mark.ico" />
+    <Resource Include="Assets\hidden_mark.png" />
+    <Resource Include="Assets\hidden_mark_transparent.png" />
+    <Resource Include="Assets\hidden_wordmark.png" />
+    <Resource Include="Assets\hidden_wordmark_transparent.png" />
+    <Resource Include="Assets\color_wheel.png" />
+    <Resource Include="Assets\offline_main.png" />
+    <Resource Include="Assets\Narrator\Previews\*.wav" />
+    <Resource Include="Assets\Sources\*.png" />
+    <Resource Include="Services\Ambient\FluidAmbientShader.ps" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Mutable user state must never be baked into a release. ProjectPaths
+         creates clean per-user defaults on first run and migrates legacy
+         install-tree data only for an existing user's upgrade. -->
+    <None Include="..\..\backend\requirements.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest">
+      <Link>backend\requirements.txt</Link>
+    </None>
+    <!-- Bundled Python runtime — extracted to %LOCALAPPDATA%\NF10\venv on first launch, no download needed -->
+    <None Include="..\..\hidden-venv.zip" CopyToPublishDirectory="PreserveNewest">
+      <Link>hidden-venv.zip</Link>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3065.39" />
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <!-- Pin the updater used to create and consume release artifacts. Floating
+         versions make a release non-reproducible and can silently change its
+         update protocol between builds. -->
+    <PackageReference Include="Velopack" Version="0.0.1298" />
+    <!-- Kokoro narration. 1.12 still reads the English espeak voice pack. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.12.15" />
+  </ItemGroup>
+
+  <Target Name="CopySherpaNative" AfterTargets="Build">
+    <ItemGroup>
+      <SherpaNative Include="$(NuGetPackageRoot)org.k2fsa.sherpa.onnx.runtime.win-x64\1.12.15\runtimes\win-x64\native\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SherpaNative)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="UpdateDesktopShortcut" AfterTargets="Build" Condition="'$(UpdateDesktopShortcutOnBuild)' == 'true' AND '$(OS)' == 'Windows_NT' AND Exists('$(ProjectDir)..\..\scripts\desktop\update_desktop_shortcut.ps1')">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)..\..\scripts\desktop\update_desktop_shortcut.ps1&quot; -TargetPath &quot;$(TargetDir)$(AssemblyName).exe&quot; -ShortcutName &quot;$(DesktopShortcutName)&quot;" ContinueOnError="true" />
+  </Target>
+</Project>
