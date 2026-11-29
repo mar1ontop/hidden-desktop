@@ -9,6 +9,8 @@ public sealed class EpisodeVariantSet
 
     public IReadOnlyList<EpisodeVariant> Variants { get; init; } = Array.Empty<EpisodeVariant>();
 
+    public IReadOnlyList<EpisodePlayerServer> Servers { get; init; } = Array.Empty<EpisodePlayerServer>();
+
     public bool HasDistinctChoices => Variants.Count(static variant => variant.Episodes.Count > 0) > 1;
 
     public EpisodeVariant? ResolveDefault()
@@ -27,6 +29,15 @@ public sealed class EpisodeVariantSet
 
         return Variants.FirstOrDefault(static variant => variant.Episodes.Count > 0);
     }
+}
+
+public sealed class EpisodePlayerServer
+{
+    public required string Id { get; init; }
+
+    public required string Label { get; init; }
+
+    public required string Host { get; init; }
 }
 
 

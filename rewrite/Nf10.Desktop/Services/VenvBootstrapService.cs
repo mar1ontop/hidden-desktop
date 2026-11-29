@@ -421,7 +421,7 @@ public static class VenvBootstrapService
     private static Task<string?> GetVenvAssetUrlAsync(CancellationToken ct)
     {
 
-        var directUrl = "https://github.com/mar1ontop/hidden-releases/releases/latest/download/hidden-venv.zip";
+        var directUrl = "https://github.com/mar1ontop/hidden-desktop/releases/latest/download/hidden-venv.zip";
         return Task.FromResult(IsAllowedGithubAssetUrl(directUrl) ? directUrl : null);
     }
 
@@ -430,8 +430,8 @@ public static class VenvBootstrapService
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
                uri.Scheme == Uri.UriSchemeHttps &&
                string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
-               (uri.AbsolutePath.StartsWith("/mar1ontop/hidden-releases/releases/download/", StringComparison.OrdinalIgnoreCase) ||
-                uri.AbsolutePath.StartsWith("/mar1ontop/hidden-releases/releases/latest/download/", StringComparison.OrdinalIgnoreCase));
+               (uri.AbsolutePath.StartsWith("/mar1ontop/hidden-desktop/releases/download/", StringComparison.OrdinalIgnoreCase) ||
+                uri.AbsolutePath.StartsWith("/mar1ontop/hidden-desktop/releases/latest/download/", StringComparison.OrdinalIgnoreCase));
     }
 
     private static void ExtractZipSafely(

@@ -238,6 +238,22 @@ public static class BridgeModelMapper
         {
             DefaultVariantId = defaultId,
             Variants = variants,
+            Servers = payload.Servers
+                .Where(static server => server is not null)
+                .Take(8)
+                .Select(server => new EpisodePlayerServer
+                {
+                    Id = ScraperBridgeJson.TrimOrEmpty(server.Id).ToLowerInvariant(),
+                    Label = LimitText(server.Label, 64),
+                    Host = ScraperBridgeJson.TrimOrEmpty(server.Host).ToLowerInvariant().TrimEnd('.'),
+                })
+                .Where(server => IsBridgeVariantId(server.Id)
+                    && !string.IsNullOrWhiteSpace(server.Label)
+                    && server.Host.Length is > 0 and <= 253
+                    && server.Host.All(static c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-'))
+                .GroupBy(static server => server.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(static group => group.First())
+                .ToArray(),
         };
     }
 

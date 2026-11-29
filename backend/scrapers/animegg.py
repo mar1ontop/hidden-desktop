@@ -240,10 +240,6 @@ class AnimeGg(BaseHttpScraper):
             popular = self._extract_cards(self._get_soup("/popular-series"), limit=24)
         except Exception:
             pass
-        if not updated:
-            updated = popular[:]
-        if not popular:
-            popular = updated[:15]
         return {"updated": updated, "popular": popular}
 
     def search_manga(self, query: str):

@@ -60,6 +60,7 @@ public partial class MainWindow
     private int _seriesEpisodeVariantSwitchVersion;
     private bool _suppressSeriesEpisodeVariantSelection;
     private readonly Dictionary<string, EpisodeVariant> _activeSeriesEpisodeVariants = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<EpisodePlayerServer> _activeSeriesEpisodePlayerServers = Array.Empty<EpisodePlayerServer>();
     private string _activeSeriesEpisodeVariantId = string.Empty;
     private bool _suppressSeriesEpisodePlayerSelection;
 
@@ -5478,10 +5479,21 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
             .ToList();
 
         _activeSeriesEpisodeVariants.Clear();
+        _activeSeriesEpisodePlayerServers = (variantSet?.Servers ?? Array.Empty<EpisodePlayerServer>())
+            .Where(server => server is not null
+                && !string.IsNullOrWhiteSpace(server.Id)
+                && !string.IsNullOrWhiteSpace(server.Label)
+                && AnimePlayerWindow.IsTrustedEmbedPlayerUrl($"https://{server.Host}/"))
+            .GroupBy(server => server.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .Take(8)
+            .ToArray();
         foreach (var variant in available)
         {
             _activeSeriesEpisodeVariants[variant.Id.Trim()] = variant;
         }
+
+        ConfigureSeriesEpisodePlayerSelector(_activeSeriesSite, _activeSeriesEpisodePlayerServers);
 
 
         if (available.Count < 2 || SeriesEpisodeVariantComboBox is null)
@@ -5580,6 +5592,7 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
         ++_seriesEpisodeVariantSwitchVersion;
         UiCts.CancelAndClear(ref _seriesEpisodeVariantCts);
         _activeSeriesEpisodeVariants.Clear();
+        _activeSeriesEpisodePlayerServers = Array.Empty<EpisodePlayerServer>();
         _activeSeriesEpisodeVariantId = string.Empty;
         _activeSeriesEpisodePlayerId = "auto";
         _lastOpenedSeriesEpisodeId = null;
@@ -5588,7 +5601,7 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
         HideSeriesEpisodePlayerSelector();
     }
 
-    private void ConfigureSeriesEpisodePlayerSelector(string site)
+    private void ConfigureSeriesEpisodePlayerSelector(string site, IReadOnlyList<EpisodePlayerServer>? servers = null)
     {
         if (SeriesEpisodePlayerComboBox is null)
         {
@@ -5596,19 +5609,33 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
         }
 
 
-        if (!string.Equals(NormalizeSiteTag(site), "aniwaves", StringComparison.OrdinalIgnoreCase))
+        if (!SiteNameHelper.IsAnimeSite(NormalizeSiteTag(site))
+            || servers is not { Count: > 0 })
         {
+            _activeSeriesEpisodePlayerId = "auto";
             HideSeriesEpisodePlayerSelector();
             return;
         }
 
-        var choices = new[]
+        var choices = new List<(string Id, string Label, string Hint)>
         {
-            (Id: "auto", Label: "Player: Auto", Hint: "Use the first safe server declared by AniWaves"),
-            (Id: "vidplay", Label: "Player: Vidplay", Hint: "Use Vidplay when AniWaves declares it for this episode"),
-            (Id: "byfms", Label: "Player: BYFMS", Hint: "Use BYFMS when AniWaves declares it for this episode"),
-            (Id: "dghg", Label: "Player: DGHG", Hint: "Use DGHG when AniWaves declares it for this episode"),
+            ("auto", "Player: Auto", "Use the first verified server available for the episode"),
         };
+        choices.AddRange(servers
+            .Where(server => AnimePlayerWindow.IsTrustedEmbedPlayerUrl($"https://{server.Host}/"))
+            .Select(server => (server.Id, $"Player: {server.Label}", $"Use {server.Label} ({server.Host}) when available for this episode")));
+
+        if (choices.Count < 2)
+        {
+            _activeSeriesEpisodePlayerId = "auto";
+            HideSeriesEpisodePlayerSelector();
+            return;
+        }
+
+        if (!choices.Any(choice => string.Equals(choice.Id, _activeSeriesEpisodePlayerId, StringComparison.OrdinalIgnoreCase)))
+        {
+            _activeSeriesEpisodePlayerId = "auto";
+        }
 
         _suppressSeriesEpisodePlayerSelection = true;
         try
@@ -5670,9 +5697,10 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
         _activeSeriesEpisodePlayerId = playerId.Trim().ToLowerInvariant();
         if (CanTouchUi())
         {
+            var selectedLabel = (SeriesEpisodePlayerComboBox?.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? string.Empty;
             StatusTextBlock.Text = string.Equals(_activeSeriesEpisodePlayerId, "auto", StringComparison.Ordinal)
                 ? "Video server set to Auto."
-                : $"Video server set to {_activeSeriesEpisodePlayerId.ToUpperInvariant()}.";
+                : $"Video server set to {selectedLabel.Replace("Player:", string.Empty, StringComparison.OrdinalIgnoreCase).Trim()}.";
         }
     }
 
@@ -10390,16 +10418,32 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
     private string BuildEpisodePlayerSelectionId(string site, string? episodeId)
     {
         var id = (episodeId ?? string.Empty).Trim();
-        if (!string.Equals(NormalizeSiteTag(site), "aniwaves", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(_activeSeriesEpisodePlayerId, "auto", StringComparison.OrdinalIgnoreCase)
-            || string.IsNullOrWhiteSpace(id)
-            || id.Contains('|'))
+        if (string.IsNullOrWhiteSpace(id))
         {
             return id;
         }
 
+        if (string.Equals(_activeSeriesEpisodePlayerId, "auto", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(_activeSeriesEpisodePlayerId))
+        {
+            return id;
+        }
 
-        return id + "|" + _activeSeriesEpisodePlayerId;
+        var serverId = _activeSeriesEpisodePlayerId;
+
+        var normalizedSite = NormalizeSiteTag(site);
+        if (string.Equals(normalizedSite, "aniwaves", StringComparison.OrdinalIgnoreCase))
+        {
+            return id.Contains('|') ? id : id + "|" + serverId;
+        }
+
+        if (string.Equals(normalizedSite, "nineanimeme", StringComparison.OrdinalIgnoreCase))
+        {
+            var cleanId = id.Split('#', 2)[0];
+            return $"{cleanId}#server={serverId}";
+        }
+
+        return id;
     }
 
 

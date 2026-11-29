@@ -12,7 +12,7 @@ public static class ReleaseUpdateService
 {
     private const int MaxManifestBytes = 256 * 1024;
     private const int MaxUpdateConfigBytes = 256 * 1024;
-    private const string AllowedRepoPathPrefix = "/mar1ontop/hidden-releases/";
+    private const string AllowedRepoPathPrefix = "/mar1ontop/hidden-desktop/";
     private static readonly HttpClient HttpClient = BuildHttpClient();
 
 
@@ -238,7 +238,7 @@ public static class ReleaseUpdateService
 
         return string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
                uri.AbsolutePath.StartsWith(
-                   "/mar1ontop/hidden-releases/releases/download/",
+                   "/mar1ontop/hidden-desktop/releases/download/",
                    StringComparison.OrdinalIgnoreCase);
     }
 

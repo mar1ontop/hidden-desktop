@@ -228,9 +228,7 @@ class AniWaves:
         except CloudflareBlockedError:
             raise
         except Exception:
-            popular = updated[:15]
-        if not popular:
-            popular = updated[:15]
+            popular = []
         return {"updated": updated, "popular": popular}
 
     def search_manga(self, query: str):
@@ -444,18 +442,66 @@ class AniWaves:
             return self._unavailable_episodes("AniWaves episode data could not be loaded.")
 
         explicit = [variant for variant in ("sub", "dub") if rows[variant]]
+        playable_rows = rows.get("sub") or rows.get("dub") or rows.get("default") or []
+        player_servers = self._episode_player_servers(playable_rows[0].get("id", "")) if playable_rows else []
         if explicit:
             default_variant = "sub" if rows["sub"] else "dub"
             return {
                 "defaultVariant": default_variant,
                 "variants": [self._variant_payload(variant, rows[variant]) for variant in explicit],
+                "servers": player_servers,
             }
         if rows["default"]:
             return {
                 "defaultVariant": "default",
                 "variants": [self._variant_payload("default", rows["default"])],
+                "servers": player_servers,
             }
         return self._unavailable_episodes("AniWaves did not provide playable episode metadata.")
+
+    def _episode_player_servers(self, chapter_id: str) -> list[dict]:
+        target_ids, requested_variant, _provider = self._episode_source_reference(chapter_id)
+        if not target_ids:
+            return []
+        try:
+            soup = make_soup(self._ajax_get(self._server_list_url(target_ids)))
+            servers = []
+            seen = set()
+            server_types = {requested_variant}
+            if requested_variant == "sub":
+                # AniWaves exposes soft-sub-only players such as MyCloud in
+                # their own group, separate from the regular Sub row.
+                server_types.add("ssub")
+            elif not requested_variant:
+                server_types = {"sub", "ssub", "dub"}
+            for root in soup.find_all(attrs={"data-type": True}):
+                if str(root.get("data-type") or "").strip().lower() not in server_types:
+                    continue
+                elements = ([root] if root.has_attr("data-link-id") else []) + root.select("[data-link-id]")
+                for element in elements:
+                    link_id = str(element.get("data-link-id") or "").strip()
+                    label = self._server_label(element)
+                    server_id = re.sub(r"[^a-z0-9_-]", "", label.lower())[:24]
+                    if not link_id or not label or not server_id or server_id in seen:
+                        continue
+                    try:
+                        embed = self._source_embed_url(link_id)
+                    except CloudflareBlockedError:
+                        raise
+                    except Exception:
+                        continue
+                    host = (urlparse(embed).hostname or "").rstrip(".").lower() if embed else ""
+                    if not host or not re.fullmatch(r"[a-z0-9.-]{1,253}", host):
+                        continue
+                    seen.add(server_id)
+                    servers.append({"id": server_id, "label": label[:64], "host": host})
+                    if len(servers) >= 8:
+                        return servers
+            return servers
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            return []
 
     def get_chapters(self, manga_id: str):
         variants = self.get_episode_variants(manga_id)
@@ -750,7 +796,11 @@ class AniWaves:
     def _server_link_ids_for_episode(self, soup, requested_variant: str, preferred_provider: str = "") -> list[str]:
         if requested_variant in {"sub", "dub"}:
             selected = self._server_link_ids_in_type(soup, requested_variant, preferred_provider)
-            return selected
+            if not selected and preferred_provider and requested_variant == "sub":
+                selected = self._server_link_ids_in_type(soup, "ssub", preferred_provider)
+            if selected:
+                return selected
+            return self._server_link_ids_in_type(soup, requested_variant)
 
         for preferred in ("sub", "dub"):
             ids = self._server_link_ids_in_type(soup, preferred, preferred_provider)
@@ -892,7 +942,9 @@ class AniWaves:
         if not stream_url and not embed_url:
             return self._unavailable_playback("AniWaves did not provide a safe playable source for this episode.")
 
+        canonical_chapter_id = str(chapter_id or "").split("|", 1)[0].strip()
         return {
+            "chapterId": canonical_chapter_id,
             "streamUrl": stream_url,
             "embedUrl": embed_url,
             "streamReferer": embed_url or f"{self.domain}/",

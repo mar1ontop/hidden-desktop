@@ -1104,6 +1104,13 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (App.IsSourceBuildLocalOnly)
+        {
+            WithSuppressedPreferenceEvents(() => EnableLocalOnlyModeCheckBox.IsChecked = true);
+            UpdateLocalOnlyModeUi(enabled: true);
+            return;
+        }
+
         var enabled = EnableLocalOnlyModeCheckBox.IsChecked == true;
         UserPreferencesService.Instance.EnableLocalOnlyMode = enabled;
 
@@ -2057,9 +2064,30 @@ public partial class SettingsWindow : Window
 
     private void UpdateLocalOnlyModeUi(bool enabled)
     {
+        enabled |= App.IsSourceBuildLocalOnly;
+
+        if (EnableLocalOnlyModeCheckBox != null)
+        {
+            if (App.IsSourceBuildLocalOnly && EnableLocalOnlyModeCheckBox.IsChecked != true)
+            {
+                WithSuppressedPreferenceEvents(() => EnableLocalOnlyModeCheckBox.IsChecked = true);
+            }
+            EnableLocalOnlyModeCheckBox.IsEnabled = !App.IsSourceBuildLocalOnly;
+            EnableLocalOnlyModeCheckBox.ToolTip = App.IsSourceBuildLocalOnly
+                ? "Source-checkout builds always run in Local-only mode."
+                : null;
+        }
+
         if (LocalOnlyModeNotice != null)
         {
             LocalOnlyModeNotice.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (LocalOnlyModeNoticeText != null)
+        {
+            LocalOnlyModeNoticeText.Text = App.IsSourceBuildLocalOnly
+                ? "This source build is forced into Local-only mode. Hidden does not send account or activity data to its cloud service. Bookmarks, progress, history, insights, and settings stay on this PC. Requests to manga/anime sources, Cloudflare, Discord Rich Presence, and GitHub updates may still send connection details such as your IP address to those providers. Data synced before this mode was enabled remains in your account."
+                : "Hidden does not send account or activity data to its cloud service while Local-only mode is on. Bookmarks, progress, history, insights, and settings stay on this PC. Requests to manga/anime sources, Cloudflare, Discord Rich Presence, and GitHub updates may still send connection details such as your IP address to those providers. Data synced before this mode was enabled remains in your account.";
         }
 
         if (StorageSectionSubtitle != null)
@@ -2072,13 +2100,37 @@ public partial class SettingsWindow : Window
         if (LocalOnlyModeStatusText != null)
         {
             LocalOnlyModeStatusText.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            LocalOnlyModeStatusText.Text = App.IsSourceBuildLocalOnly
+                ? "Forced for source builds"
+                : "Cloud sync paused";
         }
 
         if (PrivacySummaryText != null)
         {
             PrivacySummaryText.Text = enabled
-                ? "Local-only data mode is on. Hidden does not read from or write to its cloud database. Bookmarks, history, and settings you change stay on this PC. Sources, covers, streaming, downloads, Cloudflare verification, and updates continue normally; account sync and community stay paused. The terms on this page still apply to the local cache, downloads, and third-party sources."
+                ? "Local-only mode is active. Hidden does not send account or activity records to its cloud service. Bookmarks, reading and watch history, insights, and settings stay on this PC. Catalog, image, video, Cloudflare, Discord Rich Presence, and update requests still go to those providers, which may receive your IP address and request details. Data synced before this mode was enabled remains in your account. Open the details for more."
                 : "Hidden is a reader for manga and anime that are hosted on third-party sites. Using the app means you accept these terms. A signed-in account syncs bookmarks, reading and watch progress, and settings. We store the account, library, and reading statistics needed for that sync, plus a signup IP address used only to limit abuse. Chapter images, downloads, and crash logs stay on this PC. We collect tracking data and reserve the right to sell it should we determine that a sale is necessary. Open the details for the full terms.";
+        }
+
+        if (PrivacyTrackingDetailsText != null)
+        {
+            PrivacyTrackingDetailsText.Text = enabled
+                ? "Local-only mode prevents Hidden from sending activity records to its cloud service. Reading and watching progress, searches, source changes, downloads, and bookmark changes may still be stored locally for history and insights. Any data synced before this mode was enabled remains in your account; turning on Local-only mode does not delete it. Requests to third-party sources, Cloudflare, Discord Rich Presence (if enabled), and GitHub updates may still disclose your IP address and request details to those providers."
+                : "When you are signed in and Local-only mode is off, Hidden syncs activity data about how you use the app. Reading and watching are recorded separately. A record can include the source, series, chapter or episode, whether you finished it or left it unfinished, and how far you got. For anime, it can also include playback speed, subtitle language, and the percent watched. The record can also include searches, source changes, downloads you start, and bookmarks you add or remove. These events are stored with your account. Local-only mode stops future activity uploads but does not delete records already synced.\n\nAccount activity data may be shared or transferred as part of a business transfer where permitted by law. Hidden does not build an advertising profile from what you read for the purpose of showing advertisements inside the app.";
+        }
+
+        if (PrivacyCloudStorageDetailsText != null)
+        {
+            PrivacyCloudStorageDetailsText.Text = enabled
+                ? "This list describes information that may be synced when you sign in with Local-only mode off. Local-only mode pauses new account sync. It does not erase account, library, community, or activity data uploaded before the mode was enabled."
+                : "When signed in with Local-only mode off, the cloud may store: profile and login identifiers; bookmarks, folders, reading and watch progress; activity events; settings you choose to sync; account insights; community posts and profile fields; and signup/login IP addresses used for abuse limits.";
+        }
+
+        if (PrivacyWhyWeKeepDetailsText != null)
+        {
+            PrivacyWhyWeKeepDetailsText.Text = enabled
+                ? "Local records support reading history, progress, and insights on this device. Cloud sync, account features, community, and activity uploads are paused. Network requests required for sources, media, Cloudflare, Discord Rich Presence (if enabled), and updates still go to those providers."
+                : "• Sync: your library, progress, and settings follow you to another device when you sign in\n• Continue reading or watching: the app can reopen the chapter, page, or episode you left\n• Profile and insights: streaks, peak hours, and top series are calculated from your history\n• Community: comments and profiles need an account so they can be shown and removed\n• Abuse limits: the signup IP check blocks mass account creation\n• Product records: account activity helps measure source and feature usage\n• Stability: failed source requests help show a Cloudflare block or a dead catalog instead of an empty page.";
         }
 
         if (!enabled)
@@ -2612,8 +2664,8 @@ public partial class SettingsWindow : Window
         prefs.EnableAdultSources = true;
         prefs.EnableArtworkBackdrop = false;
         prefs.EnableAnimatedHeroBackdrop = false;
-        prefs.EnableReaderAmbientMode = true;
-        prefs.EnableDynamicAmbientMotion = true;
+        prefs.EnableReaderAmbientMode = false;
+        prefs.EnableDynamicAmbientMotion = false;
         prefs.EnableReaderFocusMode = false;
         prefs.AmbientIntensity = 0.55;
         prefs.AmbientSaturation = 1.0;
@@ -2689,7 +2741,7 @@ public partial class SettingsWindow : Window
             if (LightNovelNarratorPrefetchCheckBox != null)
                 LightNovelNarratorPrefetchCheckBox.IsChecked = true;
             RefreshLightNovelNarratorUi();
-            EnableReaderAmbientModeCheckBox.IsChecked = true;
+            EnableReaderAmbientModeCheckBox.IsChecked = false;
             if (AmbientModeAdvancedCheckBox != null) AmbientModeAdvancedCheckBox.IsChecked = false;
             ReduceMotionCheckBox.IsChecked = false;
             EnableSmoothScrollingCheckBox.IsChecked = true;
@@ -2724,8 +2776,8 @@ public partial class SettingsWindow : Window
         UpdateHardwareAccelerationStatus();
         UpdateAutomaticUpdatesStatus();
         UpdateOptionalFeatureHints();
-        UpdateLocalOnlyModeUi(enabled: false);
-        _lastAppliedLocalOnlyMode = false;
+        UpdateLocalOnlyModeUi(prefs.EnableLocalOnlyMode);
+        _lastAppliedLocalOnlyMode = prefs.EnableLocalOnlyMode;
         UpdateSyncStatusLabels();
 
         if (prefs.EnableDiscordRichPresence)

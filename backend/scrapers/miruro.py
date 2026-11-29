@@ -241,7 +241,6 @@ class Miruro:
             raise
         except Exception:
             pass
-        popular = updated[:15]
         return {"updated": updated, "popular": popular}
 
     def search_manga(self, query: str):

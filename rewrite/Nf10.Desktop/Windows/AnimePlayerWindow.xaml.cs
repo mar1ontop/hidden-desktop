@@ -48,6 +48,29 @@ public partial class AnimePlayerWindow : Window
         "style-src 'unsafe-inline'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; worker-src blob:; " +
         "media-src http: https: blob:; connect-src http: https:;";
 
+    internal static bool ShouldHideCleanPlayerLoading(bool awaitingPlayback) => !awaitingPlayback;
+
+    internal static string BuildCleanPlayerStartupWatchdogScript(int loadGeneration)
+    {
+        var generation = JsonSerializer.Serialize(loadGeneration);
+        return """
+<script>
+(function(){
+  var v=document.getElementById('v');
+  if(!v)return;
+  var completed=false;
+  var timer=setTimeout(function(){
+    if(completed)return;
+    completed=true;
+    try{if(window.chrome&&chrome.webview&&chrome.webview.postMessage){chrome.webview.postMessage(JSON.stringify({type:'media-error',g:__GENERATION__,code:-6,stage:'startup-timeout'}));}}catch(_){}
+  },__TIMEOUT__);
+  v.addEventListener('playing',function(){if(completed)return;completed=true;clearTimeout(timer);},{once:true});
+})();
+</script>
+""".Replace("__GENERATION__", generation, StringComparison.Ordinal)
+            .Replace("__TIMEOUT__", CleanPlayerStartupTimeoutMs.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
     private WindowStyle _preFsStyle;
     private WindowState _preFsState;
     private ResizeMode _preFsResize;
@@ -72,6 +95,7 @@ public partial class AnimePlayerWindow : Window
     private bool _isEpisodeTransitioning;
     private Guid _analyticsSessionToken = Guid.Empty;
     private bool _isEmbedMode;
+    private bool _awaitingCleanPlayerPlayback;
     private double? _lastPlaybackPositionSec;
     private bool _watchSessionOpen;
     private bool _watchEnded;
@@ -97,6 +121,7 @@ public partial class AnimePlayerWindow : Window
     };
 
     private const int MaxPlayerMessageChars = 4 * 1024;
+    internal const int CleanPlayerStartupTimeoutMs = 30_000;
 
     private static readonly HashSet<string> StreamAllowHosts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -291,21 +316,30 @@ public partial class AnimePlayerWindow : Window
     private static string NormalizePreferredPlayerId(string? value)
     {
         var normalized = (value ?? string.Empty).Trim().ToLowerInvariant();
-        return normalized is "vidplay" or "byfms" or "dghg" ? normalized : "auto";
+        return Regex.IsMatch(normalized, @"^[a-z][a-z0-9_-]{0,23}$") ? normalized : "auto";
     }
 
     private string BuildPreferredPlayerEpisodeId(string? episodeId)
     {
         var id = (episodeId ?? string.Empty).Trim();
-        if (!string.Equals(_site, "aniwaves", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(_preferredPlayerId, "auto", StringComparison.Ordinal)
+        if (string.Equals(_preferredPlayerId, "auto", StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(id)
-            || id.Contains('|'))
+            || (string.Equals(_site, "aniwaves", StringComparison.OrdinalIgnoreCase) && id.Contains('|')))
         {
             return id;
         }
 
-        return id + "|" + _preferredPlayerId;
+        if (string.Equals(_site, "aniwaves", StringComparison.OrdinalIgnoreCase))
+        {
+            return id + "|" + _preferredPlayerId;
+        }
+
+        if (string.Equals(_site, "nineanimeme", StringComparison.OrdinalIgnoreCase))
+        {
+            return id.Split('#', 2)[0] + "#server=" + _preferredPlayerId;
+        }
+
+        return id;
     }
 
     private int FindPlaylistIndex(string episodeId)
@@ -655,7 +689,7 @@ public partial class AnimePlayerWindow : Window
             }
 
             AppLogger.Warn("anime.player", $"Rejected unverified embed target={DescribeExternalUrl(_play.EmbedUrl)}");
-            ShowPlaybackUnavailable("Video provider is unavailable or unsafe. Try another source.");
+            ShowPlaybackUnavailable("This video server is not verified and was blocked. Choose another server.");
             return;
         }
 
@@ -668,6 +702,7 @@ public partial class AnimePlayerWindow : Window
 
     private void ShowPlaybackUnavailable(string status)
     {
+        _awaitingCleanPlayerPlayback = false;
         if (_isFullscreen)
         {
             ExitFullscreen();
@@ -1053,13 +1088,14 @@ public partial class AnimePlayerWindow : Window
                 "</style></head><body>" +
                 "<video id=\"v\" controls autoplay playsinline preload=\"auto\"" + crossOriginAttribute + ">" + captionTracksHtml + "</video>" +
                 "<div id=\"msg\"></div>" +
+                BuildCleanPlayerStartupWatchdogScript(expectedLoadGeneration) +
                 SpriteCaptionGuardScript +
                 (hlsBoot ?? progressiveBoot ?? "") +
                 "</body></html>";
 
             if (!IsCurrentLoad(expectedLoadGeneration)) return;
+            _awaitingCleanPlayerPlayback = true;
             NavigateToAppDocument(html);
-            HidePlayerLoading();
             SetPlaybackStatus("HTML5 player ready");
             AppLogger.Info("anime.player", $"Clean HTML5 player started target={DescribeExternalUrl(playUrl)} hls={isHls}");
         }
@@ -1420,7 +1456,9 @@ public partial class AnimePlayerWindow : Window
                 ? "unsafe provider redirect"
                 : "unverified embedded provider";
             AppLogger.Warn("anime.player.embed", $"Rejected {reason} target={DescribeExternalUrl(embedUrl)}");
-            ShowPlaybackUnavailable("Video provider is unavailable or unsafe. Try another source.");
+            ShowPlaybackUnavailable(IsKnownUnsafeEmbedRedirectUrl(embedUrl)
+                ? "This video server redirected to a blocked host. Choose another server."
+                : "This video server is not verified and was blocked. Choose another server.");
             return;
         }
 
@@ -1462,6 +1500,7 @@ public partial class AnimePlayerWindow : Window
             if (!IsCurrentLoad(expectedLoadGeneration) || _core is null) return;
 
 
+            _awaitingCleanPlayerPlayback = false;
             _isEmbedMode = true;
 
 
@@ -1851,7 +1890,10 @@ public partial class AnimePlayerWindow : Window
             }
             else
             {
-                HidePlayerLoading();
+                if (ShouldHideCleanPlayerLoading(_awaitingCleanPlayerPlayback))
+                {
+                    HidePlayerLoading();
+                }
             }
             if (e.IsSuccess)
             {
@@ -2395,6 +2437,7 @@ public partial class AnimePlayerWindow : Window
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         if (!IsCurrentLoad(messageGeneration)) return;
+                        _awaitingCleanPlayerPlayback = false;
                         SetPlaybackStatus("Playing");
                         HidePlayerLoading();
                         GoFullscreenOnPlay();

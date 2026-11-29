@@ -17,6 +17,7 @@ public static class LocalOnlyModePolicy
 
     internal static void SetEnabled(bool enabled)
     {
+        enabled |= App.IsSourceBuildLocalOnly;
         var next = enabled ? 1 : 0;
         if (Interlocked.Exchange(ref _isEnabled, next) == next)
         {

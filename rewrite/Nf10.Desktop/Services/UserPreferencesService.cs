@@ -81,7 +81,7 @@ public sealed class UserPreferencesService
         public string ThemePreset { get; set; } = "default";
         public bool EnableArtworkBackdrop { get; set; } = false;
         public bool EnableAnimatedHeroBackdrop { get; set; } = false;
-        public bool EnableReaderAmbientMode { get; set; } = true;
+        public bool EnableReaderAmbientMode { get; set; } = false;
         public bool EnableReaderFocusMode { get; set; } = false;
         public bool ShowCardPointerFocusRing { get; set; } = false;
         public bool? AutoHideReaderCursor { get; set; } = true;
@@ -96,7 +96,7 @@ public sealed class UserPreferencesService
 
 
         public bool AmbientUseLookaheadMixing { get; set; } = true;
-        public bool EnableDynamicAmbientMotion { get; set; } = true;
+        public bool EnableDynamicAmbientMotion { get; set; } = false;
         public DynamicAmbientShapeStyle DynamicAmbientShapeStyle { get; set; } = DynamicAmbientShapeStyle.OrganicFluid;
         public double AmbientTransitionMixAmount { get; set; } = 0.25;
         public int AmbientMinTransitionMs { get; set; } = 600;
@@ -290,9 +290,15 @@ public sealed class UserPreferencesService
 
     public bool EnableLocalOnlyMode
     {
-        get => _enableLocalOnlyMode;
+        get => _enableLocalOnlyMode || App.IsSourceBuildLocalOnly;
         set
         {
+            if (App.IsSourceBuildLocalOnly)
+            {
+                LocalOnlyModePolicy.SetEnabled(true);
+                return;
+            }
+
             var changed = false;
             lock (_saveGate)
             {
@@ -514,7 +520,7 @@ public sealed class UserPreferencesService
         set => SaveValue(ref _enableAnimatedHeroBackdrop, value);
     }
 
-    private bool _enableReaderAmbientMode = true;
+    private bool _enableReaderAmbientMode;
     public bool EnableReaderAmbientMode
     {
         get => _enableReaderAmbientMode;
@@ -776,7 +782,7 @@ public sealed class UserPreferencesService
         set => SaveValue(ref _ambientUseLookaheadMixing, value);
     }
 
-    private bool _enableDynamicAmbientMotion = true;
+    private bool _enableDynamicAmbientMotion;
     public bool EnableDynamicAmbientMotion
     {
         get => _enableDynamicAmbientMotion;
@@ -983,6 +989,7 @@ public sealed class UserPreferencesService
             "ui_settings.json");
 
         Load();
+        LocalOnlyModePolicy.SetEnabled(EnableLocalOnlyMode);
         SupabaseApiService.Instance.AuthStateChanged += OnAuthStateChanged;
     }
 
@@ -1044,7 +1051,7 @@ public sealed class UserPreferencesService
             _enableLocalOnlyMode = payload.EnableLocalOnlyMode ?? false;
 
 
-            LocalOnlyModePolicy.SetEnabled(_enableLocalOnlyMode);
+            LocalOnlyModePolicy.SetEnabled(_enableLocalOnlyMode || App.IsSourceBuildLocalOnly);
 
 
             var normalizedStartupPreferences = NormalizeStartupWarmupPreferences(persistIfChanged: false);
@@ -1161,7 +1168,8 @@ public sealed class UserPreferencesService
             _themePreset = "default";
             _enableArtworkBackdrop = false;
             _enableAnimatedHeroBackdrop = false;
-            _enableReaderAmbientMode = true;
+            _enableReaderAmbientMode = false;
+            _enableDynamicAmbientMotion = false;
             _reduceMotion = false;
             _ambientIntensity = 0.55;
             _ambientBlurStrength = 95.0;

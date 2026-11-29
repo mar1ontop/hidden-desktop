@@ -22,6 +22,27 @@ public sealed class BridgeEpisodeVariantSetDto
 
     public string ResolveDefaultVariant() =>
         ScraperBridgeJson.FirstNonEmpty(DefaultVariant, DefaultVariantSnake);
+
+    private List<BridgeEpisodePlayerServerDto> _servers = [];
+
+    [JsonPropertyName("servers")]
+    public List<BridgeEpisodePlayerServerDto> Servers
+    {
+        get => _servers;
+        set => _servers = value ?? [];
+    }
+}
+
+public sealed class BridgeEpisodePlayerServerDto
+{
+    [JsonPropertyName("id")]
+    public string? Id { get; set; }
+
+    [JsonPropertyName("label")]
+    public string? Label { get; set; }
+
+    [JsonPropertyName("host")]
+    public string? Host { get; set; }
 }
 
 public sealed class BridgeEpisodeVariantDto

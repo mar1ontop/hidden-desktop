@@ -1166,6 +1166,7 @@ def _episode_variant_label(variant_id: str, raw_label=None) -> str:
 def _clone_episode_variant_payload(payload):
     return {
         "defaultVariant": str(payload.get("defaultVariant") or "default"),
+        "servers": [dict(server) for server in payload.get("servers") or [] if isinstance(server, dict)],
         "variants": [
             {
                 "id": str(variant.get("id") or ""),
@@ -1210,13 +1211,28 @@ def _normalize_episode_variant_payload(payload):
 
     if not variants:
         return None
+    servers = []
+    seen_server_ids = set()
+    for raw_server in payload.get("servers") or []:
+        if not isinstance(raw_server, dict) or len(servers) >= 8:
+            continue
+        server_id = str(raw_server.get("id") or "").strip().lower()
+        label = str(raw_server.get("label") or "").strip()
+        host = str(raw_server.get("host") or "").strip().lower().rstrip(".")
+        if (not _EPISODE_VARIANT_ID_RE.fullmatch(server_id)
+                or server_id in seen_server_ids
+                or not label or len(label) > 64
+                or not re.fullmatch(r"[a-z0-9.-]{1,253}", host)):
+            continue
+        seen_server_ids.add(server_id)
+        servers.append({"id": server_id, "label": label, "host": host})
     default_variant = str(
         payload.get("defaultVariant") or payload.get("default_variant") or ""
     ).strip().lower()
     known_ids = {variant["id"] for variant in variants}
     if default_variant not in known_ids:
         default_variant = variants[0]["id"]
-    return {"defaultVariant": default_variant, "variants": variants}
+    return {"defaultVariant": default_variant, "variants": variants, "servers": servers}
 
 
 def _default_episode_variant_payload(chapters):

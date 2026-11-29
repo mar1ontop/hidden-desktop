@@ -1,6 +1,9 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import re
 from urllib.parse import quote_plus, urljoin, urlparse
 
@@ -314,12 +317,9 @@ class NineAnimeMe:
         except CloudflareBlockedError:
             if not updated:
                 raise
-            popular = updated[:15]
+            popular = []
         except Exception:
-            popular = updated[:15]
-
-        if not popular:
-            popular = updated[:15]
+            popular = []
         return {"updated": updated, "popular": popular}
 
     @cached("nineanimeme_latest_batch_v1", ttl_seconds=180)
@@ -601,11 +601,13 @@ class NineAnimeMe:
         return {
             "defaultVariant": default_variant,
             "variants": variants,
+            "servers": self._episode_player_servers(episodes[0].get("id", "")) if episodes else [],
         }
 
     def get_chapter_details(self, manga_id: str, chapter_id: str):
         mid = (manga_id or "").strip().strip("/")
         eid = (chapter_id or "").strip().strip("/")
+        eid, preferred_server_id = self._episode_server_reference(eid)
         if eid and not self._is_first_party_url(eid):
             return {
                 "id": eid,
@@ -643,7 +645,7 @@ class NineAnimeMe:
                 has_subs = True
                 sub_lang = "en"
 
-            embed_url = self._extract_embed(html)
+            embed_url = self._extract_embed(html, preferred_server_id)
             if embed_url:
                 try:
                     embed_html = self._get_html_with_referer(embed_url, page_url)
@@ -984,9 +986,89 @@ class NineAnimeMe:
         )
         return not is_site_promo
 
-    def _extract_embed(self, html: str) -> str | None:
+    @staticmethod
+    def _episode_server_reference(chapter_id: str) -> tuple[str, str]:
+        episode_id, separator, fragment = (chapter_id or "").partition("#")
+        match = re.fullmatch(r"server=(srv-[a-f0-9]{12})", fragment.strip(), flags=re.I) if separator else None
+        return episode_id, match.group(1).lower() if match else ""
+
+    @staticmethod
+    def _player_server_id(label: str, host: str) -> str:
+        normalized_label = re.sub(r"\s+", " ", label.strip()).lower()
+        key = f"{normalized_label}|{host.lower()}"
+        return "srv-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+
+    def _episode_player_servers(self, episode_id: str) -> list[dict]:
+        episode_id = (episode_id or "").strip().strip("/")
+        if not episode_id or not self._is_first_party_url(episode_id):
+            return []
+        try:
+            html = self._get_html(self._full_url(episode_id))
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            return []
+        soup = make_soup(html)
+        selector = soup.select_one("select.mirror, select[name='mirror']")
+        if selector is None:
+            return []
+
+        servers: list[dict] = []
+        source_index = 0
+        for option in selector.find_all("option"):
+            value = str(option.get("value") or "").strip()
+            label = self._clean(option.get_text(" ", strip=True))
+            if not value or not label or len(servers) >= 8:
+                continue
+            source_index += 1
+            if source_index > 8:
+                break
+            decoded = ""
+            try:
+                padded = value + ("=" * (-len(value) % 4))
+                decoded = base64.b64decode(padded, validate=True).decode("utf-8", errors="strict")
+            except (binascii.Error, UnicodeDecodeError, ValueError):
+                decoded = value
+            option_soup = make_soup(decoded)
+            iframe = option_soup.select_one("iframe[src]")
+            candidate = str(iframe.get("src") or "").strip() if iframe is not None else ""
+            if not self._is_public_http_url(candidate):
+                continue
+            host = (urlparse(candidate).hostname or "").rstrip(".").lower()
+            if not host:
+                continue
+            servers.append({
+                "id": self._player_server_id(label[:64], host),
+                "label": label[:64],
+                "host": host,
+            })
+        return servers
+
+    def _extract_embed(self, html: str, preferred_server_id: str = "") -> str | None:
         if not html:
             return None
+        if preferred_server_id:
+            soup = make_soup(html)
+            selector = soup.select_one("select.mirror, select[name='mirror']")
+            if selector is not None:
+                for option in selector.find_all("option"):
+                    value = str(option.get("value") or "").strip()
+                    label = self._clean(option.get_text(" ", strip=True))
+                    if not value or not label:
+                        continue
+                    try:
+                        padded = value + ("=" * (-len(value) % 4))
+                        decoded = base64.b64decode(padded, validate=True).decode("utf-8", errors="strict")
+                    except (binascii.Error, UnicodeDecodeError, ValueError):
+                        decoded = value
+                    option_soup = make_soup(decoded)
+                    iframe = option_soup.select_one("iframe[src]")
+                    candidate = str(iframe.get("src") or "").strip() if iframe is not None else ""
+                    if not self._is_public_http_url(candidate):
+                        continue
+                    host = (urlparse(candidate).hostname or "").rstrip(".").lower()
+                    if self._player_server_id(label[:64], host) == preferred_server_id:
+                        return candidate
         candidates: list[str] = []
         patterns = [
             r'<iframe[^>]+src=["\'](https?://[^"\']+)["\']',

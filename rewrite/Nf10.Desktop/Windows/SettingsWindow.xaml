@@ -355,7 +355,7 @@
                                                   Style="{StaticResource SettingsWrappedCheckBoxStyle}"
                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
                                                   automation:AutomationProperties.Name="Enable local-only mode"
-                                                  automation:AutomationProperties.HelpText="Keeps your Hidden data on this PC. When enabled, Hidden does not read from or write to its cloud database. Browsing, scraping, covers, playback, downloads, Cloudflare verification, and updates still use the internet normally."
+                                                  automation:AutomationProperties.HelpText="Keeps your Hidden data on this PC. When enabled, Hidden does not send account or activity records to its cloud service. Browsing, scraping, covers, playback, downloads, Cloudflare verification, and updates still use the internet normally."
                                                   Checked="OnEnableLocalOnlyModeChanged"
                                                   Unchecked="OnEnableLocalOnlyModeChanged">
                                             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -387,7 +387,7 @@
                                                        Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
                                                        FontWeight="SemiBold"
                                                        FontSize="12" />
-                                            <TextBlock Text="Hidden will not read from or write to its cloud database. Account sign-in, cloud sync, and Community are paused; queued sync data stays on this PC. Browsing, scraping, covers, playback, downloads, Cloudflare verification, and updates continue normally."
+                                            <TextBlock x:Name="LocalOnlyModeNoticeText" Text="Hidden does not send account or activity records to its cloud service while Local-only mode is on. Bookmarks, progress, history, insights, and settings stay on this PC. Requests to sources, Cloudflare, Discord Rich Presence, and GitHub updates may still send connection details such as your IP address to those providers. Data synced before this mode was enabled remains in your account."
                                                        Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
                                                        FontSize="11"
                                                        Margin="0,3,0,0"
@@ -745,6 +745,47 @@
                                                 Style="{StaticResource SettingsHintTextStyle}"
                                                 Text="Soft side lighting sampled from on-screen panel colors. Side background color is disabled while ambient is on." />
 
+                                    <CheckBox x:Name="EnableDynamicAmbientMotionCheckBox"
+                                              Content="Dynamic Animated Ambient Mode"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,10,0,4"
+                                              ToolTip="Renders continuous fluid, organic blur blobs drifting along the side gutters of the reader."
+                                              automation:AutomationProperties.Name="Dynamic Animated Ambient Mode"
+                                              Checked="OnDynamicAmbientMotionChanged"
+                                              Unchecked="OnDynamicAmbientMotionChanged" />
+                                    <TextBlock x:Name="DynamicAmbientMotionHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Renders fluid, organic, GPU-accelerated animated blur blobs on reader sidebars using artwork colors." />
+
+
+                                    <StackPanel x:Name="DynamicAmbientStylesSubPanel" Margin="12,6,0,8" Visibility="Visible">
+                                        <TextBlock Text="Dynamic Shape &amp; Motion Style"
+                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
+                                                   FontSize="11" FontWeight="Medium" Margin="0,0,0,4"
+                                                   ToolTip="Select the procedural motion geometry rendered in the reader sidebars." />
+                                        <ComboBox x:Name="DynamicAmbientShapeStyleComboBox"
+                                                  Height="32"
+                                                  Margin="0,0,0,4"
+                                                  SelectionChanged="OnDynamicAmbientShapeStyleChanged"
+                                                  automation:AutomationProperties.Name="Dynamic shape and motion style"
+                                                  ToolTip="Procedural geometry and motion style for dynamic ambient lighting">
+                                            <ComboBoxItem Content="Fluid Waves (Default)" Tag="OrganicFluid" />
+                                            <ComboBoxItem Content="Lava Lamp (Metaballs)" Tag="Metaballs" />
+                                            <ComboBoxItem Content="Aurora Curtains" Tag="AuroraCurtains" />
+                                            <ComboBoxItem Content="Crystal Caustics (Voronoi)" Tag="CrystalCaustics" />
+                                            <ComboBoxItem Content="Breathing Orbs" Tag="BreathingOrbs" />
+                                            <ComboBoxItem Content="Floating Bokeh" Tag="FloatingBokeh" />
+                                            <ComboBoxItem Content="Nebula Vortex" Tag="NebulaVortex" />
+                                            <ComboBoxItem Content="Ripple Waves" Tag="RippleWaves" />
+                                        </ComboBox>
+                                        <TextBlock x:Name="DynamicAmbientShapeStyleDescriptionText"
+                                                   Style="{StaticResource SettingsHintTextStyle}"
+                                                   Margin="0,0,0,4"
+                                                   Text="2-octave fluid domain-warped liquid plasma with rubber-band scroll elasticity." />
+                                    </StackPanel>
+
+
                                      <CheckBox x:Name="AmbientModeAdvancedCheckBox"
                                                Content="Ambient tuning"
                                                Style="{StaticResource SettingsWrappedCheckBoxStyle}"
@@ -815,47 +856,6 @@
 
                                     </StackPanel>
 
-                                    <CheckBox x:Name="EnableDynamicAmbientMotionCheckBox"
-                                              Content="Dynamic Animated Ambient Mode"
-                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
-                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
-                                              Margin="0,10,0,4"
-                                              ToolTip="Renders continuous fluid, organic blur blobs drifting along the side gutters of the reader."
-                                              automation:AutomationProperties.Name="Dynamic Animated Ambient Mode"
-                                              Checked="OnDynamicAmbientMotionChanged"
-                                              Unchecked="OnDynamicAmbientMotionChanged" />
-                                    <TextBlock x:Name="DynamicAmbientMotionHintText"
-                                               Style="{StaticResource SettingsHintTextStyle}"
-                                               Text="Renders fluid, organic, GPU-accelerated animated blur blobs on reader sidebars using artwork colors." />
-
-
-                                    <StackPanel x:Name="DynamicAmbientStylesSubPanel" Margin="12,6,0,8" Visibility="Visible">
-                                        <TextBlock Text="Dynamic Shape &amp; Motion Style"
-                                                   Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
-                                                   FontSize="11" FontWeight="Medium" Margin="0,0,0,4"
-                                                   ToolTip="Select the procedural motion geometry rendered in the reader sidebars." />
-                                        <ComboBox x:Name="DynamicAmbientShapeStyleComboBox"
-                                                  Height="32"
-                                                  Margin="0,0,0,4"
-                                                  SelectionChanged="OnDynamicAmbientShapeStyleChanged"
-                                                  automation:AutomationProperties.Name="Dynamic shape and motion style"
-                                                  ToolTip="Procedural geometry and motion style for dynamic ambient lighting">
-                                            <ComboBoxItem Content="Fluid Waves (Default)" Tag="OrganicFluid" />
-                                            <ComboBoxItem Content="Lava Lamp (Metaballs)" Tag="Metaballs" />
-                                            <ComboBoxItem Content="Aurora Curtains" Tag="AuroraCurtains" />
-                                            <ComboBoxItem Content="Crystal Caustics (Voronoi)" Tag="CrystalCaustics" />
-                                            <ComboBoxItem Content="Breathing Orbs" Tag="BreathingOrbs" />
-                                            <ComboBoxItem Content="Floating Bokeh" Tag="FloatingBokeh" />
-                                            <ComboBoxItem Content="Nebula Vortex" Tag="NebulaVortex" />
-                                            <ComboBoxItem Content="Ripple Waves" Tag="RippleWaves" />
-                                        </ComboBox>
-                                        <TextBlock x:Name="DynamicAmbientShapeStyleDescriptionText"
-                                                   Style="{StaticResource SettingsHintTextStyle}"
-                                                   Margin="0,0,0,4"
-                                                   Text="2-octave fluid domain-warped liquid plasma with rubber-band scroll elasticity." />
-                                    </StackPanel>
-
-
                                     <StackPanel x:Name="ReaderSideColorSection" Margin="0,10,0,4">
                                         <StackPanel.Resources>
                                             <Style x:Key="SettingsPillBaseStyle" TargetType="Control">
@@ -894,7 +894,46 @@
                                                 </Style.Triggers>
                                             </Style>
 
-                                            <Style x:Key="SettingsPresetButtonStyle" TargetType="Button" BasedOn="{StaticResource SettingsPillBaseStyle}" />
+                                            <Style x:Key="SettingsPresetButtonStyle" TargetType="Button">
+                                                <Setter Property="Background" Value="{DynamicResource ThemeSurface121212Brush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder2A2A2ABrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource ThemeTextA9A9A9Brush}" />
+                                                <Setter Property="BorderThickness" Value="1" />
+                                                <Setter Property="FontSize" Value="11" />
+                                                <Setter Property="Cursor" Value="Hand" />
+                                                <Setter Property="Padding" Value="8,4" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="border"
+                                                                    Background="{TemplateBinding Background}"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                                    CornerRadius="13"
+                                                                    SnapsToDevicePixels="True">
+                                                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                                                  ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                                                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                                                  Margin="{TemplateBinding Padding}"
+                                                                                  RecognizesAccessKey="True"
+                                                                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="border" Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
+                                                                    <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                    <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
                                         </StackPanel.Resources>
 
                                         <Grid>
@@ -973,9 +1012,24 @@
                                             
 
                                             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                                <Button Content="Black" Width="75" Height="26" Style="{StaticResource SettingsPresetButtonStyle}" Click="OnColorPresetClick" Tag="#000000" Margin="0,0,0,6" />
-                                                <Button Content="Dark Gray" Width="75" Height="26" Style="{StaticResource SettingsPresetButtonStyle}" Click="OnColorPresetClick" Tag="#0A0A0A" Margin="0,0,0,6" />
-                                                <Button Content="Gray" Width="75" Height="26" Style="{StaticResource SettingsPresetButtonStyle}" Click="OnColorPresetClick" Tag="#181818" />
+                                                <Button Width="105" Height="28" Style="{StaticResource SettingsPresetButtonStyle}" Click="OnColorPresetClick" Tag="#000000" Margin="0,0,0,6" ToolTip="Set reader side color to #000000">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border Width="14" Height="14" CornerRadius="7" Background="#000000" BorderBrush="{DynamicResource ThemeBorder5F5F5FBrush}" BorderThickness="1" Margin="0,0,7,0" />
+                                                        <TextBlock Text="Black" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Width="105" Height="28" Style="{StaticResource SettingsPresetButtonStyle}" Click="OnColorPresetClick" Tag="#0A0A0A" Margin="0,0,0,6" ToolTip="Set reader side color to #0A0A0A">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border Width="14" Height="14" CornerRadius="7" Background="#0A0A0A" BorderBrush="{DynamicResource ThemeBorder5F5F5FBrush}" BorderThickness="1" Margin="0,0,7,0" />
+                                                        <TextBlock Text="Dark Gray" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Width="105" Height="28" Style="{StaticResource SettingsPresetButtonStyle}" Click="OnColorPresetClick" Tag="#181818" ToolTip="Set reader side color to #181818">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border Width="14" Height="14" CornerRadius="7" Background="#181818" BorderBrush="{DynamicResource ThemeBorder5F5F5FBrush}" BorderThickness="1" Margin="0,0,7,0" />
+                                                        <TextBlock Text="Gray" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
                                             </StackPanel>
 
 
@@ -1155,7 +1209,7 @@
                                                   automation:AutomationProperties.Name="Preferred anime audio track"
                                                   ToolTip="Default audio version (Sub or Dub) automatically chosen on series and episode pages">
                                             <ComboBoxItem Content="Sub (Original audio + subtitles)" Tag="sub" />
-                                            <ComboBoxItem Content="Dub (English / localized dub)" Tag="dub" />
+                                            <ComboBoxItem Content="Dub" Tag="dub" />
                                         </ComboBox>
                                     </StackPanel>
 
@@ -1708,7 +1762,8 @@
                                            FontWeight="SemiBold"
                                            Margin="0,0,0,4"
                                            Text="Agreement" />
-                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                <TextBlock x:Name="PrivacyTrackingDetailsText"
+                                           Foreground="{DynamicResource ThemeText7A7A7ABrush}"
                                            FontSize="11"
                                            LineHeight="17"
                                            TextWrapping="Wrap"
@@ -1763,7 +1818,8 @@
                                            FontWeight="SemiBold"
                                            Margin="0,12,0,4"
                                            Text="What we store in the cloud" />
-                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                <TextBlock x:Name="PrivacyCloudStorageDetailsText"
+                                           Foreground="{DynamicResource ThemeText7A7A7ABrush}"
                                            FontSize="11"
                                            LineHeight="17"
                                            TextWrapping="Wrap"
@@ -1774,7 +1830,8 @@
                                            FontWeight="SemiBold"
                                            Margin="0,12,0,4"
                                            Text="Why we keep it" />
-                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                <TextBlock x:Name="PrivacyWhyWeKeepDetailsText"
+                                           Foreground="{DynamicResource ThemeText7A7A7ABrush}"
                                            FontSize="11"
                                            LineHeight="17"
                                            TextWrapping="Wrap"
@@ -1818,11 +1875,12 @@
                                            FontWeight="SemiBold"
                                            Margin="0,12,0,4"
                                            Text="Local-only mode" />
-                                <TextBlock Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                <TextBlock x:Name="PrivacyLocalOnlyTermsText"
+                                           Foreground="{DynamicResource ThemeText7A7A7ABrush}"
                                            FontSize="11"
                                            LineHeight="17"
                                            TextWrapping="Wrap"
-                                           Text="Local-only mode stops Hidden from reading or writing its cloud database. Bookmarks, history, and settings you change stay on this PC. Sources, covers, streaming, downloads, Cloudflare verification, and updates still run. Account sync, community, and upload of tracking data stay paused until you turn local-only mode off. These terms still apply to the local cache, downloads, and third-party sources while that mode is on." />
+                                           Text="When Local-only mode is on, Hidden does not send account or activity records to its cloud service. Bookmarks, progress, history, insights, cache, downloads, and settings may be stored on this PC. Turning on this mode does not delete data already synced to your account. Source, media, Cloudflare, Discord Rich Presence, and update requests still go to their providers, which may receive your IP address and request details under their own privacy terms. To remove existing cloud data, turn off Local-only mode, sign in, and delete your account." />
 
                                 <TextBlock Foreground="{DynamicResource ThemeTextA9A9A9Brush}"
                                            FontSize="11"

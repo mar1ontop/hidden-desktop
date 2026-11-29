@@ -24,6 +24,7 @@ namespace Nf10.Desktop;
 public partial class App : Application
 {
 	public static bool IsTestMode { get; set; } = false;
+	internal static bool IsSourceBuildLocalOnly => IsDevelopmentInstance && !IsTestMode;
 
 	private const string ReleaseSingleInstanceMutexName = "Local\\Nf10.Hidden.SingleInstance";
 	private const string ReleaseActivationPipeName = "nf10.hidden.activation";
@@ -305,6 +306,11 @@ public partial class App : Application
 	private async Task OnStartupAsync(StartupEventArgs e)
 	{
 		AppLogger.Info("app.startup", "Application startup initiated.");
+		if (IsSourceBuildLocalOnly)
+		{
+			LocalOnlyModePolicy.SetEnabled(true);
+			AppLogger.Info("app.startup", "Source-checkout build is forced into local-only mode.");
+		}
 
 
 		AppLogger.Info("app.startup", "Startup environment initialized.");
@@ -493,7 +499,7 @@ public partial class App : Application
 			}
 			else
 			{
-				var veloSource = new Velopack.Sources.GithubSource("https://github.com/mar1ontop/hidden-releases", null, false);
+				var veloSource = new Velopack.Sources.GithubSource("https://github.com/mar1ontop/hidden-desktop", null, false);
 				var veloMgr = new Velopack.UpdateManager(veloSource);
 				isVelopackInstalled = veloMgr.IsInstalled;
 				if (!isVelopackInstalled)
@@ -1296,7 +1302,8 @@ public partial class App : Application
 		{
 			for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
 			{
-				if (Directory.Exists(Path.Combine(directory.FullName, ".git")))
+				var gitMetadataPath = Path.Combine(directory.FullName, ".git");
+				if (Directory.Exists(gitMetadataPath) || File.Exists(gitMetadataPath))
 				{
 					return true;
 				}

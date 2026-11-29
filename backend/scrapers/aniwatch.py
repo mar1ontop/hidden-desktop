@@ -158,7 +158,18 @@ class AniWatch:
             raise
         except Exception:
             pass
-        popular = updated[:15]
+        try:
+            # This route is the source's own popularity ranking, unlike the
+            # home page's recently updated carousel.
+            popular = self._cards_from_soup(
+                self._get_soup(f"{self.domain}/most-popular/"),
+                limit=32,
+            )
+        except CloudflareBlockedError:
+            if not updated:
+                raise
+        except Exception:
+            pass
         return {"updated": updated, "popular": popular}
 
     def _search_via_suggestions(self, query: str) -> list[dict]:
