@@ -5,6 +5,12 @@ import json
 import re
 from urllib.parse import urlparse
 
+from ._anime import (
+    episode_sort_key,
+    safe_external_url,
+    unavailable_episodes,
+    unavailable_playback,
+)
 from ._base import BaseHttpScraper
 from ._comments import guarded_page_comments
 from ._errors import CloudflareBlockedError, SsrfBlockedError
@@ -44,24 +50,19 @@ class Kaa(BaseHttpScraper):
 
     @staticmethod
     def _unavailable_episodes(reason: str) -> dict:
-        return {"_error": {"type": "EpisodesUnavailable", "message": reason}}
+        return unavailable_episodes(reason)
 
     @staticmethod
     def _unavailable_playback(reason: str) -> dict:
-        return {"_error": {"type": "PlaybackUnavailable", "message": reason}}
+        return unavailable_playback(reason)
 
     def _safe_external_url(self, value: object) -> str:
-        raw = str(value or "").strip()
-        if not raw:
-            return ""
-        if raw.startswith("//"):
-            raw = "https:" + raw
-        parsed = urlparse(raw)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            return ""
-        if is_blocked_literal_url(raw) or is_ssrf_blocked_url(raw, strict_dns=False):
-            return ""
-        return raw
+        return safe_external_url(
+            value,
+            is_blocked=is_ssrf_blocked_url,
+            strict_dns=False,
+            check_literal=True,
+        )
 
     def _get_json(self, path: str, *, params: dict | None = None):
         resp = self._get(path, params=params, headers={"Referer": f"{self.domain}/"}, timeout=self.TIMEOUT)
@@ -226,11 +227,7 @@ class Kaa(BaseHttpScraper):
 
     @staticmethod
     def _episode_sort_key(item: dict) -> float:
-        m = re.search(r"(\d+(?:\.\d+)?)", str(item.get("name") or ""))
-        try:
-            return float(m.group(1)) if m else -1.0
-        except (TypeError, ValueError):
-            return -1.0
+        return episode_sort_key(item)
 
     def _fetch_locale_episodes(self, slug: str, locale: str, variant_id: str) -> list[dict]:
         first = self._get_json(f"/api/show/{slug}/episodes", params={"ep": 1, "lang": locale})

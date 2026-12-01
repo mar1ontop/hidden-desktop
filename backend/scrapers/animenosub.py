@@ -7,6 +7,13 @@ from urllib.parse import quote_plus, urlparse
 
 from Crypto.Cipher import AES
 
+from ._anime import (
+    episode_sort_key,
+    parse_mirror_select_options,
+    safe_external_url,
+    unavailable_episodes,
+    unavailable_playback,
+)
 from ._base import BaseHttpScraper
 from ._comments import guarded_page_comments
 from ._errors import CloudflareBlockedError
@@ -74,24 +81,19 @@ class AnimeNoSub(BaseHttpScraper):
 
     @staticmethod
     def _unavailable_episodes(reason: str) -> dict:
-        return {"_error": {"type": "EpisodesUnavailable", "message": reason}}
+        return unavailable_episodes(reason)
 
     @staticmethod
     def _unavailable_playback(reason: str) -> dict:
-        return {"_error": {"type": "PlaybackUnavailable", "message": reason}}
+        return unavailable_playback(reason)
 
     def _safe_external_url(self, value: object) -> str:
-        raw = str(value or "").strip()
-        if not raw:
-            return ""
-        if raw.startswith("//"):
-            raw = "https:" + raw
-        parsed = urlparse(raw)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            return ""
-        if is_blocked_literal_url(raw) or is_ssrf_blocked_url(raw, strict_dns=False):
-            return ""
-        return raw
+        return safe_external_url(
+            value,
+            is_blocked=is_ssrf_blocked_url,
+            strict_dns=False,
+            check_literal=True,
+        )
 
     def _get_page_response(self, path_or_url: str, *, referer: str = ""):
         headers = {"Referer": referer} if referer else {"Referer": f"{self.domain}/"}
@@ -277,11 +279,7 @@ class AnimeNoSub(BaseHttpScraper):
 
     @staticmethod
     def _episode_sort_key(item: dict) -> float:
-        m = re.search(r"(\d+(?:\.\d+)?)", str(item.get("name") or ""))
-        try:
-            return float(m.group(1)) if m else -1.0
-        except (TypeError, ValueError):
-            return -1.0
+        return episode_sort_key(item)
 
     def _scrape_series_episodes(self, slug: str) -> list[dict]:
         soup = self._get_page_soup(f"/anime/{slug}/")
@@ -306,42 +304,21 @@ class AnimeNoSub(BaseHttpScraper):
 
     def _parse_mirror_options(self, soup) -> list[dict]:
         mirrors: list[dict] = []
-        for opt in soup.select("select.mirror option"):
-            raw_val = str(opt.get("value") or "").strip()
-            label = self._clean_text(opt.get_text(" ", strip=True))
-            if not raw_val or not label:
-                continue
-            try:
-                decoded = base64.b64decode(raw_val).decode("utf-8", errors="ignore")
-            except Exception:
-                continue
-            src_match = self._IFRAME_SRC_RE.search(decoded)
-            if not src_match:
-                continue
-            embed_url = self._safe_external_url(src_match.group(1))
-            if not embed_url:
-                continue
-
-            variant = "default"
-            server_name = label
-            pref = re.match(r"^(SUB|DUB|RAW)\s*-\s*(.+)$", label, re.I)
-            if pref:
-                kind = pref.group(1).lower()
-                if kind == "raw":
-                    continue
-                variant = kind
-                server_name = self._clean_text(pref.group(2))
-
-            server_id = re.sub(r"[^a-z0-9_-]", "", server_name.lower())[:24]
-            host = (urlparse(embed_url).hostname or "").lower().rstrip(".")
-            if not server_id or not host:
+        for item in parse_mirror_select_options(
+            soup,
+            is_safe_url=self._safe_external_url,
+            strip_variant_prefix=True,
+            max_options=32,
+        ):
+            server_id = re.sub(r"[^a-z0-9_-]", "", item["label"].lower())[:24]
+            if not server_id:
                 continue
             mirrors.append({
-                "variant": variant,
+                "variant": item["variant"],
                 "server_id": server_id,
-                "label": server_name[:64],
-                "host": host,
-                "embed_url": embed_url,
+                "label": item["label"],
+                "host": item["host"],
+                "embed_url": item["embed_url"],
             })
         return mirrors
 

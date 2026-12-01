@@ -9,6 +9,12 @@ import time
 from urllib.parse import quote_plus, urljoin, urlparse
 
 from .cache import cached
+from ._anime import (
+    episode_sort_key,
+    resolve_with_consumet_fallback,
+    unavailable_episodes,
+    unavailable_playback,
+)
 from ._cf import build_sessions, request_with_fallback
 from ._errors import CloudflareBlockedError
 from ._http import is_ssrf_blocked_url, make_soup, response_text, upgrade_cover_url
@@ -75,11 +81,11 @@ class AniWaves:
 
     @staticmethod
     def _unavailable_episodes(reason: str) -> dict:
-        return {"_error": {"type": "EpisodesUnavailable", "message": reason}}
+        return unavailable_episodes(reason)
 
     @staticmethod
     def _unavailable_playback(reason: str) -> dict:
-        return {"_error": {"type": "PlaybackUnavailable", "message": reason}}
+        return unavailable_playback(reason)
 
     @classmethod
     def _is_known_non_media_url(cls, value: object) -> bool:
@@ -261,11 +267,7 @@ class AniWaves:
 
     @staticmethod
     def _episode_sort_key(episode: dict) -> float:
-        match = re.search(r"(?:episode|ep)?\s*(\d+(?:\.\d+)?)", str(episode.get("name") or ""), re.I)
-        try:
-            return float(match.group(1)) if match else -1.0
-        except (TypeError, ValueError):
-            return -1.0
+        return episode_sort_key(episode)
 
     _PATH_SIZE_RE = re.compile(r"/(\d{2,4})x(\d{2,4})(?=/)")
     _SRCSET_WIDTH_RE = re.compile(r"(\d+)w\b", re.I)
@@ -731,16 +733,11 @@ class AniWaves:
             return "", False
 
     def _resolve_with_consumet_fallback(self, embed_url: str) -> str:
-        try:
-            try:
-                from scrapers.consumet_helper import ConsumetHelper
-            except ImportError:
-                from backend.scrapers.consumet_helper import ConsumetHelper
-            result = ConsumetHelper().resolve_embed(embed_url)
-            candidate = result.get("stream_url") or ""
-            return candidate if self._is_safe_external_url(candidate) else ""
-        except Exception:
-            return ""
+        stream_url, _subs = resolve_with_consumet_fallback(
+            embed_url,
+            is_safe_url=self._is_safe_external_url,
+        )
+        return stream_url
 
     @staticmethod
     def _episode_source_reference(chapter_id: object) -> tuple[str, str, str]:

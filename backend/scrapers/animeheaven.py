@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from urllib.parse import quote_plus, urlparse
 
+from ._anime import episode_sort_key, unavailable_episodes, unavailable_playback
 from ._base import BaseHttpScraper
 from ._comments import guarded_page_comments
 from ._errors import CloudflareBlockedError
@@ -31,11 +32,11 @@ class AnimeHeaven(BaseHttpScraper):
 
     @staticmethod
     def _unavailable_episodes(reason: str) -> dict:
-        return {"_error": {"type": "EpisodesUnavailable", "message": reason}}
+        return unavailable_episodes(reason)
 
     @staticmethod
     def _unavailable_playback(reason: str) -> dict:
-        return {"_error": {"type": "PlaybackUnavailable", "message": reason}}
+        return unavailable_playback(reason)
 
     def _safe_media_url(self, value: object) -> str:
         raw = str(value or "").strip()
@@ -211,11 +212,7 @@ class AnimeHeaven(BaseHttpScraper):
 
     @staticmethod
     def _episode_sort_key(item: dict) -> float:
-        m = re.search(r"(\d+(?:\.\d+)?)", str(item.get("name") or ""))
-        try:
-            return float(m.group(1)) if m else -1.0
-        except (TypeError, ValueError):
-            return -1.0
+        return episode_sort_key(item)
 
     def _gate_sources(self, sid: str, ep_hash: str) -> list[tuple[str, str]]:
         soup = self._get_page_soup(

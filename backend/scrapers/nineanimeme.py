@@ -8,6 +8,12 @@ import re
 from urllib.parse import quote_plus, urljoin, urlparse
 
 from .cache import cached
+from ._anime import (
+    clean_text,
+    parse_mirror_select_options,
+    safe_external_url,
+    unavailable_episodes,
+)
 from ._cf import build_sessions, request_with_fallback
 from ._errors import CloudflareBlockedError
 from ._http import is_ssrf_blocked_url, make_soup, response_text, upgrade_cover_url
@@ -87,11 +93,11 @@ class NineAnimeMe:
 
     @staticmethod
     def _unavailable_episodes(reason: str) -> dict:
-        return {"_error": {"type": "EpisodesUnavailable", "message": reason}}
+        return unavailable_episodes(reason)
 
     @staticmethod
     def _clean(text: str | None) -> str:
-        return re.sub(r"\s+", " ", str(text or "")).strip()
+        return clean_text(text)
 
     @classmethod
     def _search_terms(cls, query: str) -> list[str]:
@@ -158,12 +164,7 @@ class NineAnimeMe:
 
     @staticmethod
     def _is_public_http_url(value: str) -> bool:
-        parsed = urlparse((value or "").strip())
-        return bool(
-            parsed.scheme in {"http", "https"}
-            and parsed.hostname
-            and not is_ssrf_blocked_url(value)
-        )
+        return bool(safe_external_url(value, is_blocked=is_ssrf_blocked_url))
 
     @staticmethod
     def _episode_list_roots(soup) -> list:
@@ -520,6 +521,80 @@ class NineAnimeMe:
         except Exception:
             return self._unavailable_episodes("NineAnime episode data could not be loaded.")
 
+    @staticmethod
+    def _strip_dub_suffix(slug: str) -> str:
+        return re.sub(r"(?:^|-)dub(?:bed)?$", "", str(slug or "").strip().lower(), flags=re.I).strip("-")
+
+    @classmethod
+    def _same_prefixed_series(cls, first_slug: str, second_slug: str) -> bool:
+        a = cls._strip_dub_suffix(first_slug)
+        b = cls._strip_dub_suffix(second_slug)
+        if not a or not b:
+            return False
+        if a == b:
+            return True
+        if re.fullmatch(rf"[a-z0-9]{{2,5}}-{re.escape(a)}", b):
+            return True
+        if re.fullmatch(rf"[a-z0-9]{{2,5}}-{re.escape(b)}", a):
+            return True
+        return False
+
+    def _sibling_variant_episodes(self, mid: str, *, want_dub: bool) -> list[dict]:
+        """Find Dub or Sub sibling episodes when the counterpart series uses a prefixed slug."""
+        base_slug = self._strip_dub_suffix(mid)
+        if not base_slug:
+            return []
+        unprefixed = re.sub(r"^[a-z0-9]{2,5}-", "", base_slug)
+        if want_dub:
+            direct_candidates = [f"{mid}-dub", f"{base_slug}-dub", f"{base_slug}-dubbed"]
+        else:
+            direct_candidates = [base_slug, unprefixed]
+        tried: set[str] = {mid.lower()}
+        for cand in direct_candidates:
+            cand_clean = cand.strip().strip("/")
+            if not cand_clean or cand_clean.lower() in tried:
+                continue
+            tried.add(cand_clean.lower())
+            try:
+                eps = self.get_chapters(cand_clean)
+                if isinstance(eps, list) and eps:
+                    return [dict(ep) for ep in eps]
+            except CloudflareBlockedError:
+                raise
+            except Exception:
+                pass
+
+        # Some 9anime dub/sub entries carry random prefixes like `mjku-solo-leveling-dub`.
+        query_slug = base_slug if want_dub else (unprefixed or base_slug)
+        query = re.sub(r"-+", " ", query_slug).strip()
+        if not query or len(query) < 3:
+            return []
+        try:
+            cards = self.search_manga(query)
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            return []
+        for card in cards or []:
+            cand_id = str(card.get("id") or "").strip().strip("/")
+            if not cand_id or cand_id.lower() in tried:
+                continue
+            is_dub_card = bool(re.search(r"-dub(?:bed)?$", cand_id, re.I))
+            if is_dub_card != want_dub:
+                continue
+            if not self._same_prefixed_series(base_slug, cand_id):
+                continue
+            tried.add(cand_id.lower())
+            try:
+                eps = self.get_chapters(cand_id)
+                if isinstance(eps, list) and eps:
+                    return [dict(ep) for ep in eps]
+            except CloudflareBlockedError:
+                raise
+            except Exception:
+                pass
+        return []
+
     def get_episode_variants(self, manga_id: str):
         mid = (manga_id or "").strip().strip("/")
         if not mid:
@@ -549,22 +624,16 @@ class NineAnimeMe:
             else:
                 neutral_eps.append(dict(ep))
 
-        if not dub_eps and not mid.lower().endswith("-dub"):
-            try:
-                alt_dub = self.get_chapters(f"{mid}-dub")
-                if isinstance(alt_dub, list) and alt_dub:
-                    dub_eps = [dict(ep) for ep in alt_dub]
-            except Exception:
-                pass
+        is_dub_series = bool(re.search(r"-dub(?:bed)?$", mid, re.I))
+        if not dub_eps and not is_dub_series:
+            dub_eps = self._sibling_variant_episodes(mid, want_dub=True)
 
-        if not sub_eps and mid.lower().endswith("-dub"):
-            try:
-                base_id = re.sub(r"-dub$", "", mid, flags=re.I)
-                alt_sub = self.get_chapters(base_id)
-                if isinstance(alt_sub, list) and alt_sub:
-                    sub_eps = [dict(ep) for ep in alt_sub]
-            except Exception:
-                pass
+        if not sub_eps and is_dub_series:
+            sub_eps = self._sibling_variant_episodes(mid, want_dub=False)
+
+        if not sub_eps and dub_eps and neutral_eps:
+            sub_eps = neutral_eps
+            neutral_eps = []
 
         variants = []
         if sub_eps:
@@ -998,6 +1067,17 @@ class NineAnimeMe:
         key = f"{normalized_label}|{host.lower()}"
         return "srv-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
+    def _mirror_options(self, soup) -> list[dict]:
+        return [
+            {
+                "id": self._player_server_id(mirror["label"], mirror["host"]),
+                "label": mirror["label"],
+                "host": mirror["host"],
+                "embed_url": mirror["embed_url"],
+            }
+            for mirror in parse_mirror_select_options(soup, is_safe_url=self._is_public_http_url)
+        ]
+
     def _episode_player_servers(self, episode_id: str) -> list[dict]:
         episode_id = (episode_id or "").strip().strip("/")
         if not episode_id or not self._is_first_party_url(episode_id):
@@ -1008,67 +1088,18 @@ class NineAnimeMe:
             raise
         except Exception:
             return []
-        soup = make_soup(html)
-        selector = soup.select_one("select.mirror, select[name='mirror']")
-        if selector is None:
-            return []
-
-        servers: list[dict] = []
-        source_index = 0
-        for option in selector.find_all("option"):
-            value = str(option.get("value") or "").strip()
-            label = self._clean(option.get_text(" ", strip=True))
-            if not value or not label or len(servers) >= 8:
-                continue
-            source_index += 1
-            if source_index > 8:
-                break
-            decoded = ""
-            try:
-                padded = value + ("=" * (-len(value) % 4))
-                decoded = base64.b64decode(padded, validate=True).decode("utf-8", errors="strict")
-            except (binascii.Error, UnicodeDecodeError, ValueError):
-                decoded = value
-            option_soup = make_soup(decoded)
-            iframe = option_soup.select_one("iframe[src]")
-            candidate = str(iframe.get("src") or "").strip() if iframe is not None else ""
-            if not self._is_public_http_url(candidate):
-                continue
-            host = (urlparse(candidate).hostname or "").rstrip(".").lower()
-            if not host:
-                continue
-            servers.append({
-                "id": self._player_server_id(label[:64], host),
-                "label": label[:64],
-                "host": host,
-            })
-        return servers
+        return [
+            {"id": mirror["id"], "label": mirror["label"], "host": mirror["host"]}
+            for mirror in self._mirror_options(make_soup(html))
+        ]
 
     def _extract_embed(self, html: str, preferred_server_id: str = "") -> str | None:
         if not html:
             return None
         if preferred_server_id:
-            soup = make_soup(html)
-            selector = soup.select_one("select.mirror, select[name='mirror']")
-            if selector is not None:
-                for option in selector.find_all("option"):
-                    value = str(option.get("value") or "").strip()
-                    label = self._clean(option.get_text(" ", strip=True))
-                    if not value or not label:
-                        continue
-                    try:
-                        padded = value + ("=" * (-len(value) % 4))
-                        decoded = base64.b64decode(padded, validate=True).decode("utf-8", errors="strict")
-                    except (binascii.Error, UnicodeDecodeError, ValueError):
-                        decoded = value
-                    option_soup = make_soup(decoded)
-                    iframe = option_soup.select_one("iframe[src]")
-                    candidate = str(iframe.get("src") or "").strip() if iframe is not None else ""
-                    if not self._is_public_http_url(candidate):
-                        continue
-                    host = (urlparse(candidate).hostname or "").rstrip(".").lower()
-                    if self._player_server_id(label[:64], host) == preferred_server_id:
-                        return candidate
+            for mirror in self._mirror_options(make_soup(html)):
+                if mirror["id"] == preferred_server_id:
+                    return mirror["embed_url"]
         candidates: list[str] = []
         patterns = [
             r'<iframe[^>]+src=["\'](https?://[^"\']+)["\']',

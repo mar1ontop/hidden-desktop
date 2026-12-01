@@ -330,6 +330,7 @@ public partial class AnimePlayerWindow : Window
     {
         var id = (episodeId ?? string.Empty).Trim();
         var usesPipeServer = string.Equals(_site, "aniwaves", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(_site, "aniwatch", StringComparison.OrdinalIgnoreCase)
             || string.Equals(_site, "kaa", StringComparison.OrdinalIgnoreCase)
             || string.Equals(_site, "animenosub", StringComparison.OrdinalIgnoreCase)
             || string.Equals(_site, "animeheaven", StringComparison.OrdinalIgnoreCase);

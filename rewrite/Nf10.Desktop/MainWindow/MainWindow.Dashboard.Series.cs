@@ -10433,6 +10433,7 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
 
         var normalizedSite = NormalizeSiteTag(site);
         if (string.Equals(normalizedSite, "aniwaves", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalizedSite, "aniwatch", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalizedSite, "kaa", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalizedSite, "animenosub", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalizedSite, "animeheaven", StringComparison.OrdinalIgnoreCase))

@@ -7,6 +7,7 @@ from threading import Event, RLock
 from time import monotonic
 from urllib.parse import quote_plus, urljoin, urlparse
 
+from ._anime import clean_text, unavailable_episodes, unavailable_playback
 from ._base import BaseHttpScraper
 from ._errors import CloudflareBlockedError
 from ._http import is_ssrf_blocked_url, make_soup, response_text, upgrade_cover_url
@@ -41,15 +42,15 @@ class AnimeGg(BaseHttpScraper):
 
     @staticmethod
     def _clean(value: object) -> str:
-        return re.sub(r"\s+", " ", str(value or "")).strip()
+        return clean_text(value)
 
     @staticmethod
     def _unavailable_episodes(reason: str) -> dict:
-        return {"_error": {"type": "EpisodesUnavailable", "message": reason}}
+        return unavailable_episodes(reason)
 
     @staticmethod
     def _unavailable_playback(reason: str) -> dict:
-        return {"_error": {"type": "PlaybackUnavailable", "message": reason}}
+        return unavailable_playback(reason)
 
     def _source_hosts(self) -> set[str]:
         host = (urlparse(self.domain).hostname or "").lower().rstrip(".")
