@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -161,6 +162,9 @@ public partial class AnimePlayerWindow : Window
         "velvetcomet.top", "frozenecho.top", "nexabloom.top", "silentforge.top",
         "neonsummit.top",
         "silverorbit.top", "quavex.top", "qeltrix.top", "cloudatacdn.com", "vidcache.net", "statlytic.net",
+        "kaa.lt", "krussdomi.com", "hls.krussdomi.com", "subst.krussdomi.com", "bl.krussdomi.com",
+        "animenosub.to", "bysesayeveum.com", "r66nv9ed.com", "nova.upn.one", "vidmoly.net",
+        "animeheaven.me", "cc.animeheaven.me", "ct.animeheaven.me", "ck.animeheaven.me", "rk.animeheaven.me",
         OfflineVirtualHost,
     };
 
@@ -204,6 +208,9 @@ public partial class AnimePlayerWindow : Window
         "vizcloud.online", "vizcloud.co", "vizcloud.info",
         "vidsrc.me", "vidsrc.to", "vidsrc.net", "vidsrc.xyz",
         "echovideo.ru", "vhscdn.to", "gn1r5n.org",
+        "kaa.lt", "krussdomi.com",
+        "animenosub.to", "bysesayeveum.com", "nova.upn.one",
+        "animeheaven.me", "cc.animeheaven.me", "ct.animeheaven.me", "ck.animeheaven.me", "rk.animeheaven.me",
     ];
 
 
@@ -322,14 +329,19 @@ public partial class AnimePlayerWindow : Window
     private string BuildPreferredPlayerEpisodeId(string? episodeId)
     {
         var id = (episodeId ?? string.Empty).Trim();
+        var usesPipeServer = string.Equals(_site, "aniwaves", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(_site, "kaa", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(_site, "animenosub", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(_site, "animeheaven", StringComparison.OrdinalIgnoreCase);
+
         if (string.Equals(_preferredPlayerId, "auto", StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(id)
-            || (string.Equals(_site, "aniwaves", StringComparison.OrdinalIgnoreCase) && id.Contains('|')))
+            || (usesPipeServer && id.Contains('|')))
         {
             return id;
         }
 
-        if (string.Equals(_site, "aniwaves", StringComparison.OrdinalIgnoreCase))
+        if (usesPipeServer)
         {
             return id + "|" + _preferredPlayerId;
         }
@@ -876,6 +888,8 @@ public partial class AnimePlayerWindow : Window
             var jsUrl = SerializePlayerSourceForScript(playUrl);
             var jsResumePosition = JsonSerializer.Serialize(_lastPlaybackPositionSec ?? 0d);
             var jsLoadGeneration = JsonSerializer.Serialize(expectedLoadGeneration);
+            var jsPreferDubAudio = JsonSerializer.Serialize(
+                (_play.EpisodeId ?? string.Empty).Contains("#dub", StringComparison.OrdinalIgnoreCase));
             var jsAutomaticIntroIntervals = JsonSerializer.Serialize((automaticIntroIntervals ?? [])
                 .Select(interval => new { start = interval.StartSeconds, end = interval.EndSeconds, length = interval.ReferenceEpisodeLengthSeconds }));
             var captionTracksHtml = BuildCaptionTrackHtml(_play.SubtitleTracks);
@@ -889,7 +903,7 @@ public partial class AnimePlayerWindow : Window
   var v=document.getElementById('v');
   var src=__SRC__;
   var resumeAt=__RESUME__;
-  var playerLoadGeneration=__LOAD_GENERATION__,automaticIntroIntervals=__AUTO_SKIP_INTERVALS__,allowAutoSkip=resumeAt<=0,skippedIntervals={};
+  var playerLoadGeneration=__LOAD_GENERATION__,preferDubAudio=__PREFER_DUB_AUDIO__,automaticIntroIntervals=__AUTO_SKIP_INTERVALS__,allowAutoSkip=resumeAt<=0,skippedIntervals={};
   function maybeAutoSkip(){if(!allowAutoSkip||!isFinite(v.duration)||v.duration<=1)return;for(var i=0;i<automaticIntroIntervals.length;i++){var item=automaticIntroIntervals[i]||{},offset=item.length>0?v.duration-item.length:0,start=Math.max(0,item.start+offset),end=Math.min(v.duration-1,item.end+offset);if(!skippedIntervals[i]&&end>start&&v.currentTime>=start&&v.currentTime<end){skippedIntervals[i]=true;v.currentTime=end;send('intro-skipped',{position:end});return;}}}
   function restorePosition(){if(resumeAt>0&&isFinite(v.duration)&&v.duration>0){allowAutoSkip=false;v.currentTime=Math.min(resumeAt,Math.max(0,v.duration-0.5));}resumeAt=0;maybeAutoSkip();}
   v.addEventListener('loadedmetadata',restorePosition,{once:true});
@@ -987,6 +1001,19 @@ public partial class AnimePlayerWindow : Window
       var blob = (((track && track.name) || '') + ' ' + ((track && track.url) || '') + ' ' + ((track && track.lang) || '')).toLowerCase();
       return blob.indexOf('thumb') >= 0 || blob.indexOf('sprite') >= 0 || blob.indexOf('/preview/') >= 0 || blob.indexOf('#xywh=') >= 0;
     }
+    hls.on(Hls.Events.AUDIO_TRACKS_UPDATED,function(_event,data){
+      var tracks = (data && data.audioTracks) || [];
+      if (tracks.length < 2) return;
+      var target = preferDubAudio ? ['eng','en','english'] : ['jpn','ja','japanese'];
+      for (var i = 0; i < tracks.length; i++) {
+        var lang = ((tracks[i] && tracks[i].lang) || '').toLowerCase();
+        var name = ((tracks[i] && tracks[i].name) || '').toLowerCase();
+        if (target.indexOf(lang) >= 0 || target.indexOf(name) >= 0) {
+          if (hls.audioTrack !== i) hls.audioTrack = i;
+          return;
+        }
+      }
+    });
     hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,function(_event,data){
       var tracks = (data && data.subtitleTracks) || [];
       var current = hls.subtitleTrack;
@@ -1027,7 +1054,7 @@ public partial class AnimePlayerWindow : Window
   }
 })();
 </script>
-""".Replace("__SRC__", jsUrl).Replace("__RESUME__", jsResumePosition).Replace("__LOAD_GENERATION__", jsLoadGeneration).Replace("__AUTO_SKIP_INTERVALS__", jsAutomaticIntroIntervals)
+""".Replace("__SRC__", jsUrl).Replace("__RESUME__", jsResumePosition).Replace("__LOAD_GENERATION__", jsLoadGeneration).Replace("__PREFER_DUB_AUDIO__", jsPreferDubAudio).Replace("__AUTO_SKIP_INTERVALS__", jsAutomaticIntroIntervals)
                 : null;
 
             var progressiveBoot = !isHls
@@ -1037,7 +1064,7 @@ public partial class AnimePlayerWindow : Window
   var v=document.getElementById('v');
   var src=__SRC__;
   var resumeAt=__RESUME__;
-  var playerLoadGeneration=__LOAD_GENERATION__,automaticIntroIntervals=__AUTO_SKIP_INTERVALS__,allowAutoSkip=resumeAt<=0,skippedIntervals={};
+  var playerLoadGeneration=__LOAD_GENERATION__,preferDubAudio=__PREFER_DUB_AUDIO__,automaticIntroIntervals=__AUTO_SKIP_INTERVALS__,allowAutoSkip=resumeAt<=0,skippedIntervals={};
   function maybeAutoSkip(){if(!allowAutoSkip||!isFinite(v.duration)||v.duration<=1)return;for(var i=0;i<automaticIntroIntervals.length;i++){var item=automaticIntroIntervals[i]||{},offset=item.length>0?v.duration-item.length:0,start=Math.max(0,item.start+offset),end=Math.min(v.duration-1,item.end+offset);if(!skippedIntervals[i]&&end>start&&v.currentTime>=start&&v.currentTime<end){skippedIntervals[i]=true;v.currentTime=end;send('intro-skipped',{position:end});return;}}}
   function restorePosition(){if(resumeAt>0&&isFinite(v.duration)&&v.duration>0){allowAutoSkip=false;v.currentTime=Math.min(resumeAt,Math.max(0,v.duration-0.5));}resumeAt=0;maybeAutoSkip();}
   v.addEventListener('loadedmetadata',restorePosition,{once:true});
@@ -1073,7 +1100,7 @@ public partial class AnimePlayerWindow : Window
   if(p&&p.catch)p.catch(function(){ v.muted=true; v.play().catch(function(){}); });
 })();
 </script>
-""".Replace("__SRC__", jsUrl).Replace("__RESUME__", jsResumePosition).Replace("__LOAD_GENERATION__", jsLoadGeneration).Replace("__AUTO_SKIP_INTERVALS__", jsAutomaticIntroIntervals)
+""".Replace("__SRC__", jsUrl).Replace("__RESUME__", jsResumePosition).Replace("__LOAD_GENERATION__", jsLoadGeneration).Replace("__PREFER_DUB_AUDIO__", jsPreferDubAudio).Replace("__AUTO_SKIP_INTERVALS__", jsAutomaticIntroIntervals)
                 : null;
 
             var html =
@@ -1685,7 +1712,20 @@ public partial class AnimePlayerWindow : Window
                 return;
             }
 
-            if ((ShouldAttachMediaHeaders(uri, ctx) || IsCurrentDirectMediaRequest(uri, ctx))
+            if (ShouldProxyDirectMediaWithoutFetchMetadata(uri, ctx))
+            {
+                var deferral = e.GetDeferral();
+                _ = ProxyDirectMediaRequestAsync(e, deferral, uri);
+                return;
+            }
+
+            var isCleanPlayerMediaRequest = !_isEmbedMode
+                && !string.IsNullOrWhiteSpace(_mediaReferer)
+                && (ctx is CoreWebView2WebResourceContext.Media or CoreWebView2WebResourceContext.XmlHttpRequest)
+                && !IsTrustedHlsLibraryUrl(uri)
+                && IsSafeExternalNavigationUrl(uri);
+
+            if ((ShouldAttachMediaHeaders(uri, ctx) || IsCurrentDirectMediaRequest(uri, ctx) || isCleanPlayerMediaRequest)
                 && e.Request is not null)
             {
                 try
@@ -1711,6 +1751,168 @@ public partial class AnimePlayerWindow : Window
             }
         }
         catch { }
+    }
+
+    private static readonly HttpClient MediaProxyHttpClient = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        AutomaticDecompression = DecompressionMethods.None,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(30),
+    };
+
+    private bool ShouldProxyDirectMediaWithoutFetchMetadata(string uri, CoreWebView2WebResourceContext ctx)
+    {
+        if (_isEmbedMode || ctx != CoreWebView2WebResourceContext.Media || !IsCurrentDirectMediaRequest(uri, ctx))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var requestUri))
+        {
+            return false;
+        }
+
+        var host = requestUri.IdnHost;
+        return string.Equals(host, "animeheaven.me", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".animeheaven.me", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task ProxyDirectMediaRequestAsync(
+        CoreWebView2WebResourceRequestedEventArgs e,
+        CoreWebView2Deferral deferral,
+        string uri)
+    {
+        HttpResponseMessage? response = null;
+        try
+        {
+            if (_closed || _core is null || !IsSafeExternalNavigationUrl(uri))
+            {
+                return;
+            }
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            var reqReferer = FirstSafeHttpUrl(_mediaReferer, GetHostOrigin(uri));
+            if (!string.IsNullOrWhiteSpace(reqReferer))
+            {
+                request.Headers.TryAddWithoutValidation("Referer", reqReferer);
+            }
+
+            request.Headers.TryAddWithoutValidation(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+
+            foreach (var header in e.Request.Headers)
+            {
+                if (string.Equals(header.Key, "Range", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(header.Key, "If-Range", StringComparison.OrdinalIgnoreCase))
+                {
+                    request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+            }
+
+            // Send outside Chromium's Fetch Metadata pipeline so Sec-Fetch-Site: cross-site
+            // is not attached to direct MP4 edge requests from the app-owned player document.
+            response = await MediaProxyHttpClient
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _playerLifetimeCts.Token)
+                .ConfigureAwait(true);
+
+            if (_closed || _core is null)
+            {
+                response.Dispose();
+                response = null;
+                return;
+            }
+
+            var headerLines = new List<string>();
+            if (response.Content.Headers.ContentType is { } contentType)
+            {
+                headerLines.Add($"Content-Type: {contentType}");
+            }
+            if (response.Content.Headers.ContentRange is { } contentRange)
+            {
+                headerLines.Add($"Content-Range: {contentRange}");
+            }
+            if (response.Content.Headers.ContentLength is long contentLength)
+            {
+                headerLines.Add($"Content-Length: {contentLength}");
+            }
+            if (response.Headers.TryGetValues("Accept-Ranges", out var acceptRanges))
+            {
+                headerLines.Add($"Accept-Ranges: {string.Join(", ", acceptRanges)}");
+            }
+            if (response.Headers.CacheControl is { } cacheControl)
+            {
+                headerLines.Add($"Cache-Control: {cacheControl}");
+            }
+
+            var bodyStream = await response.Content
+                .ReadAsStreamAsync(_playerLifetimeCts.Token)
+                .ConfigureAwait(true);
+
+            if (_closed || _core is null)
+            {
+                await bodyStream.DisposeAsync().ConfigureAwait(true);
+                response.Dispose();
+                response = null;
+                return;
+            }
+
+            var ownedStream = new OwnedHttpResponseStream(bodyStream, response);
+            response = null;
+            e.Response = _core.Environment.CreateWebResourceResponse(
+                ownedStream,
+                (int)ownedStream.StatusCode,
+                ownedStream.ReasonPhrase,
+                string.Join("\r\n", headerLines));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLogger.Warn("anime.player", $"Media proxy request failed ({ex.GetType().Name}).");
+        }
+        finally
+        {
+            response?.Dispose();
+            try { deferral.Complete(); } catch { }
+        }
+    }
+
+    private sealed class OwnedHttpResponseStream(Stream inner, HttpResponseMessage response) : Stream
+    {
+        public HttpStatusCode StatusCode { get; } = response.StatusCode;
+        public string ReasonPhrase { get; } = string.IsNullOrWhiteSpace(response.ReasonPhrase) ? "OK" : response.ReasonPhrase;
+
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position
+        {
+            get => inner.Position;
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            inner.ReadAsync(buffer, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                try { inner.Dispose(); } catch { }
+                try { response.Dispose(); } catch { }
+            }
+            base.Dispose(disposing);
+        }
     }
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
