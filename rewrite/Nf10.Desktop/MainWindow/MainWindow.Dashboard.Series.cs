@@ -10179,6 +10179,8 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
 
         prefs.AppMediaMode = mode;
         SyncMediaModeToggleUi();
+        ClearSiteDashboardCaches("community_pulse");
+        PythonScraperService.InvalidateSiteHomeCaches("community_pulse", includeDisk: false);
 
         try
         {

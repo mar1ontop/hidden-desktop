@@ -109,6 +109,7 @@ public partial class SourcePickerWindow : Window
         ordered.AddRange(rest
             .OrderBy(s => SiteNameHelper.FormatDisplayName(s), StringComparer.OrdinalIgnoreCase));
 
+        var mediaMode = UserPreferencesService.Instance.AppMediaMode;
         foreach (var tag in ordered)
         {
             var isAll = string.Equals(tag, "all", StringComparison.OrdinalIgnoreCase);
@@ -121,6 +122,7 @@ public partial class SourcePickerWindow : Window
                 IsEnabled = isAll || _prefs.IsSourceEnabled(tag),
                 CanToggle = !isAll && (_allowAdult || !isAdult || SiteNameHelper.IsLightNovelSite(tag)),
                 IsAdult = isAdult,
+                MediaMode = mediaMode,
             });
         }
     }
@@ -585,12 +587,40 @@ internal sealed class SourcePickerEntry : INotifyPropertyChanged
 
     public double TileOpacity => IsEnabled ? 1.0 : 0.45;
     public Visibility AdultBadgeVisibility => IsAdult ? Visibility.Visible : Visibility.Collapsed;
+    public Nf10.Core.Models.AppMediaMode MediaMode { get; init; } = Nf10.Core.Models.AppMediaMode.Manga;
 
-    public string DescriptionToolTip => string.Equals(Tag, "community_pulse", StringComparison.OrdinalIgnoreCase)
-        ? "Shows popular manga and manhwa that other readers are actively reading and bookmarking right now."
-        : string.Equals(Tag, "all", StringComparison.OrdinalIgnoreCase)
-            ? "Browse manga across all enabled sources in one combined feed."
-            : $"Read manga from {DisplayName}.";
+    public string DescriptionToolTip
+    {
+        get
+        {
+            if (string.Equals(Tag, "community_pulse", StringComparison.OrdinalIgnoreCase))
+            {
+                return MediaMode switch
+                {
+                    Nf10.Core.Models.AppMediaMode.Anime => "Shows popular anime that other viewers are actively watching and bookmarking right now.",
+                    Nf10.Core.Models.AppMediaMode.LightNovel => "Shows popular light novels that other readers are actively reading and bookmarking right now.",
+                    _ => "Shows popular manga and manhwa that other readers are actively reading and bookmarking right now.",
+                };
+            }
+
+            if (string.Equals(Tag, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                return MediaMode switch
+                {
+                    Nf10.Core.Models.AppMediaMode.Anime => "Browse anime across all enabled sources in one combined feed.",
+                    Nf10.Core.Models.AppMediaMode.LightNovel => "Browse light novels across all enabled sources in one combined feed.",
+                    _ => "Browse manga across all enabled sources in one combined feed.",
+                };
+            }
+
+            return MediaMode switch
+            {
+                Nf10.Core.Models.AppMediaMode.Anime => $"Watch anime from {DisplayName}.",
+                Nf10.Core.Models.AppMediaMode.LightNovel => $"Read light novels from {DisplayName}.",
+                _ => $"Read manga from {DisplayName}.",
+            };
+        }
+    }
 
     public void EnsureIconLoaded(bool allowAdult)
     {

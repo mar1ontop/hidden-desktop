@@ -160,25 +160,20 @@ def normalize_asset_url(url: str, base_url: str = "") -> str:
     return value
 
 
-_NON_CONTENT_BOUNDARY_CHARS = "/.-_?&#"
+_NON_CONTENT_IMAGE_RE = re.compile(
+    "|".join(
+        ("" if not tok[0].isalnum() else r"(?<![0-9a-z])")
+        + re.escape(tok)
+        + ("" if not tok[-1].isalnum() else r"(?![0-9a-z])")
+        for tok in NON_CONTENT_IMAGE_SKIP
+        if tok
+    ),
+    re.I,
+)
 
 
 def is_non_content_image(url: str) -> bool:
-    lowered = (url or "").lower()
-    for token in NON_CONTENT_IMAGE_SKIP:
-        if not token:
-            continue
-        idx = lowered.find(token)
-        if idx == -1:
-            continue
-        before = lowered[idx-1] if idx > 0 else ""
-        after = lowered[idx + len(token)] if idx + len(token) < len(lowered) else ""
-        seps = _NON_CONTENT_BOUNDARY_CHARS
-        if (not before or before in seps or not before.isalnum()) and (
-        not after or after in seps or not after.isalnum()
-        ):
-            return True
-    return False
+    return bool(_NON_CONTENT_IMAGE_RE.search(url or ""))
 
 
 _WP_RESIZE_SUFFIX_RE = re.compile(r"-\d{2,4}x\d{2,4}(\.(?:webp|png|jpe?g))(?=\?|$)", re.I)

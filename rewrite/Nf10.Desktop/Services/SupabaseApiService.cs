@@ -3979,7 +3979,76 @@ internal sealed class SupabaseApiService
         public DateTime? LastActive { get; init; }
     }
 
-    public async Task<List<CommunityFeedItem>> GetCommunityFeedAsync(int limit = 60, int timeframeDays = 30, CancellationToken ct = default)
+    internal static IReadOnlyList<CommunityFeedItem> FilterCommunityFeedItemsForMode(
+        IEnumerable<CommunityFeedItem> items,
+        Nf10.Core.Models.AppMediaMode mediaMode,
+        bool includeAdult)
+    {
+        var bestByKey = new Dictionary<string, CommunityFeedItem>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>();
+        foreach (var item in items)
+        {
+            if (item is null
+                || !TryNormalizeStoredContentSource(item.Site, out var normalizedSite)
+                || string.IsNullOrWhiteSpace(item.MangaId)
+                || !SiteNameHelper.SiteBelongsToMode(normalizedSite, mediaMode))
+            {
+                continue;
+            }
+
+            if (mediaMode != Nf10.Core.Models.AppMediaMode.LightNovel
+                && !SiteNameHelper.IsBrowsableSite(normalizedSite, includeAdult))
+            {
+                continue;
+            }
+
+            var mangaId = item.MangaId.Trim();
+            var key = $"{normalizedSite}|{mangaId}";
+            var normalizedItem = string.Equals(item.Site, normalizedSite, StringComparison.Ordinal)
+                && string.Equals(item.MangaId, mangaId, StringComparison.Ordinal)
+                ? item
+                : item with
+                {
+                    Site = normalizedSite,
+                    MangaId = mangaId,
+                    Title = !string.IsNullOrWhiteSpace(item.Title) ? item.Title.Trim() : mangaId,
+                    ImageUrl = item.ImageUrl?.Trim() ?? string.Empty,
+                };
+
+            if (!bestByKey.TryGetValue(key, out var existing))
+            {
+                bestByKey[key] = normalizedItem;
+                order.Add(key);
+                continue;
+            }
+
+            // Merge duplicate rows from legacy case variants while keeping higher engagement metrics and metadata.
+            bestByKey[key] = new CommunityFeedItem
+            {
+                Site = normalizedSite,
+                MangaId = mangaId,
+                Title = !string.IsNullOrWhiteSpace(existing.Title) && !string.Equals(existing.Title, mangaId, StringComparison.OrdinalIgnoreCase)
+                    ? existing.Title
+                    : normalizedItem.Title,
+                ImageUrl = !string.IsNullOrWhiteSpace(existing.ImageUrl) ? existing.ImageUrl : normalizedItem.ImageUrl,
+                ReaderCount = Math.Max(existing.ReaderCount, normalizedItem.ReaderCount),
+                BookmarkCount = Math.Max(existing.BookmarkCount, normalizedItem.BookmarkCount),
+                Score = Math.Max(existing.Score, normalizedItem.Score),
+                LastActive = existing.LastActive >= normalizedItem.LastActive ? existing.LastActive : normalizedItem.LastActive,
+            };
+        }
+
+        return order.Select(key => bestByKey[key]).ToList();
+    }
+
+    public Task<List<CommunityFeedItem>> GetCommunityFeedAsync(int limit = 60, int timeframeDays = 30, CancellationToken ct = default)
+        => GetCommunityFeedAsync(limit, timeframeDays, UserPreferencesService.Instance.AppMediaMode, ct);
+
+    public async Task<List<CommunityFeedItem>> GetCommunityFeedAsync(
+        int limit,
+        int timeframeDays,
+        Nf10.Core.Models.AppMediaMode mediaMode,
+        CancellationToken ct = default)
     {
         if (!IsConfigured) return [];
         limit = Math.Clamp(limit, 1, 100);
@@ -3993,6 +4062,7 @@ internal sealed class SupabaseApiService
                 operation = "GET_COMMUNITY_FEED",
                 timeframe_days = timeframeDays,
                 limit = limit,
+                media_mode = UserPreferencesService.FormatAppMediaMode(mediaMode),
             };
 
             if (await TryPostQueryAsync(body, "Get community feed", ct).ConfigureAwait(false) is not JsonElement result)
@@ -4002,14 +4072,9 @@ internal sealed class SupabaseApiService
 
             if (result.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
             {
-                var list = new List<CommunityFeedItem>();
+                var raw = new List<CommunityFeedItem>();
                 foreach (var row in data.EnumerateArray())
                 {
-                    if (list.Count >= limit)
-                    {
-                        break;
-                    }
-
                     var site = GetBoundedResponseText(row, "site", MaxCloudHistorySiteLength, required: true);
                     var mangaId = GetBoundedResponseText(row, "manga_id", MaxCloudHistoryMangaIdLength, required: true);
                     var title = GetBoundedResponseText(row, "title", MaxCloudBookmarkTitleLength);
@@ -4023,14 +4088,11 @@ internal sealed class SupabaseApiService
                         lastActive = laDt;
                     }
 
-                    if (TryNormalizeStoredContentSource(site, out var normalizedSite)
-                        && (SiteNameHelper.IsLightNovelSite(normalizedSite)
-                            || SiteNameHelper.IsBrowsableSite(normalizedSite, UserPreferencesService.Instance.EnableAdultSources))
-                        && mangaId is not null)
+                    if (site is not null && mangaId is not null)
                     {
-                        list.Add(new CommunityFeedItem
+                        raw.Add(new CommunityFeedItem
                         {
-                            Site = normalizedSite,
+                            Site = site,
                             MangaId = mangaId,
                             Title = !string.IsNullOrWhiteSpace(title) ? title : mangaId,
                             ImageUrl = imageUrl ?? "",
@@ -4041,7 +4103,13 @@ internal sealed class SupabaseApiService
                         });
                     }
                 }
-                return list;
+
+                return FilterCommunityFeedItemsForMode(
+                        raw,
+                        mediaMode,
+                        UserPreferencesService.Instance.EnableAdultSources)
+                    .Take(limit)
+                    .ToList();
             }
             return [];
         }

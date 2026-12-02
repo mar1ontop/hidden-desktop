@@ -177,18 +177,27 @@ class CacheManager:
 
     @staticmethod
     def _read_cache_blob(cache_file):
+        too_large = False
         try:
-            if cache_file.stat().st_size > _MAX_PERSISTED_CACHE_BYTES:
-                cache_file.unlink(missing_ok=True)
-                return None
             with open(cache_file, "rb") as f:
-                blob = f.read(_MAX_PERSISTED_CACHE_BYTES + 1)
-            if len(blob) > _MAX_PERSISTED_CACHE_BYTES:
-                cache_file.unlink(missing_ok=True)
-                return None
-            return blob
+                if os.fstat(f.fileno()).st_size > _MAX_PERSISTED_CACHE_BYTES:
+                    too_large = True
+                else:
+                    blob = f.read(_MAX_PERSISTED_CACHE_BYTES + 1)
+                    if len(blob) > _MAX_PERSISTED_CACHE_BYTES:
+                        too_large = True
+                    else:
+                        return blob
+        except FileNotFoundError:
+            return None
         except Exception:
             return None
+        if too_large:
+            try:
+                cache_file.unlink(missing_ok=True)
+            except Exception:
+                pass
+        return None
 
     @staticmethod
     def _deserialize_cache_blob(blob):
@@ -223,8 +232,8 @@ class CacheManager:
         with self._memory_lock:
             self._memory_cache.pop(cache_key, None)
 
-    def get(self, method_name, scraper_name, *args, **kwargs):
-        cache_key = self._generate_key(method_name, scraper_name, *args, **kwargs)
+    def get(self, method_name, scraper_name, *args, _cache_key=None, **kwargs):
+        cache_key = _cache_key or self._generate_key(method_name, scraper_name, *args, **kwargs)
         now = time.time()
 
         memory_value = self._memory_get(cache_key, now)
@@ -232,7 +241,7 @@ class CacheManager:
             return memory_value
 
         cache_file = self._get_cache_file(cache_key)
-        if cache_file is None or not cache_file.exists():
+        if cache_file is None:
             return None
 
         try:
@@ -285,24 +294,32 @@ class CacheManager:
             if self.metadata_dir is None:
                 return
             now = time.time()
+            min_possible_ttl = min(float(self.ttl), 600.0)
             removed = 0
-            for path in self.metadata_dir.glob("*.json"):
-                if removed >= 48:
-                    break
-                try:
-                    blob = self._read_cache_blob(path)
-                    if blob is None:
+            with os.scandir(self.metadata_dir) as entries:
+                for entry in entries:
+                    if removed >= 48:
+                        break
+                    if not entry.name.endswith(".json"):
                         continue
-                    data = self._deserialize_cache_blob(blob)
-                    if not isinstance(data, dict):
-                        raise ValueError("cache entry is not an object")
-                    stored_ttl = float(data.get("ttl", self.ttl))
-                    timestamp = float(data.get("timestamp", 0))
-                    if now - timestamp > stored_ttl:
-                        path.unlink(missing_ok=True)
-                        removed += 1
-                except Exception:
-                    continue
+                    try:
+                        # Skip reading/parsing files whose mtime cannot yet have expired.
+                        if (now - entry.stat().st_mtime) < min_possible_ttl:
+                            continue
+                        path = Path(entry.path)
+                        blob = self._read_cache_blob(path)
+                        if blob is None:
+                            continue
+                        data = self._deserialize_cache_blob(blob)
+                        if not isinstance(data, dict):
+                            raise ValueError("cache entry is not an object")
+                        stored_ttl = float(data.get("ttl", self.ttl))
+                        timestamp = float(data.get("timestamp", 0))
+                        if now - timestamp > stored_ttl:
+                            path.unlink(missing_ok=True)
+                            removed += 1
+                    except Exception:
+                        continue
         except Exception:
             pass
 
@@ -434,8 +451,13 @@ def cached(method_name=None, ttl_seconds=None, cache_empty=False):
             elif "detail" in key_lower:
                 actual_ttl = min(actual_ttl or 3600, 3600)
             cache_manager = _get_cache_manager(actual_ttl or _cache_manager.ttl)
+            cache_key = cache_manager._generate_key(
+                cache_key_name, scraper_name, *args, **kwargs
+            )
 
-            cached_value = cache_manager.get(cache_key_name, scraper_name, *args, **kwargs)
+            cached_value = cache_manager.get(
+                cache_key_name, scraper_name, *args, _cache_key=cache_key, **kwargs
+            )
             if cached_value is not None:
                 if cache_empty or not _is_effectively_empty(cached_value):
                     return cached_value
@@ -448,20 +470,16 @@ def cached(method_name=None, ttl_seconds=None, cache_empty=False):
                 and (cache_empty or not _is_effectively_empty(result))
                 and _fits_memory_cache_budget(result)
             ):
-                key = None
                 try:
                     now = time.time()
                     actual = float(actual_ttl or cache_manager.ttl)
                     if "home" in key_lower:
                         actual = min(actual, 600.0)
-                    key = cache_manager._generate_key(
-                        cache_key_name, scraper_name, *args, **kwargs
-                    )
-                    cache_manager._memory_set(key, now + actual, result)
+                    cache_manager._memory_set(cache_key, now + actual, result)
                 except Exception:
                     pass
 
-                def _persist(_key=key):
+                def _persist(_key=cache_key):
                     try:
                         cache_manager._set_checked(
                             cache_key_name, scraper_name, result, *args, _cache_key=_key, **kwargs

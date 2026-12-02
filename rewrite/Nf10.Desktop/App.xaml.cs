@@ -2273,7 +2273,7 @@ public partial class App : Application
         var lastUsed = SiteNameHelper.NormalizeLooseTag(prefs.LastUsedSource);
         if (string.Equals(lastUsed, "community_pulse", StringComparison.OrdinalIgnoreCase))
         {
-            lastUsed = "asurascans";
+            lastUsed = SiteNameHelper.GetDefaultSiteForMode(prefs.AppMediaMode);
         }
 		var preferred = !string.IsNullOrWhiteSpace(lastUsed)
 			&& prefs.IsSourceEnabled(lastUsed)

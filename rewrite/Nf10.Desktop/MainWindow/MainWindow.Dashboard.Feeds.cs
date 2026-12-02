@@ -505,18 +505,35 @@ private async Task LoadHomeAsync(
         return IsHomeDashboardFeedContext();
     }
 
-    private static HomePayload FilterHomePayloadForEnabledSources(HomePayload payload, string site)
+    internal static HomePayload FilterHomePayloadForEnabledSources(HomePayload payload, string site)
     {
-        if (!string.Equals(site, "all", StringComparison.OrdinalIgnoreCase))
+        var isAll = string.Equals(site, "all", StringComparison.OrdinalIgnoreCase);
+        var isPulse = string.Equals(site, "community_pulse", StringComparison.OrdinalIgnoreCase);
+        if (!isAll && !isPulse)
         {
             return payload;
         }
 
-        static bool IsEnabledCard(MangaCard card) =>
-            UserPreferencesService.Instance.IsSourceEnabled(card.Source);
+        var prefs = UserPreferencesService.Instance;
+        var mode = prefs.AppMediaMode;
+        bool IsCardAllowedForFeed(MangaCard card)
+        {
+            if (isPulse)
+            {
+                if (!SiteNameHelper.TryNormalizeSite(card.Source, out var normalizedCardSite)
+                    || string.Equals(normalizedCardSite, "all", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(normalizedCardSite, "community_pulse", StringComparison.OrdinalIgnoreCase)
+                    || !SiteNameHelper.SiteBelongsToMode(normalizedCardSite, mode))
+                {
+                    return false;
+                }
+            }
 
-        var updated = payload.Updated.Where(IsEnabledCard).ToList();
-        var popular = payload.Popular.Where(IsEnabledCard).ToList();
+            return prefs.IsSourceEnabled(card.Source);
+        }
+
+        var updated = payload.Updated.Where(IsCardAllowedForFeed).ToList();
+        var popular = payload.Popular.Where(IsCardAllowedForFeed).ToList();
         if (updated.Count == payload.Updated.Count && popular.Count == payload.Popular.Count)
         {
             return payload;

@@ -307,7 +307,7 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         var normalized = NormalizeSite(site);
         if (normalized == "community_pulse")
         {
-            return await GetHomeForCommunityPulseAsync(cancellationToken).ConfigureAwait(false);
+            return await GetHomeForCommunityPulseAsync(cancellationToken, forceRefresh).ConfigureAwait(false);
         }
         if (normalized != "all")
         {
@@ -407,7 +407,7 @@ public sealed class PythonScraperService : IScraperService, IDisposable
 
         if (normalized == "community_pulse")
         {
-            var home = await GetHomeForCommunityPulseAsync(cancellationToken).ConfigureAwait(false);
+            var home = await GetHomeForCommunityPulseAsync(cancellationToken, forceRefresh).ConfigureAwait(false);
             var safeOffsetCommunity = Math.Max(0, offset);
             var safeLimitCommunity = Math.Clamp(limit, 1, 200);
             var slice = home.Updated.Skip(safeOffsetCommunity).Take(safeLimitCommunity).ToList();
@@ -2576,99 +2576,140 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         return SiteNameHelper.NormalizeSupportedSite(site);
     }
 
-    private async Task<HomePayload> GetHomeForCommunityPulseAsync(CancellationToken cancellationToken)
+    internal static string ResolveCommunityPulseFallbackSite(AppMediaMode mediaMode)
     {
+        var prefs = UserPreferencesService.Instance;
+        var modeSites = SiteNameHelper.GetBrowsableSitesForMode(mediaMode, prefs.EnableAdultSources)
+            .Where(site => !string.Equals(site, "community_pulse", StringComparison.OrdinalIgnoreCase))
+            .Where(prefs.IsSourceEnabled)
+            .ToArray();
+
+        var defaultForMode = SiteNameHelper.GetDefaultSiteForMode(mediaMode);
+        if (modeSites.Contains(defaultForMode, StringComparer.OrdinalIgnoreCase))
+        {
+            return defaultForMode;
+        }
+
+        return modeSites.FirstOrDefault() ?? defaultForMode;
+    }
+
+    internal static HomePayload BuildCommunityPulsePayloadFromFeed(
+        IReadOnlyList<SupabaseApiService.CommunityFeedItem> feedItems,
+        AppMediaMode mediaMode,
+        Func<string, bool>? isSourceEnabled = null)
+    {
+        var includeAdult = UserPreferencesService.Instance.EnableAdultSources;
+        var modeFiltered = SupabaseApiService.FilterCommunityFeedItemsForMode(feedItems, mediaMode, includeAdult);
+        if (modeFiltered.Count == 0)
+        {
+            return new HomePayload { Updated = [], Popular = [] };
+        }
+
+        var enabledFiltered = isSourceEnabled is null
+            ? modeFiltered
+            : modeFiltered.Where(item => isSourceEnabled(item.Site)).ToList();
+        var activeItems = enabledFiltered.Count > 0 ? enabledFiltered : modeFiltered;
+
+        static string FormatEngagementHint(SupabaseApiService.CommunityFeedItem item, AppMediaMode mode)
+        {
+            if (item.ReaderCount > 0)
+            {
+                var noun = mode == AppMediaMode.Anime ? "viewer" : "reader";
+                return item.ReaderCount == 1 ? $"1 {noun}" : $"{item.ReaderCount} {noun}s";
+            }
+
+            if (item.BookmarkCount > 0)
+            {
+                return item.BookmarkCount == 1 ? "1 bookmark" : $"{item.BookmarkCount} bookmarks";
+            }
+
+            return "Trending";
+        }
+
+        MangaCard ToCard(SupabaseApiService.CommunityFeedItem item) => new()
+        {
+            Id = item.MangaId,
+            Title = item.Title,
+            ImageUrl = item.ImageUrl,
+            Source = item.Site,
+            LatestChapterHint = FormatEngagementHint(item, mediaMode),
+        };
+
+        // Updated reflects most recently active series; Popular ranks by overall score.
+        var updatedCards = activeItems
+            .OrderByDescending(item => item.LastActive ?? DateTime.MinValue)
+            .ThenByDescending(item => item.Score)
+            .ThenByDescending(item => item.ReaderCount)
+            .Select(ToCard)
+            .ToList();
+
+        var popularCards = activeItems
+            .OrderByDescending(item => item.Score)
+            .ThenByDescending(item => item.ReaderCount + item.BookmarkCount)
+            .ThenByDescending(item => item.LastActive ?? DateTime.MinValue)
+            .Take(24)
+            .Select(ToCard)
+            .ToList();
+
+        return new HomePayload
+        {
+            Updated = updatedCards,
+            Popular = popularCards,
+        };
+    }
+
+    private static string CommunityPulseCacheKey(AppMediaMode mediaMode) => $"community_pulse|{mediaMode}";
+
+    private async Task<HomePayload> GetHomeForCommunityPulseAsync(CancellationToken cancellationToken, bool forceRefresh = false)
+    {
+        var mediaMode = UserPreferencesService.Instance.AppMediaMode;
+        var cacheKey = CommunityPulseCacheKey(mediaMode);
+        if (forceRefresh)
+        {
+            HomeMemoryCache.TryRemove(cacheKey, out _);
+        }
+        else if (TryGetCachedHome(cacheKey, out var cachedHome) && cachedHome is not null)
+        {
+            return cachedHome;
+        }
+
+        var inFlightKey = forceRefresh ? $"{cacheKey}|refresh" : cacheKey;
+        return await WaitSharedInFlightWithRetryAsync(
+            HomeInFlight,
+            inFlightKey,
+            () => FetchHomeForCommunityPulseUncachedAsync(mediaMode, CancellationToken.None),
+            ct => FetchHomeForCommunityPulseUncachedAsync(mediaMode, ct),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<HomePayload> FetchHomeForCommunityPulseUncachedAsync(
+        AppMediaMode mediaMode,
+        CancellationToken cancellationToken)
+    {
+        var cacheKey = CommunityPulseCacheKey(mediaMode);
         if (OfflineSessionPolicy.IsLocalOnlyMode)
         {
-
-
-            return await GetHomeForSiteAsync("asurascans", cancellationToken).ConfigureAwait(false);
+            return await GetHomeForSiteAsync(ResolveCommunityPulseFallbackSite(mediaMode), cancellationToken).ConfigureAwait(false);
         }
 
         try
         {
-            var feedItems = await SupabaseApiService.Instance.GetCommunityFeedAsync(limit: 80, timeframeDays: 30, cancellationToken).ConfigureAwait(false);
-            if (feedItems.Count == 0)
+            var feedItems = await SupabaseApiService.Instance
+                .GetCommunityFeedAsync(limit: 100, timeframeDays: 30, mediaMode, cancellationToken)
+                .ConfigureAwait(false);
+            var payload = BuildCommunityPulsePayloadFromFeed(
+                feedItems,
+                mediaMode,
+                UserPreferencesService.Instance.IsSourceEnabled);
+            if (payload.Updated.Count == 0)
             {
-                return await GetHomeForSiteAsync("asurascans", cancellationToken).ConfigureAwait(false);
+                return await GetHomeForSiteAsync(ResolveCommunityPulseFallbackSite(mediaMode), cancellationToken).ConfigureAwait(false);
             }
 
-            var updatedCards = new List<MangaCard>();
-            var popularCards = new List<MangaCard>();
-
-            foreach (var item in feedItems)
-            {
-                var card = new MangaCard
-                {
-                    Id = item.MangaId,
-                    Title = item.Title,
-                    ImageUrl = item.ImageUrl,
-                    Source = item.Site,
-                    LatestChapterHint = item.ReaderCount > 0 
-                        ? $"{item.ReaderCount} readers" 
-                        : (item.BookmarkCount > 0 ? $"{item.BookmarkCount} bookmarks" : "Trending"),
-                };
-
-                if (popularCards.Count < 20)
-                {
-                    popularCards.Add(card);
-                }
-                updatedCards.Add(card);
-            }
-
-
-            var coverBackfill = updatedCards
-                .Where(card => string.IsNullOrWhiteSpace(card.ImageUrl))
-                .Take(4)
-                .ToList();
-            if (coverBackfill.Count > 0)
-            {
-                using var coverSlots = new SemaphoreSlim(4, 4);
-                var resolvedCovers = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var coverTasks = coverBackfill.Select(async card =>
-                {
-                    await coverSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
-                    try
-                    {
-                        var details = await GetMangaDetailsAsync(card.Source, card.Id, cancellationToken)
-                            .WaitAsync(TimeSpan.FromSeconds(1.5), cancellationToken)
-                            .ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(details.ImageUrl))
-                        {
-                            resolvedCovers[$"{card.Source}|{card.Id}"] = details.ImageUrl;
-                        }
-                    }
-                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
-                    catch { }
-                    finally { coverSlots.Release(); }
-                });
-                await Task.WhenAll(coverTasks).ConfigureAwait(false);
-
-                for (var i = 0; i < updatedCards.Count; i++)
-                {
-                    var card = updatedCards[i];
-                    if (!resolvedCovers.TryGetValue($"{card.Source}|{card.Id}", out var cover)) continue;
-                    var replacement = new MangaCard
-                    {
-                        Id = card.Id,
-                        Title = card.Title,
-                        ImageUrl = cover,
-                        Source = card.Source,
-                        LatestChapterHint = card.LatestChapterHint,
-                    };
-                    updatedCards[i] = replacement;
-                    var popularIndex = popularCards.FindIndex(candidate =>
-                        string.Equals(candidate.Source, card.Source, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(candidate.Id, card.Id, StringComparison.OrdinalIgnoreCase));
-                    if (popularIndex >= 0) popularCards[popularIndex] = replacement;
-                }
-            }
-
-            return new HomePayload
-            {
-                Updated = updatedCards,
-                Popular = popularCards,
-            };
+            payload = await BackfillMissingCommunityPulseCoversAsync(payload, cancellationToken).ConfigureAwait(false);
+            HomeMemoryCache[cacheKey] = new TimedValue<HomePayload>(DateTime.UtcNow, payload);
+            MaybeTrimMemoryCaches();
+            return payload;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -2676,10 +2717,10 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         }
         catch (Exception ex)
         {
-            AppLogger.Error("scraper.service", "GetHomeForCommunityPulseAsync failed.", ex);
+            AppLogger.Error("scraper.service", $"GetHomeForCommunityPulseAsync failed mode={mediaMode}.", ex);
             try
             {
-                return await GetHomeForSiteAsync("asurascans", cancellationToken).ConfigureAwait(false);
+                return await GetHomeForSiteAsync(ResolveCommunityPulseFallbackSite(mediaMode), cancellationToken).ConfigureAwait(false);
             }
             catch
             {
@@ -2688,12 +2729,81 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         }
     }
 
+    private async Task<HomePayload> BackfillMissingCommunityPulseCoversAsync(
+        HomePayload payload,
+        CancellationToken cancellationToken)
+    {
+        var missingByKey = new Dictionary<string, MangaCard>(StringComparer.OrdinalIgnoreCase);
+        foreach (var card in payload.Updated.Concat(payload.Popular))
+        {
+            if (string.IsNullOrWhiteSpace(card.ImageUrl))
+            {
+                missingByKey.TryAdd($"{card.Source}|{card.Id}", card);
+            }
+        }
+
+        if (missingByKey.Count == 0)
+        {
+            return payload;
+        }
+
+        using var coverSlots = new SemaphoreSlim(4, 4);
+        var resolvedCovers = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var coverTasks = missingByKey.Values.Take(6).Select(async card =>
+        {
+            await coverSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var details = await GetMangaDetailsAsync(card.Source, card.Id, cancellationToken)
+                    .WaitAsync(TimeSpan.FromSeconds(1.5), cancellationToken)
+                    .ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(details.ImageUrl))
+                {
+                    resolvedCovers[$"{card.Source}|{card.Id}"] = details.ImageUrl;
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+            catch { }
+            finally { coverSlots.Release(); }
+        });
+        await Task.WhenAll(coverTasks).ConfigureAwait(false);
+
+        if (resolvedCovers.IsEmpty)
+        {
+            return payload;
+        }
+
+        MangaCard ApplyCover(MangaCard card)
+        {
+            if (!string.IsNullOrWhiteSpace(card.ImageUrl)
+                || !resolvedCovers.TryGetValue($"{card.Source}|{card.Id}", out var cover))
+            {
+                return card;
+            }
+
+            return new MangaCard
+            {
+                Id = card.Id,
+                Title = card.Title,
+                ImageUrl = cover,
+                Source = card.Source,
+                LatestChapterHint = card.LatestChapterHint,
+            };
+        }
+
+        return new HomePayload
+        {
+            Updated = payload.Updated.Select(ApplyCover).ToList(),
+            Popular = payload.Popular.Select(ApplyCover).ToList(),
+        };
+    }
+
     private async Task<HomePayload> GetHomeForSiteAsync(string site, CancellationToken cancellationToken, bool forceRefresh = false)
     {
         site = NormalizeSite(site);
         if (string.Equals(site, "community_pulse", StringComparison.OrdinalIgnoreCase))
         {
-            return await GetHomeForCommunityPulseAsync(cancellationToken).ConfigureAwait(false);
+            return await GetHomeForCommunityPulseAsync(cancellationToken, forceRefresh).ConfigureAwait(false);
         }
 
         if (forceRefresh)
@@ -2720,7 +2830,7 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         site = NormalizeSite(site);
         if (string.Equals(site, "community_pulse", StringComparison.OrdinalIgnoreCase))
         {
-            return await GetHomeForCommunityPulseAsync(cancellationToken).ConfigureAwait(false);
+            return await GetHomeForCommunityPulseAsync(cancellationToken, forceRefresh).ConfigureAwait(false);
         }
         var epochKey = HomeEpochKey(site);
         var epochAtStart = CaptureCacheEpoch(epochKey);
@@ -3005,10 +3115,19 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         }
     }
 
-    private static void InvalidateSiteHomeCaches(string site, bool includeDisk)
+    internal static void InvalidateSiteHomeCaches(string site, bool includeDisk = true)
     {
         var normalized = NormalizeSite(site);
         BumpCacheEpoch(HomeEpochKey(normalized));
+        if (string.Equals(normalized, "community_pulse", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (AppMediaMode mode in Enum.GetValues<AppMediaMode>())
+            {
+                var modeKey = CommunityPulseCacheKey(mode);
+                HomeMemoryCache.TryRemove(modeKey, out _);
+                ClearSiteHomeInFlight(modeKey);
+            }
+        }
         HomeMemoryCache.TryRemove(normalized, out _);
         HomeBackgroundRefreshMarkers.TryRemove(normalized, out _);
         ClearSiteHomeInFlight(normalized);
@@ -4202,8 +4321,13 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         return true;
     }
 
-    private static bool TryGetCachedHome(string site, out HomePayload? payload) =>
-        TryGetTimedCache(HomeMemoryCache, site, HomeMemoryCacheTtl, out payload);
+    private static bool TryGetCachedHome(string site, out HomePayload? payload)
+    {
+        var key = string.Equals(site, "community_pulse", StringComparison.OrdinalIgnoreCase)
+            ? CommunityPulseCacheKey(UserPreferencesService.Instance.AppMediaMode)
+            : site;
+        return TryGetTimedCache(HomeMemoryCache, key, HomeMemoryCacheTtl, out payload);
+    }
 
     private static bool TryGetCachedLatestBatch(string key, out LatestBatchResult? result) =>
         TryGetTimedCache(LatestBatchMemoryCache, key, LatestBatchMemoryCacheTtl, out result);

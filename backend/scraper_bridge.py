@@ -1,6 +1,5 @@
 import argparse
 import atexit
-import copy
 import ipaddress
 import json
 import re
@@ -12,6 +11,11 @@ import time
 from collections import OrderedDict
 from datetime import datetime, timezone
 from urllib.parse import urljoin, urlparse
+
+try:
+    import orjson as _orjson
+except ImportError:
+    _orjson = None
 
 _BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 if _BACKEND_DIR not in sys.path:
@@ -448,9 +452,17 @@ def _coerce_search_result(result, command: str, site: str):
     return []
 
 
+def _clone_records(rows):
+    """Shallow-copy flat card/chapter dictionaries without recursive deepcopy overhead."""
+    return [dict(item) if isinstance(item, dict) else item for item in rows]
+
+
 def _emit_bridge_json(result):
     try:
-        print(json.dumps(result, ensure_ascii=False, default=str))
+        if _orjson is not None:
+            sys.stdout.write(_orjson.dumps(result, default=str).decode("utf-8") + "\n")
+        else:
+            print(json.dumps(result, ensure_ascii=False, default=str))
     except (TypeError, ValueError) as ex:
         fallback = _error_payload(ex, command="serialize")
         print(json.dumps(fallback, ensure_ascii=False))
@@ -782,7 +794,7 @@ def _get_cached_search(search_key: str):
     if cached is None:
         return None
     if isinstance(cached, list):
-        return [dict(item) if isinstance(item, dict) else item for item in cached]
+        return _clone_records(cached)
     return cached
 
 
@@ -818,8 +830,10 @@ def cmd_search_manga(args):
         return result
 
     if not _is_empty_result(result):
-        _set_cached_search(search_key, copy.deepcopy(result))
-        return copy.deepcopy(result)
+        _set_cached_search(
+            search_key,
+            _clone_records(result) if isinstance(result, list) else result,
+        )
     return result
 
 
@@ -853,11 +867,11 @@ def _finish_home_page_sections(site: str, result):
             _set_ttl_cache(
                 _HOME_CACHE,
                 site,
-                copy.deepcopy(safe),
+                {k: _clone_records(v) for k, v in safe.items()},
                 _HOME_CACHE_TTL_SECONDS,
                 _HOME_CACHE_MAX_ENTRIES,
             )
-        return copy.deepcopy(safe)
+        return safe
     return result
 
 
@@ -1077,7 +1091,7 @@ def cmd_get_chapters(args):
     cached = None if _is_refresh_requested(args) else _get_ttl_cache(
         _CHAPTERS_CACHE, cache_key, _CHAPTERS_CACHE_TTL_SECONDS)
     if cached is not None and isinstance(cached, list):
-        return [dict(item) if isinstance(item, dict) else item for item in cached]
+        return _clone_records(cached)
 
     s = _get_scraper(site)
     chapters = s.get_chapters(manga_id)
@@ -1109,7 +1123,7 @@ def cmd_get_chapters(args):
         _set_ttl_cache(
             _CHAPTERS_CACHE,
             cache_key,
-            copy.deepcopy(cleaned),
+            _clone_records(cleaned),
             _CHAPTERS_CACHE_TTL_SECONDS,
             _CHAPTERS_CACHE_MAX_ENTRIES,
         )
