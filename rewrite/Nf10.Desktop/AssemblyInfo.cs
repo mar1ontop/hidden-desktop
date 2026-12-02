@@ -13,9 +13,9 @@ using System.Windows;
 
 [assembly: ComVisible(false)]
 
-[assembly: AssemblyVersion("3.0.192.0")]
-[assembly: AssemblyFileVersion("3.0.192.0")]
-[assembly: AssemblyInformationalVersion("3.0.192.0")]
+[assembly: AssemblyVersion("3.0.193.0")]
+[assembly: AssemblyFileVersion("3.0.193.0")]
+[assembly: AssemblyInformationalVersion("3.0.193.0")]
 
 [assembly: ThemeInfo(
     ResourceDictionaryLocation.None,
