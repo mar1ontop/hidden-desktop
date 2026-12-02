@@ -13,14 +13,14 @@
         MinHeight="700"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType"
         Background="{DynamicResource ThemePrimaryBlackBrush}"
         PreviewKeyDown="OnReaderWindowKeyDown"
         PreviewMouseWheel="OnReaderWindowPreviewMouseWheel"
         MouseMove="OnReaderWindowMouseMove"
 
-        FontFamily="Segoe UI Variable Display"
+        FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI"
         WindowStartupLocation="CenterOwner">
 
     <Window.Resources>

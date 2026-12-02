@@ -14,7 +14,9 @@
         Topmost="False"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        FontFamily="Segoe UI Variable Display"
+        FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
         Icon="pack://application:,,,/Assets/hidden_mark.ico">
     <Window.Resources>
         <Style TargetType="Button" BasedOn="{StaticResource SharedDarkButtonStyle}" />

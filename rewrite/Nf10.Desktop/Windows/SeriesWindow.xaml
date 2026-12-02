@@ -13,11 +13,13 @@
         MinWidth="1040"
         MinHeight="700"
         Background="{DynamicResource ThemePrimaryBlackBrush}"
-        FontFamily="Segoe UI Variable Display"
+        FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI"
         WindowStartupLocation="CenterOwner"
         Opacity="0"
         UseLayoutRounding="True"
-        SnapsToDevicePixels="True">
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <Storyboard x:Key="WindowFadeIn">

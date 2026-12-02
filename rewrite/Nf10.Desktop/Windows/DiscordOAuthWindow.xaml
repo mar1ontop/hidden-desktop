@@ -11,7 +11,9 @@
         ResizeMode="NoResize"
         ShowInTaskbar="True"
         Topmost="False"
-        FontFamily="Segoe UI Variable Display"
+        FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
     <Window.Resources>

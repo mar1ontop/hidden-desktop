@@ -11,8 +11,9 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Opacity="0"
+        FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI"
         UseLayoutRounding="True"
-        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType"
         PreviewKeyDown="OnPreviewKeyDown">
     <Window.Resources>
