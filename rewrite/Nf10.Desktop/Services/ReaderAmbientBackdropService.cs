@@ -484,6 +484,7 @@ public sealed class ReaderAmbientBackdropService : IDisposable
         };
     }
 
+    // theme-audit-begin: Empty transparent fills. The ambient renderer paints sampled artwork into them.
     private static AmbientSideLayer CreateSideLayer(
         Border left, Border right,
         GradientStop leftOuter, GradientStop leftMid, GradientStop leftInner, GradientStop leftEdge,
@@ -571,6 +572,7 @@ public sealed class ReaderAmbientBackdropService : IDisposable
             RightGutterBrushRef = rightGb,
         };
     }
+    // theme-audit-end
 
 
     private void ApplyPreferencesCore()

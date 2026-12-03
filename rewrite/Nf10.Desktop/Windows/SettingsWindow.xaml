@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
         Title="Settings"
-        Width="700"
-        Height="640"
+        Width="860"
+        Height="680"
         WindowStartupLocation="CenterOwner"
         Background="Transparent"
         ResizeMode="NoResize"
@@ -192,6 +192,37 @@
             </Setter>
         </Style>
 
+        <Style x:Key="SettingsTabButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextCFCFCFBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface181818Brush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="SettingsSectionDividerStyle" TargetType="Border">
             <Setter Property="Height" Value="1" />
             <Setter Property="Margin" Value="0,4,0,14" />
@@ -199,7 +230,7 @@
         </Style>
     </Window.Resources>
     <Border Style="{StaticResource ModalChromeBorderStyle}">
-        <Grid Margin="24">
+        <Grid Margin="24,0,24,24">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="20" />
@@ -209,7 +240,11 @@
             </Grid.RowDefinitions>
 
 
-            <Grid Grid.Row="0" MouseLeftButtonDown="OnTitleBarMouseDown">
+            <Border Grid.Row="0"
+                    Padding="0,24,0,0"
+                    Background="Transparent"
+                    PreviewMouseLeftButtonDown="OnTitleBarMouseDown">
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -234,9 +269,36 @@
                         Click="OnCloseClick"
                         Cursor="Hand" />
             </Grid>
+            </Border>
 
 
-            <ScrollViewer Grid.Row="2"
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="168" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0"
+                        Background="{DynamicResource ThemeSurface0D0D0DBrush}"
+                        BorderBrush="{DynamicResource ThemeBorder232323Brush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="SettingsTabList" Margin="6">
+                            <Button Tag="general" Content="General" Click="OnSettingsTabClick" Style="{StaticResource SettingsTabButtonStyle}" automation:AutomationProperties.Name="General settings" />
+                            <Button Tag="appearance" Content="Appearance" Click="OnSettingsTabClick" Style="{StaticResource SettingsTabButtonStyle}" automation:AutomationProperties.Name="Appearance settings" />
+                            <Button Tag="manga" Content="Manga" Click="OnSettingsTabClick" Style="{StaticResource SettingsTabButtonStyle}" automation:AutomationProperties.Name="Manga settings" />
+                            <Button Tag="novels" Content="Novels" Click="OnSettingsTabClick" Style="{StaticResource SettingsTabButtonStyle}" automation:AutomationProperties.Name="Light novel settings" />
+                            <Button Tag="player" Content="Player" Click="OnSettingsTabClick" Style="{StaticResource SettingsTabButtonStyle}" automation:AutomationProperties.Name="Anime player settings" />
+                            <Button Tag="library" Content="Library" Click="OnSettingsTabClick" Style="{StaticResource SettingsTabButtonStyle}" automation:AutomationProperties.Name="Library settings" />
+                            <Button Tag="storage" Content="Storage" Click="OnSettingsTabClick" Style="{StaticResource SettingsTabButtonStyle}" automation:AutomationProperties.Name="Storage settings" />
+                            <Button Tag="account" Content="Account" Click="OnSettingsTabClick" Style="{StaticResource SettingsTabButtonStyle}" automation:AutomationProperties.Name="Account settings" />
+                            <Button Tag="privacy" Content="Privacy" Click="OnSettingsTabClick" Style="{StaticResource SettingsTabButtonStyle}" automation:AutomationProperties.Name="Privacy settings" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            <ScrollViewer x:Name="SettingsSectionsScroll"
+                          Grid.Column="2"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           PanningMode="VerticalOnly"
@@ -495,8 +557,8 @@
                                         </Viewbox>
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="Appearance &amp; Motion" Style="{StaticResource TypeTitle}" />
-                                        <TextBlock Text="Themes, accent color, motion, and visual effects." Style="{StaticResource ModalChromeSubtitleStyle}" />
+                                        <TextBlock Text="Appearance" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock Text="Theme previews, accent color, and series artwork." Style="{StaticResource ModalChromeSubtitleStyle}" />
                                     </StackPanel>
                                     <TextBlock x:Name="ThemeSectionChevron" Grid.Column="2" Text="❯" Foreground="{DynamicResource ThemeTextC7C7C7Brush}" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0" RenderTransformOrigin="0.5,0.5">
                                         <TextBlock.RenderTransform>
@@ -524,79 +586,107 @@
                                                 automation:AutomationProperties.Name="Theme accent color preview"
                                                 automation:AutomationProperties.HelpText="Open or close the accent color picker"
                                                 Click="OnThemeAccentPreviewClick">
-                                            <TextBlock x:Name="ThemeAccentPreviewGlyph"
-                                                       Text="+"
-                                                       FontSize="16"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource ThemeTextF2F2F2Brush}" />
+                                            <Grid Width="12" Height="12" IsHitTestVisible="False">
+                                                <Border Height="1.5"
+                                                        CornerRadius="1"
+                                                        VerticalAlignment="Center"
+                                                        Background="{DynamicResource ThemeTextF2F2F2Brush}" />
+                                                <Border Width="1.5"
+                                                        CornerRadius="1"
+                                                        HorizontalAlignment="Center"
+                                                        Background="{DynamicResource ThemeTextF2F2F2Brush}" />
+                                            </Grid>
                                         </Button>
                                     </WrapPanel>
 
-                                    <StackPanel x:Name="AccentColorWheelContainer" Visibility="Collapsed" Margin="0,4,0,0">
-                                        <TextBox x:Name="ThemeAccentTextBox"
-                                                 Style="{StaticResource SharedTextBoxStyle}"
-                                                 Width="140"
-                                                 HorizontalAlignment="Left"
-                                                 Margin="0,0,0,8"
-                                                 Text="#5F5F5F"
-                                                 TextChanged="OnThemeAccentTextChanged"
-                                                 LostFocus="OnThemeAccentLostFocus"
-                                                 KeyDown="OnThemeAccentKeyDown"
-                                                 automation:AutomationProperties.Name="Theme accent color hex" />
-                                        <Grid Width="150" Height="150" HorizontalAlignment="Left">
-                                            <Image x:Name="AccentColorWheelImage" Source="pack://application:,,,/Assets/color_wheel.png"
-                                                   Width="150" Height="150" Cursor="Cross"
-                                                   MouseDown="OnAccentColorWheelMouseDown" MouseMove="OnAccentColorWheelMouseMove" MouseUp="OnAccentColorWheelMouseUp" />
-                                            <Canvas x:Name="AccentColorWheelCanvas" IsHitTestVisible="False" Width="150" Height="150">
-                                                <Ellipse x:Name="AccentColorWheelMarker" Width="8" Height="8" Stroke="{DynamicResource ThemeTextF2F2F2Brush}" StrokeThickness="1.5" Fill="Transparent" Margin="-4,-4,0,0" />
-                                            </Canvas>
-                                        </Grid>
-                                    </StackPanel>
+                                    <Border x:Name="AccentColorWheelContainer"
+                                            Visibility="Collapsed"
+                                            Margin="0,4,0,8"
+                                            Padding="12"
+                                            CornerRadius="10"
+                                            Background="{DynamicResource ThemeSurface141414Brush}"
+                                            BorderBrush="{DynamicResource ThemeBorder292929Brush}"
+                                            BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock Text="Custom accent"
+                                                       Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Margin="0,0,0,4" />
+                                            <TextBlock Text="The strip previews the color. Type a hex value or pick it on the wheel."
+                                                       Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                                       FontSize="11"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,0,0,10" />
+                                            <Border Height="36"
+                                                    CornerRadius="8"
+                                                    ClipToBounds="True"
+                                                    Margin="0,0,0,10"
+                                                    Background="{DynamicResource ThemeSurface0D0D0DBrush}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="16" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Background="{DynamicResource ThemeSurface202020Brush}" />
+                                                    <Border Grid.Column="1">
+                                                        <Border x:Name="ThemeAccentLiveStrip"
+                                                                Height="6"
+                                                                VerticalAlignment="Top"
+                                                                Background="{DynamicResource ThemeAccentBrush}" />
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                            <Border Background="{DynamicResource ThemeSurface151515Brush}"
+                                                    BorderBrush="{DynamicResource ThemeBorder333333Brush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="8,4"
+                                                    Margin="0,0,0,10"
+                                                    HorizontalAlignment="Left">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Border Width="18"
+                                                            Height="18"
+                                                            CornerRadius="9"
+                                                            Margin="0,0,8,0"
+                                                            Background="{Binding Background, ElementName=ThemeAccentLiveStrip}"
+                                                            VerticalAlignment="Center" />
+                                                    <TextBox x:Name="ThemeAccentTextBox"
+                                                             Style="{StaticResource SharedTextBoxStyle}"
+                                                             Width="108"
+                                                             Background="Transparent"
+                                                             BorderThickness="0"
+                                                             VerticalAlignment="Center"
+                                                             Text="#5F5F5F"
+                                                             TextChanged="OnThemeAccentTextChanged"
+                                                             LostFocus="OnThemeAccentLostFocus"
+                                                             KeyDown="OnThemeAccentKeyDown"
+                                                             automation:AutomationProperties.Name="Theme accent color hex" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Width="150"
+                                                    Height="150"
+                                                    HorizontalAlignment="Left"
+                                                    CornerRadius="75"
+                                                    ClipToBounds="True"
+                                                    BorderBrush="{DynamicResource ThemeBorder292929Brush}"
+                                                    BorderThickness="1">
+                                                <Grid>
+                                                    <Image x:Name="AccentColorWheelImage" Source="pack://application:,,,/Assets/color_wheel.png"
+                                                           Width="150" Height="150" Cursor="Cross"
+                                                           MouseDown="OnAccentColorWheelMouseDown" MouseMove="OnAccentColorWheelMouseMove" MouseUp="OnAccentColorWheelMouseUp" />
+                                                    <Canvas x:Name="AccentColorWheelCanvas" IsHitTestVisible="False" Width="150" Height="150">
+                                                        <Ellipse x:Name="AccentColorWheelMarker" Width="8" Height="8" Stroke="{DynamicResource ThemeTextF2F2F2Brush}" StrokeThickness="1.5" Fill="Transparent" Margin="-4,-4,0,0" />
+                                                    </Canvas>
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
                                     <TextBlock Text="Used for buttons, highlights, and interactive elements." Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
 
                                     <Border Style="{StaticResource SettingsSectionDividerStyle}" />
 
-                                    <TextBlock Text="Motion &amp; accessibility" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
-
-                                    <CheckBox x:Name="ReduceMotionCheckBox"
-                                              Content="Reduce Motion"
-                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
-                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
-                                              Margin="0,0,0,4"
-                                              ToolTip="Disables decorative UI animations, ambient motion, and theme transitions. Smooth scrolling stays available."
-                                              automation:AutomationProperties.Name="Reduce Motion"
-                                              Checked="OnReduceMotionChanged"
-                                              Unchecked="OnReduceMotionChanged" />
-                                    <TextBlock x:Name="ReduceMotionHintText"
-                                               Style="{StaticResource SettingsHintTextStyle}"
-                                               Text="Turns decorative animation into calmer static or fade-based feedback. Smooth scrolling stays available." />
-
-                                    <CheckBox x:Name="ShowCardPointerFocusRingCheckBox"
-                                              Content="Card press focus ring"
-                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
-                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
-                                              Margin="0,10,0,4"
-                                              ToolTip="Also show the focus ring when pressing cards with mouse or touch. Keyboard focus always shows the ring."
-                                              automation:AutomationProperties.Name="Card press focus ring"
-                                              Checked="OnShowCardPointerFocusRingChanged"
-                                              Unchecked="OnShowCardPointerFocusRingChanged" />
-                                    <TextBlock Style="{StaticResource SettingsHintTextStyle}"
-                                               Text="Off by default. Keyboard focus always shows the ring; this only adds it for mouse and touch presses." />
-
-                                    <CheckBox x:Name="EnableSmoothScrollingCheckBox"
-                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
-                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
-                                              Margin="0,0,0,4"
-                                              automation:AutomationProperties.Name="Enable smooth scrolling"
-                                              Checked="OnEnableSmoothScrollingChanged"
-                                              Unchecked="OnEnableSmoothScrollingChanged">
-                                        <TextBlock Text="Smooth scrolling"
-                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
-                                                   TextWrapping="Wrap" />
-                                    </CheckBox>
-                                    <TextBlock x:Name="SmoothScrollingHintText"
-                                               Style="{StaticResource SettingsHintTextStyle}"
-                                               Text="Momentum-based wheel scrolling in home feeds, lists, and series pages." />
+                                    <TextBlock Text="Series artwork" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
 
                                     <CheckBox x:Name="EnableArtworkBackdropCheckBox"
                                               Content="Artwork Backdrop"
@@ -650,7 +740,7 @@
                                         </Viewbox>
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock x:Name="ReaderSectionTitle" Text="Reader &amp; Playback" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock x:Name="ReaderSectionTitle" Text="Manga" Style="{StaticResource TypeTitle}" />
                                         <TextBlock x:Name="ReaderSectionSubtitle" Text="Scrolling, reader appearance, ambient effects, and overlays." Style="{StaticResource ModalChromeSubtitleStyle}" />
                                     </StackPanel>
                                     <TextBlock x:Name="ReaderSectionChevron" Grid.Column="2" Text="❯" Foreground="{DynamicResource ThemeTextC7C7C7Brush}" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0" RenderTransformOrigin="0.5,0.5">
@@ -1033,10 +1123,18 @@
                                                          PreviewMouseDown="OnReaderSideColorTextBoxPreviewMouseDown" />
                                                 
 
-                                                <ToggleButton x:Name="ToggleColorWheelBtn" Content="Pick" Width="55" Height="28" 
-                                                              Style="{StaticResource SettingsToggleButtonStyle}" 
+                                                <ToggleButton x:Name="ToggleColorWheelBtn" Width="28" Height="28"
+                                                              Style="{StaticResource SettingsToggleButtonStyle}"
+                                                              ToolTip="Pick reader side background color"
                                                               automation:AutomationProperties.Name="Pick reader side background color"
-                                                              Click="OnToggleColorWheelClick" />
+                                                              Click="OnToggleColorWheelClick">
+                                                    <Border Width="16" Height="16" CornerRadius="8" ClipToBounds="True" IsHitTestVisible="False">
+                                                        <Image Source="pack://application:,,,/Assets/color_wheel.png"
+                                                               Width="16" Height="16"
+                                                               Stretch="UniformToFill"
+                                                               IsHitTestVisible="False" />
+                                                    </Border>
+                                                </ToggleButton>
                                             </StackPanel>
                                         </Grid>
 
@@ -1080,6 +1178,24 @@
                                                 </Canvas>
                                             </Grid>
                                         </Grid>
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="MangaContentSourcesSettings">
+                                        <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+                                        <TextBlock Text="Sources" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                        <CheckBox x:Name="EnableAdultSourcesCheckBox"
+                                                  Content="Show 18+ sources"
+                                                  Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                                  Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                  Margin="0,0,0,4"
+                                                  ToolTip="Shows adult-rated sources in the source list. Requires a restart to take effect."
+                                                  automation:AutomationProperties.Name="Show 18+ sources"
+                                                  Checked="OnEnableAdultSourcesChanged"
+                                                  Unchecked="OnEnableAdultSourcesChanged" />
+                                        <TextBlock x:Name="AdultSourcesHintText"
+                                                   Style="{StaticResource SettingsHintTextStyle}"
+                                                   Text="Changes to adult source visibility apply after restarting Hidden." />
                                     </StackPanel>
                                     </StackPanel>
 
@@ -1277,8 +1393,8 @@
                                         </Viewbox>
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="App &amp; Performance" Style="{StaticResource TypeTitle}" />
-                                        <TextBlock Text="Startup, background behavior, updates, and rendering." Style="{StaticResource ModalChromeSubtitleStyle}" />
+                                        <TextBlock Text="General" Style="{StaticResource TypeTitle}" />
+                                        <TextBlock Text="Startup, motion, updates, and rendering." Style="{StaticResource ModalChromeSubtitleStyle}" />
                                     </StackPanel>
                                     <TextBlock x:Name="StartupSectionChevron" Grid.Column="2" Text="❯" Foreground="{DynamicResource ThemeTextC7C7C7Brush}" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0" RenderTransformOrigin="0.5,0.5">
                                         <TextBlock.RenderTransform>
@@ -1290,6 +1406,50 @@
 
                             <Border x:Name="StartupSectionContent" Margin="0,10,0,0">
                                 <StackPanel>
+                                    <TextBlock Text="Motion" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
+
+                                    <CheckBox x:Name="ReduceMotionCheckBox"
+                                              Content="Reduce Motion"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              ToolTip="Disables decorative UI animations, ambient motion, and theme transitions. Smooth scrolling stays available."
+                                              automation:AutomationProperties.Name="Reduce Motion"
+                                              Checked="OnReduceMotionChanged"
+                                              Unchecked="OnReduceMotionChanged" />
+                                    <TextBlock x:Name="ReduceMotionHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Turns decorative animation into calmer static or fade-based feedback. Smooth scrolling stays available." />
+
+                                    <CheckBox x:Name="ShowCardPointerFocusRingCheckBox"
+                                              Content="Card press focus ring"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,10,0,4"
+                                              ToolTip="Also show the focus ring when pressing cards with mouse or touch. Keyboard focus always shows the ring."
+                                              automation:AutomationProperties.Name="Card press focus ring"
+                                              Checked="OnShowCardPointerFocusRingChanged"
+                                              Unchecked="OnShowCardPointerFocusRingChanged" />
+                                    <TextBlock Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Off by default. Keyboard focus always shows the ring; this only adds it for mouse and touch presses." />
+
+                                    <CheckBox x:Name="EnableSmoothScrollingCheckBox"
+                                              Style="{StaticResource SettingsWrappedCheckBoxStyle}"
+                                              Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                              Margin="0,0,0,4"
+                                              automation:AutomationProperties.Name="Enable smooth scrolling"
+                                              Checked="OnEnableSmoothScrollingChanged"
+                                              Unchecked="OnEnableSmoothScrollingChanged">
+                                        <TextBlock Text="Smooth scrolling"
+                                                   Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="SmoothScrollingHintText"
+                                               Style="{StaticResource SettingsHintTextStyle}"
+                                               Text="Momentum-based wheel scrolling in home feeds, lists, and series pages." />
+
+                                    <Border Style="{StaticResource SettingsSectionDividerStyle}" />
+
                                     <TextBlock Text="Startup &amp; window behavior" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
 
                                     <CheckBox x:Name="StartWithWindowsCheckBox"
@@ -1504,25 +1664,6 @@
                                                Text="Shows a tray popup when a bookmarked series gets a new chapter." />
 
                                     <Border Style="{StaticResource SettingsSectionDividerStyle}" />
-
-                                    <StackPanel x:Name="MangaContentSourcesSettings">
-                                        <TextBlock Text="Content sources" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
-
-                                        <CheckBox x:Name="EnableAdultSourcesCheckBox"
-                                                  Content="Show 18+ sources"
-                                                  Style="{StaticResource SettingsWrappedCheckBoxStyle}"
-                                                  Foreground="{DynamicResource ThemeTextE8E8E8Brush}"
-                                                  Margin="0,0,0,4"
-                                                  ToolTip="Shows adult-rated sources in the source list. Requires a restart to take effect."
-                                                  automation:AutomationProperties.Name="Show 18+ sources"
-                                                  Checked="OnEnableAdultSourcesChanged"
-                                                  Unchecked="OnEnableAdultSourcesChanged" />
-                                        <TextBlock x:Name="AdultSourcesHintText"
-                                                   Style="{StaticResource SettingsHintTextStyle}"
-                                                   Text="Changes to adult source visibility apply after restarting Hidden." />
-
-                                        <Border Style="{StaticResource SettingsSectionDividerStyle}" />
-                                    </StackPanel>
 
                                     <TextBlock Text="Connected services" Style="{StaticResource SettingsSubsectionHeaderStyle}" />
 
@@ -1957,6 +2098,7 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
+            </Grid>
 
 
             <Button Grid.Row="4"

@@ -120,6 +120,7 @@
             </Grid>
         </Border>
 
+        <!-- theme-audit: WebView host chrome is pure black so the player does not flash the page colour. -->
         <wv2:WebView2 x:Name="Browser"
                       Grid.Row="1"
                       Visibility="Collapsed"

@@ -121,6 +121,7 @@ public partial class App : Application
 	}
 
 
+	// theme-audit-begin: Applies the chosen accent and the darker and blended brushes derived from it.
 	public static void ApplyAccentColor(string hexColor, bool livePreview = false)
 	{
 		try
@@ -257,6 +258,7 @@ public partial class App : Application
 
 		Current.Resources[key] = brush;
 	}
+	// theme-audit-end
 
 	private static string BuildAppliedThemeSignature()
 	{
@@ -357,10 +359,11 @@ public partial class App : Application
 				try
 				{
 
+					// theme-audit: Retired accent values from older builds, migrated back to the default token.
 					if (UserPreferencesService.Instance.AccentColor == "#3B82F6" || UserPreferencesService.Instance.AccentColor == "#346B96")
 					{
 						AppLogger.Info("app.startup", "Migrating legacy default accent/theme to neutral gray on first post-update launch.");
-						UserPreferencesService.Instance.AccentColor = "#5F5F5F";
+						UserPreferencesService.Instance.AccentColor = ThemeService.DefaultAccentHex;
 						UserPreferencesService.Instance.ThemePreset = "default";
 						UserPreferencesService.Instance.SaveImmediately(syncToCloud: false);
 					}

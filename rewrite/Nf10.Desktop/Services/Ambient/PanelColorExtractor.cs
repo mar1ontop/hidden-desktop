@@ -6,6 +6,8 @@ using Nf10.Desktop;
 
 namespace Nf10.Desktop.Services.Ambient;
 
+// theme-audit-begin: Colours are sampled from artwork or mixed for the ambient shader. They are not shared view tokens.
+
 internal static class PanelColorExtractor
 {
     private const int DecodeTargetWidth = 160;

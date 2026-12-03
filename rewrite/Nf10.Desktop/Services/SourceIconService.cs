@@ -184,7 +184,7 @@ internal static class SourceIconService
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            dc.DrawRectangle(new SolidColorBrush(ThemeColor("ThemeBorder2A2A2AColor", 0x2A, 0x2A, 0x2A)), null, new Rect(0, 0, size, size));
+            dc.DrawRectangle(ThemeService.ResourceBrush("ThemeBorder2A2A2ABrush"), null, new Rect(0, 0, size, size));
             var dpi = VisualTreeHelper.GetDpi(visual);
             var formatted = new FormattedText(
                 text,
@@ -192,7 +192,7 @@ internal static class SourceIconService
                 FlowDirection.LeftToRight,
                 new Typeface("Segoe UI Semibold"),
                 22,
-                new SolidColorBrush(ThemeColor("ThemeTextF2F2F2Color", 0xF2, 0xF2, 0xF2)),
+                ThemeService.ResourceBrush("ThemeTextF2F2F2Brush"),
                 dpi.PixelsPerDip);
             dc.DrawText(formatted, new Point((size - formatted.Width) / 2, (size - formatted.Height) / 2));
         }
@@ -203,13 +203,4 @@ internal static class SourceIconService
         return bmp;
     }
 
-    private static Color ThemeColor(string key, byte r, byte g, byte b)
-    {
-        if (Application.Current?.TryFindResource(key) is Color color)
-        {
-            return color;
-        }
-
-        return Color.FromRgb(r, g, b);
-    }
 }

@@ -316,9 +316,10 @@ internal static class ThemeCrossfade
         }
     }
 
+    // theme-audit-begin: Crossfade scrim is the theme base colour darkened for the overlay.
     private static Brush CreateScrimBrush()
     {
-        Color baseColor = Color.FromRgb(10, 10, 10);
+        Color baseColor = ThemeService.ResourceColor("ThemePrimaryBlackColor");
         try
         {
             if (Application.Current?.TryFindResource("ThemePrimaryBlackColor") is Color c)
@@ -347,4 +348,5 @@ internal static class ThemeCrossfade
 
         return new SolidColorBrush(deep);
     }
+    // theme-audit-end
 }

@@ -132,6 +132,7 @@ public partial class CloudflareChallengeWindow : Window
 
             if (TryFindResource("ThemeSurface0A0A0AColor") is System.Windows.Media.Color theme)
             {
+                // theme-audit: Copies the app base into the WebView host colour.
                 Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(theme.A, theme.R, theme.G, theme.B);
             }
         }

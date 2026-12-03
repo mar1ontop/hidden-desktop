@@ -74,12 +74,12 @@ public sealed class LightNovelReaderWindow : Window
     private readonly Dictionary<TextBlock, ChapterBlock> _bodyBlocks = new();
     private readonly Dictionary<TextBlock, List<WordRun>> _wordRuns = new();
     private readonly Dictionary<TextBlock, TextRunSpanMap> _textRunSpans = new();
-    private static readonly Brush WordPillBrush = FreezeBrush(Color.FromRgb(58, 58, 58));
-    private static readonly Brush WordInkBrush = FreezeBrush(Color.FromRgb(255, 255, 255));
-    private static readonly Brush LyricDimBrush = FreezeBrush(Color.FromRgb(122, 122, 122));
-    private static readonly Brush LyricBrightBrush = FreezeBrush(Color.FromRgb(242, 242, 242));
-    private static readonly Brush LeaveOffBrush = FreezeBrush(Color.FromRgb(110, 28, 28));
-    private static readonly Brush LeaveOffInk = FreezeBrush(Color.FromRgb(255, 236, 236));
+    private static Brush WordPillBrush => ThemeService.ResourceBrush("ThemeBorder3A3A3ABrush");
+    private static Brush WordInkBrush => ThemeService.ResourceBrush("ThemeTextF2F2F2Brush");
+    private static Brush LyricDimBrush => ThemeService.ResourceBrush("ThemeText7A7A7ABrush");
+    private static Brush LyricBrightBrush => ThemeService.ResourceBrush("ThemeTextF2F2F2Brush");
+    private static Brush LeaveOffBrush => ThemeService.ResourceBrush("ThemeNarratorLeaveBrush");
+    private static Brush LeaveOffInk => ThemeService.ResourceBrush("ThemeNarratorLeaveInkBrush");
     private static readonly TextDecorationCollection SeekUnderline = CreateSeekUnderline();
     private readonly Dictionary<TextBlock, List<(int Start, int End)>> _materializedRanges = new();
     private int _styledSentence = -1;
@@ -150,8 +150,8 @@ public sealed class LightNovelReaderWindow : Window
         MinWidth = 640;
         MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brush("ThemePrimaryBlackBrush", Color.FromRgb(0, 0, 0));
-        Foreground = Brush("ThemeTextF2F2F2Brush", Color.FromRgb(242, 242, 242));
+        Background = ThemeService.ResourceBrush("ThemePrimaryBlackBrush");
+        Foreground = ThemeService.ResourceBrush("ThemeTextF2F2F2Brush");
         FontFamily = new FontFamily("Segoe UI Variable Display");
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
@@ -162,7 +162,7 @@ public sealed class LightNovelReaderWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(28, 12, 28, 96),
             FontSize = 13,
-            Foreground = Brush("ThemeText7A7A7ABrush", Color.FromRgb(122, 122, 122)),
+            Foreground = ThemeService.ResourceBrush("ThemeText7A7A7ABrush"),
             Visibility = Visibility.Collapsed,
         };
         _flow.Children.Add(_footer);
@@ -188,14 +188,14 @@ public sealed class LightNovelReaderWindow : Window
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = Brush("ThemeTextE8E8E8Brush", Color.FromRgb(232, 232, 232)),
+            Foreground = ThemeService.ResourceBrush("ThemeTextE8E8E8Brush"),
         };
         _metaText = new TextBlock
         {
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0),
             FontSize = 12,
-            Foreground = Brush("ThemeText7A7A7ABrush", Color.FromRgb(122, 122, 122)),
+            Foreground = ThemeService.ResourceBrush("ThemeText7A7A7ABrush"),
         };
         _prevButton = MakeButton("← Prev", "Previous chapter", "Previous chapter.", OnPreviousClick, 34);
         _nextButton = MakeButton("Next →", "Next chapter", "Next chapter. Scrolling to the end also continues.", OnNextClick, 34);
@@ -249,7 +249,7 @@ public sealed class LightNovelReaderWindow : Window
             Margin = new Thickness(0, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center,
             FontSize = 11,
-            Foreground = Brush("ThemeText7A7A7ABrush", Color.FromRgb(122, 122, 122)),
+            Foreground = ThemeService.ResourceBrush("ThemeText7A7A7ABrush"),
         });
         zoomRow.Children.Add(zoomOut);
         zoomRow.Children.Add(_zoomText);
@@ -268,8 +268,8 @@ public sealed class LightNovelReaderWindow : Window
         {
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 8, 10, 8),
-            Background = Brush("ThemeSurface0D0D0DBrush", Color.FromRgb(13, 13, 13)),
-            BorderBrush = Brush("ThemeBorder232323Brush", Color.FromRgb(35, 35, 35)),
+            Background = ThemeService.ResourceBrush("ThemeSurface0D0D0DBrush"),
+            BorderBrush = ThemeService.ResourceBrush("ThemeBorder232323Brush"),
             BorderThickness = new Thickness(1),
             Child = bar,
         };
@@ -310,7 +310,7 @@ public sealed class LightNovelReaderWindow : Window
         _narratorLoadingDetail = new TextBlock
         {
             Text = "Preparing the voice…",
-            Foreground = Brush("ThemeTextA9A9A9Brush", Color.FromRgb(169, 169, 169)),
+            Foreground = ThemeService.ResourceBrush("ThemeTextA9A9A9Brush"),
             FontSize = 12,
             Margin = new Thickness(0, 4, 0, 0),
             TextWrapping = TextWrapping.Wrap,
@@ -321,7 +321,7 @@ public sealed class LightNovelReaderWindow : Window
         {
             Width = 36,
             Height = 36,
-            Stroke = Brush("ThemeTextE8E8E8Brush", Color.FromRgb(232, 232, 232)),
+            Stroke = ThemeService.ResourceBrush("ThemeTextE8E8E8Brush"),
             StrokeThickness = 2.5,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
@@ -341,7 +341,7 @@ public sealed class LightNovelReaderWindow : Window
         {
             Width = 36,
             Height = 36,
-            Stroke = Brush("ThemeBorder292929Brush", Color.FromRgb(41, 41, 41)),
+            Stroke = ThemeService.ResourceBrush("ThemeBorder292929Brush"),
             StrokeThickness = 2.5,
             Fill = Brushes.Transparent,
         });
@@ -354,7 +354,7 @@ public sealed class LightNovelReaderWindow : Window
         loadingCopy.Children.Add(new TextBlock
         {
             Text = "Loading narrator",
-            Foreground = Brush("ThemeTextF2F2F2Brush", Color.FromRgb(242, 242, 242)),
+            Foreground = ThemeService.ResourceBrush("ThemeTextF2F2F2Brush"),
             FontSize = 16,
             FontWeight = FontWeights.SemiBold,
         });
@@ -383,9 +383,9 @@ public sealed class LightNovelReaderWindow : Window
             MinHeight = 72,
             MaxWidth = 440,
             CornerRadius = new CornerRadius(14),
-            BorderBrush = Brush("ThemeBorder292929Brush", Color.FromRgb(41, 41, 41)),
+            BorderBrush = ThemeService.ResourceBrush("ThemeBorder292929Brush"),
             BorderThickness = new Thickness(1),
-            Background = Brush("ThemeSurface101010Brush", Color.FromRgb(16, 16, 16)),
+            Background = ThemeService.ResourceBrush("ThemeSurface101010Brush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Padding = new Thickness(18, 16, 18, 16),
@@ -405,7 +405,7 @@ public sealed class LightNovelReaderWindow : Window
         _narratorLoadingCard = loadingCard;
         _narratorLoading = new Grid
         {
-            Background = Brush("ThemePrimaryOverlayStrongBrush", Color.FromArgb(170, 0, 0, 0)),
+            Background = ThemeService.ResourceBrush("ThemePrimaryOverlayStrongBrush"),
             Visibility = Visibility.Collapsed,
             Opacity = 0,
             IsHitTestVisible = true,
@@ -2288,12 +2288,6 @@ public sealed class LightNovelReaderWindow : Window
         return text.Length;
     }
 
-    private static Brush FreezeBrush(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
 
     internal sealed class WordRun
     {
@@ -2340,7 +2334,7 @@ public sealed class LightNovelReaderWindow : Window
         {
             Padding = new Thickness(28, prepend || _blocks.Count == 0 ? 28 : 48, 28, 24),
             Child = stack,
-            BorderBrush = Brush("ThemeBorder232323Brush", Color.FromRgb(35, 35, 35)),
+            BorderBrush = ThemeService.ResourceBrush("ThemeBorder232323Brush"),
             BorderThickness = prepend || _blocks.Count == 0 ? new Thickness(0) : new Thickness(0, 1, 0, 0),
         };
         var block = new ChapterBlock(chapter, root, title, body, prose.Trim());
@@ -2991,16 +2985,6 @@ public sealed class LightNovelReaderWindow : Window
 
         button.Click += click;
         return button;
-    }
-
-    private Brush Brush(string key, Color fallback)
-    {
-        if (Application.Current?.TryFindResource(key) is Brush brush)
-        {
-            return brush;
-        }
-
-        return new SolidColorBrush(fallback);
     }
 
     private sealed class ChapterBlock

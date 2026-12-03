@@ -582,7 +582,7 @@ private void StopHeroAutoScroll()
                 {
                     dropShadow = new DropShadowEffect
                     {
-                        Color = Application.Current?.TryFindResource("ThemePrimaryBlackColor") is Color themeBlack ? themeBlack : Color.FromRgb(0x0A, 0x0A, 0x0A),
+                        Color = ThemeService.ResourceColor("ThemePrimaryBlackColor"),
                         Direction = 270,
                         ShadowDepth = 0,
                         BlurRadius = 0,

@@ -265,6 +265,7 @@ public partial class AnimePlayerWindow : Window
     private static readonly string KnownIntrusiveEmbedOverlayGuardScript =
         BuildKnownIntrusiveEmbedOverlayGuardScript();
 
+    // theme-audit-begin: WebView page chrome. Black keeps the player from flashing, and the text matches the app text tokens.
     private const string UnsafeEmbedFallbackHtml = """
 <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;width:100%;height:100%;background:#000;color:#e8e8e8;font-family:Segoe UI,sans-serif}main{box-sizing:border-box;min-height:100%;display:grid;place-content:center;text-align:center;padding:28px}h1{font-size:19px;margin:0 0 10px}p{margin:0;color:#a9a9a9;font-size:13px;line-height:1.5;max-width:440px}</style>
@@ -276,6 +277,7 @@ public partial class AnimePlayerWindow : Window
 <style>html,body{margin:0;width:100%;height:100%;background:#000;color:#e8e8e8;font-family:Segoe UI,sans-serif}main{box-sizing:border-box;min-height:100%;display:grid;place-content:center;text-align:center;padding:28px}h1{font-size:19px;margin:0 0 10px}p{margin:0;color:#a9a9a9;font-size:13px;line-height:1.5;max-width:440px}</style>
 </head><body><main><h1>Video unavailable</h1><p>This source did not provide a playable video for this episode. Try another source.</p></main></body></html>
 """;
+    // theme-audit-end
 
     private static readonly Regex AdPathRegex = new(
         @"/(ads?(erver|serv|vert|ystem)?|banner|popunder|popads|popcash|click|cpm|cpc|prebid|vast|vmap)([/\.?]|$)",
@@ -1119,6 +1121,7 @@ public partial class AnimePlayerWindow : Window
 """.Replace("__SRC__", jsUrl).Replace("__RESUME__", jsResumePosition).Replace("__LOAD_GENERATION__", jsLoadGeneration).Replace("__PREFER_DUB_AUDIO__", jsPreferDubAudio).Replace("__AUTO_SKIP_INTERVALS__", jsAutomaticIntroIntervals)
                 : null;
 
+            // theme-audit-begin: WebView player page. The host background stays black so video letterboxing matches the chrome.
             var html =
                 "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
                 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
@@ -1135,6 +1138,7 @@ public partial class AnimePlayerWindow : Window
                 SpriteCaptionGuardScript +
                 (hlsBoot ?? progressiveBoot ?? "") +
                 "</body></html>";
+            // theme-audit-end
 
             if (!IsCurrentLoad(expectedLoadGeneration)) return;
             _awaitingCleanPlayerPlayback = true;
@@ -1568,6 +1572,7 @@ public partial class AnimePlayerWindow : Window
 
 
             var encodedUrl = System.Net.WebUtility.HtmlEncode(embedUrl);
+            // theme-audit-begin: Embedded player page. Black host chrome avoids a white flash behind the frame.
             var iframeHtml = $@"<!DOCTYPE html>
 <html>
 <head>
@@ -1582,6 +1587,7 @@ public partial class AnimePlayerWindow : Window
   <iframe src=""{encodedUrl}"" allowfullscreen allow=""autoplay; encrypted-media; picture-in-picture; fullscreen""></iframe>
 </body>
 </html>";
+            // theme-audit-end
 
             if (!IsCurrentLoad(expectedLoadGeneration)) return;
             NavigateToAppDocument(iframeHtml);
@@ -3985,6 +3991,7 @@ public partial class AnimePlayerWindow : Window
         ApplyWebViewBackground();
     }
 
+    // theme-audit-begin: Copies the theme base into the WebView host colour.
     private void ApplyWebViewBackground()
     {
         try
@@ -4001,6 +4008,7 @@ public partial class AnimePlayerWindow : Window
         }
         catch { }
     }
+    // theme-audit-end
 
     private void OnClosed(object? sender, EventArgs e)
     {

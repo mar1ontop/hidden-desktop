@@ -179,6 +179,7 @@ internal static class NewChapterCoverToast
         timer.Start();
     }
 
+    // theme-audit-begin: WinForms toast colour is the WPF theme brush, copied channel by channel.
     private static System.Drawing.Color ThemeWinFormsColor(string resourceKey, int r, int g, int b)
     {
         if (Application.Current?.TryFindResource(resourceKey) is SolidColorBrush brush)
@@ -189,6 +190,7 @@ internal static class NewChapterCoverToast
 
         return System.Drawing.Color.FromArgb(r, g, b);
     }
+    // theme-audit-end
 
     private static void PositionBottomRight(Window window)
     {

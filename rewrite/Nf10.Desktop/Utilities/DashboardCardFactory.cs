@@ -1313,13 +1313,6 @@ internal static partial class DashboardCardFactory
         }
     }
 
-    private static SolidColorBrush CreateFrozenBrush(string colorHex)
-    {
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colorHex));
-        brush.Freeze();
-        return brush;
-    }
-
     private static ControlTemplate CreateFrozenFlatCardButtonTemplate()
     {
 

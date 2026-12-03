@@ -6,6 +6,7 @@ namespace Nf10.Desktop.Services.Ambient;
 
 internal static class AmbientColorEngine
 {
+    // theme-audit-begin: Colours are sampled from artwork or mixed for the ambient shader. They are not shared view tokens.
     internal readonly record struct Hsl(double H, double S, double L);
 
     public static double Clamp01(double value)

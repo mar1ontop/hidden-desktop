@@ -903,6 +903,7 @@ private void SetLoadingState(bool loading)
         Grid.SetRow(SourcePillBorder, 0);
         Grid.SetColumn(SourcePillBorder, 3);
         Grid.SetColumnSpan(SourcePillBorder, 1);
+        SourcePillBorder.HorizontalAlignment = HorizontalAlignment.Right;
 
         ApplyTopCommandBarDensity(density);
 
@@ -933,7 +934,7 @@ private void SetLoadingState(bool loading)
         SetTopNavIconMargins(iconOnly ? 0.0 : compact ? 4.0 : 6.0);
         UpdateBookmarkNavUnreadBadgeLayout(animateExpansion: false);
 
-        SourcePillBorder.Width = iconOnly ? 128 : compact ? 156 : 170;
+        SourcePillBorder.Width = iconOnly ? 108 : compact ? 120 : 136;
 
         MediaModeMangaButton.Width = iconOnly ? 44 : double.NaN;
         MediaModeLightNovelButton.Width = iconOnly ? 44 : double.NaN;
@@ -1003,6 +1004,9 @@ private void SetLoadingState(bool loading)
         InsightsNavIcon.Margin = margin;
     }
 
+    // LostFocus runs before IsKeyboardFocusWithin clears, so width follows this flag instead of re-reading focus.
+    private bool _searchHeaderExpanded;
+
     private static double GetHeaderSearchIdleWidth(TopCommandBarDensity density) => density switch
     {
         TopCommandBarDensity.IconOnly => 128.0,
@@ -1017,8 +1021,7 @@ private void SetLoadingState(bool loading)
             return;
         }
 
-        var searchActive = SearchTextBox?.IsKeyboardFocusWithin == true || !string.IsNullOrEmpty(SearchTextBox?.Text);
-        var baseWidth = searchActive
+        var baseWidth = _searchHeaderExpanded
             ? GetAdaptiveSearchInputFocusedWidth()
             : GetHeaderSearchIdleWidth(_topCommandBarDensity ?? TopCommandBarDensity.Full);
         SearchInputBorder.Width = baseWidth;
@@ -1064,6 +1067,7 @@ private void SetLoadingState(bool loading)
             return;
         }
 
+        _searchHeaderExpanded = active || !string.IsNullOrEmpty(SearchTextBox.Text);
 
         var borderBrushKey = active ? "ThemeInputFocusBorderBrush" : "ThemeBorder282828Brush";
 
@@ -3616,7 +3620,7 @@ private bool TryRestoreDashboardFromSeries()
 
     {
 
-        UpdateSearchFocusVisual(true);
+        UpdateSearchFocusVisual(SearchTextBox?.IsKeyboardFocusWithin == true);
 
     }
 
@@ -7011,6 +7015,7 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
             return;
         }
 
+        // theme-audit: Writable copy of the theme brush so the bookmark colour can animate.
         var currentBg = SeriesBookmarkButton.Background as SolidColorBrush ?? new SolidColorBrush(targetBgColor);
 
         var currentBorder = SeriesBookmarkButton.BorderBrush as SolidColorBrush ?? new SolidColorBrush(targetBorderColor);
@@ -9381,7 +9386,8 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
         }
 
 
-        var paletteFallback = (Color?)Application.Current?.TryFindResource("ThemePrimaryBlackColor") ?? Color.FromRgb(0x0A, 0x0A, 0x0A);
+        // theme-audit-begin: Cover glow is sampled from the artwork, then mixed into the theme surfaces.
+        var paletteFallback = ThemeService.ResourceColor("ThemePrimaryBlackColor");
         var palette = await Task.Run(() =>
 
         {
@@ -9633,6 +9639,7 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
     }
 
 
+    // theme-audit-end
     private void OnSeriesBackdropTick(object? sender, EventArgs e)
 
     {

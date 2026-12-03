@@ -14,6 +14,13 @@ public static class ThemeService
 
 {
 
+    // theme-audit-begin: Preset palettes, accent maps, and the brushes built from them. These are the theme tables, not one-off view colours.
+
+    internal const string DefaultAccentHex = "#5F5F5F";
+
+    // theme-audit: Reader gutter default is pure black so the page edge stays black.
+    internal const string DefaultReaderSideHex = "#000000";
+
     public static IEnumerable<string> AvailablePresets
     {
         get
@@ -93,7 +100,7 @@ public static class ThemeService
             ["ThemeBorder333333Color"] = "#333333",
             ["ThemeBorder3A3A3AColor"] = "#3A3A3A",
             ["ThemeBorder4A4A4AColor"] = "#4A4A4A",
-            ["ThemeBorder5F5F5FColor"] = "#5F5F5F",
+            ["ThemeBorder5F5F5FColor"] = ThemeService.DefaultAccentHex,
             ["ThemeInputFocusBorderColor"] = "#595959",
             ["ThemeInputActiveBorderColor"] = "#727272",
             ["ThemeTextF2F2F2Color"] = "#F2F2F2",
@@ -518,7 +525,7 @@ public static class ThemeService
             : UserPreferencesService.Instance.AccentColor;
 
 
-        App.ApplyAccentColor(accent ?? "#5F5F5F", livePreview: isCustom);
+        App.ApplyAccentColor(accent ?? ThemeService.DefaultAccentHex, livePreview: isCustom);
 
         _activePreset = preset;
 
@@ -596,7 +603,7 @@ public static class ThemeService
 
         try
         {
-            App.ApplyAccentColor(UserPreferencesService.Instance.AccentColor ?? "#5F5F5F", livePreview: true);
+            App.ApplyAccentColor(UserPreferencesService.Instance.AccentColor ?? ThemeService.DefaultAccentHex, livePreview: true);
         }
         catch
         {
@@ -962,6 +969,31 @@ public static class ThemeService
         catch { }
     }
 
+    internal static Color ResourceColor(string key)
+    {
+        if (Application.Current?.TryFindResource(key) is Color color)
+        {
+            return color;
+        }
+
+        if (Application.Current?.TryFindResource(key) is SolidColorBrush brush)
+        {
+            return brush.Color;
+        }
+
+        return default;
+    }
+
+    internal static Brush ResourceBrush(string key)
+    {
+        if (Application.Current?.TryFindResource(key) is Brush brush)
+        {
+            return brush;
+        }
+
+        return new SolidColorBrush(ResourceColor(key));
+    }
+
     internal static bool TryParseHexColor(string? hex, out Color color)
     {
         color = Colors.Transparent;
@@ -1174,12 +1206,12 @@ public static class ThemeService
         "tokyonight" or "tokyo-night" or "tokyo night" => "#7AA2F7",
         "solarizeddark" or "solarized-dark" or "solarized dark" => "#268BD2",
         "vesper" => "#FFC799",
-        _ => "#5F5F5F"
+        _ => ThemeService.DefaultAccentHex
     };
 
     public static readonly string[] AccentSwatches =
     [
-        "#5F5F5F",
+        ThemeService.DefaultAccentHex,
         "#CBA6F7",
         "#BD93F9",
         "#A6E22E",
@@ -1206,7 +1238,7 @@ public static class ThemeService
             var preferences = UserPreferencesService.Instance;
             var palette = GenerateCustomPalette(preferences.CustomThemeHue, preferences.CustomThemeSaturation);
             var accent = string.IsNullOrWhiteSpace(preferences.AccentColor)
-                ? "#5F5F5F"
+                ? ThemeService.DefaultAccentHex
                 : preferences.AccentColor;
             return FromPalette(palette, accent);
         }
@@ -1216,7 +1248,7 @@ public static class ThemeService
         if (saved is not null)
         {
             var palette = GenerateCustomPalette(saved.Hue, saved.Saturation);
-            var accent = string.IsNullOrWhiteSpace(saved.AccentColor) ? "#5F5F5F" : saved.AccentColor;
+            var accent = string.IsNullOrWhiteSpace(saved.AccentColor) ? ThemeService.DefaultAccentHex : saved.AccentColor;
             return FromPalette(palette, accent);
         }
 
@@ -1297,7 +1329,7 @@ public static class ThemeService
 
         accent = TryNormalizeHex(previousAccent, out var previous) && previous.Length == 7
             ? previous
-            : "#5F5F5F";
+            : ThemeService.DefaultAccentHex;
         return false;
     }
 
@@ -1319,7 +1351,7 @@ public static class ThemeService
         string Pick(string key, string fallback) =>
             palette.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : fallback;
 
-        var safeAccent = TryNormalizeHex(accent, out var normalized) ? normalized : "#5F5F5F";
+        var safeAccent = TryNormalizeHex(accent, out var normalized) ? normalized : ThemeService.DefaultAccentHex;
         return new ThemePreviewColors(
             Pick("ThemePrimaryBlackColor", "#0A0A0A"),
             Pick("ThemeSurface202020Color", "#202020"),

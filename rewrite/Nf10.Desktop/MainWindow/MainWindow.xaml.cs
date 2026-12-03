@@ -1840,7 +1840,7 @@ public partial class MainWindow : Window
     private int _originalHue;
     private int _originalSat;
     private string _originalTheme = "default";
-    private string _originalAccentColor = "#5F5F5F";
+    private string _originalAccentColor = ThemeService.DefaultAccentHex;
     private double _originalThemeGradientDirection;
     private bool _originalThemeGradientEnabled;
     private string _originalThemeGradientLeftColor = string.Empty;
@@ -1872,9 +1872,9 @@ public partial class MainWindow : Window
             _ => preferences.CustomThemeGradientCenterColor
         };
         if (!string.IsNullOrWhiteSpace(value)) return value;
-        if (slot == 1) return preferences.AccentColor ?? "#5F5F5F";
-        if (slot == 3) return AnalogousAccentHex(preferences.AccentColor ?? "#5F5F5F");
-        if (slot == 4) return SidebarAutoTintHex(preferences.AccentColor ?? "#5F5F5F");
+        if (slot == 1) return preferences.AccentColor ?? ThemeService.DefaultAccentHex;
+        if (slot == 3) return AnalogousAccentHex(preferences.AccentColor ?? ThemeService.DefaultAccentHex);
+        if (slot == 4) return SidebarAutoTintHex(preferences.AccentColor ?? ThemeService.DefaultAccentHex);
         var lightness = slot == 0 ? 7 : 3;
         return HslToHex(_currentHue, Math.Max(18, _currentSat), lightness);
     }
@@ -1887,7 +1887,11 @@ public partial class MainWindow : Window
             var shifted = ThemeService.AnalogousAccent(accent);
             return $"#{shifted.R:X2}{shifted.G:X2}{shifted.B:X2}";
         }
-        catch { return "#7A7A7A"; }
+        catch
+        {
+            var muted = ThemeService.ResourceColor("ThemeText7A7A7AColor");
+            return $"#{muted.R:X2}{muted.G:X2}{muted.B:X2}";
+        }
     }
 
     private static string SidebarAutoTintHex(string accentHex)
@@ -1895,12 +1899,15 @@ public partial class MainWindow : Window
         try
         {
             var accent = (Color)ColorConverter.ConvertFromString(accentHex);
-            var surface = Application.Current?.TryFindResource("ThemeSurface0A0A0AColor") is Color c
-                ? c : Color.FromRgb(0x0A, 0x0A, 0x0A);
+            var surface = ThemeService.ResourceColor("ThemeSurface0A0A0AColor");
             var mixed = ThemeService.MixThemeColors(surface, accent, 0.22);
             return $"#{mixed.R:X2}{mixed.G:X2}{mixed.B:X2}";
         }
-        catch { return "#242424"; }
+        catch
+        {
+            var surface = ThemeService.ResourceColor("ThemeSurface222222Color");
+            return $"#{surface.R:X2}{surface.G:X2}{surface.B:X2}";
+        }
     }
 
     private void SetThemeGradientSlotColor(int slot, string value)
@@ -1922,7 +1929,7 @@ public partial class MainWindow : Window
         var swatches = new[] { ThemeGradientLeftSwatch, ThemeGradientCenterSwatch, ThemeGradientRightSwatch, ThemeAccent2Swatch, ThemeSidebarSwatch };
         for (var i = 0; i < swatches.Length; i++)
         {
-            try { swatches[i].Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colours[i])); }
+            try { swatches[i].Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colours[i])); } // theme-audit: live swatch of the colour being picked
             catch { swatches[i].Background = Brushes.Transparent; }
             swatches[i].BorderThickness = new Thickness(i == _activeThemeColorSlot ? 2 : 1);
         }
@@ -1955,7 +1962,9 @@ public partial class MainWindow : Window
         }
         if (ColorPicker2DArea is not null)
         {
-            try { ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(HslToHex(_currentHue, 100, 50))); } catch { }
+            // theme-audit: live hue field for the accent being picked
+            try { ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(HslToHex(_currentHue, 100, 50))); }
+            catch { }
         }
         UpdateColorPickerThumb(_currentHue, _currentSat);
         UpdateThemeGradientSwatches();
@@ -1998,7 +2007,7 @@ public partial class MainWindow : Window
 
         var preferences = UserPreferencesService.Instance;
         _originalTheme = preferences.ThemePreset ?? "default";
-        _originalAccentColor = preferences.AccentColor ?? "#5F5F5F";
+        _originalAccentColor = preferences.AccentColor ?? ThemeService.DefaultAccentHex;
         _originalHue = preferences.CustomThemeHue;
         _originalSat = preferences.CustomThemeSaturation;
         _originalThemeGradientDirection = preferences.CustomThemeGradientDirection;
@@ -2154,9 +2163,9 @@ public partial class MainWindow : Window
 
     private void SyncEditorControlsToAccent(string accentHex)
     {
-        if (!ThemeService.TryAcceptAccent(accentHex, "#5F5F5F", out var hex))
+        if (!ThemeService.TryAcceptAccent(accentHex, ThemeService.DefaultAccentHex, out var hex))
         {
-            hex = "#5F5F5F";
+            hex = ThemeService.DefaultAccentHex;
         }
 
         HexToHsl(hex, out int hue, out int saturation, out int lightness);
@@ -2231,7 +2240,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(HslToHex(_currentHue, 100, 50)));
+                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(HslToHex(_currentHue, 100, 50))); // theme-audit: live hue field for the accent being picked
             }
             catch
             {
@@ -2292,7 +2301,7 @@ public partial class MainWindow : Window
         }
 
         ThemeEditorAccentSwatchPanel.Children.Clear();
-        var current = UserPreferencesService.Instance.AccentColor ?? "#5F5F5F";
+        var current = UserPreferencesService.Instance.AccentColor ?? ThemeService.DefaultAccentHex;
         foreach (var hex in ThemeService.AccentChoices(current))
         {
             var selected = ThemeService.TryAcceptAccent(current, current, out var normalized)
@@ -2330,7 +2339,7 @@ public partial class MainWindow : Window
         }
 
         ThemeService.ApplyTheme(preset, preferences.AccentColor, animate: false);
-        SyncEditorControlsToAccent(preferences.AccentColor ?? "#5F5F5F");
+        SyncEditorControlsToAccent(preferences.AccentColor ?? ThemeService.DefaultAccentHex);
         RefreshEditorPresetSelection();
         PopulateEditorAccentSwatches();
     }
@@ -2559,7 +2568,7 @@ public partial class MainWindow : Window
             var pureColorHex = HslToHex(_currentHue, 100, 50);
             try
             {
-                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex));
+                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex)); // theme-audit: live hue field for the accent being picked
             }
             catch { }
         }
@@ -2600,7 +2609,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var restored = ThemeService.TryAcceptAccent(previous, "#5F5F5F", out var prior) ? prior : "#5F5F5F";
+        var restored = ThemeService.TryAcceptAccent(previous, ThemeService.DefaultAccentHex, out var prior) ? prior : ThemeService.DefaultAccentHex;
         ThemeHexInput.TextChanged -= OnThemeHexInputChanged;
         ThemeHexInput.Text = restored;
         ThemeHexInput.TextChanged += OnThemeHexInputChanged;
@@ -2634,7 +2643,7 @@ public partial class MainWindow : Window
             var pureColorHex = HslToHex(_currentHue, 100, 50);
             try
             {
-                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex));
+                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex)); // theme-audit: live hue field for the accent being picked
             }
             catch {}
         }
@@ -2662,7 +2671,7 @@ public partial class MainWindow : Window
             SidebarBlendText.Text = $"{(int)preferences.CustomThemeSidebarBlend}%";
         }
 
-        App.ApplyAccentColor(preferences.AccentColor ?? "#5F5F5F", livePreview: true);
+        App.ApplyAccentColor(preferences.AccentColor ?? ThemeService.DefaultAccentHex, livePreview: true);
     }
 
     private void OnThemeGradientEnabledChanged(object sender, RoutedEventArgs e)
@@ -2705,7 +2714,7 @@ public partial class MainWindow : Window
             var pureColorHex = HslToHex(_currentHue, 100, 50);
             try
             {
-                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex));
+                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex)); // theme-audit: live hue field for the accent being picked
             }
             catch {}
         }
@@ -2718,7 +2727,7 @@ public partial class MainWindow : Window
     {
         var preferences = UserPreferencesService.Instance;
         preferences.ThemePreset = "default";
-        preferences.AccentColor = "#5F5F5F";
+        preferences.AccentColor = ThemeService.DefaultAccentHex;
         preferences.CustomThemeGradientDirection = 0;
         preferences.CustomThemeGradientEnabled = true;
         preferences.CustomThemeGradientLeftColor = string.Empty;
@@ -2727,8 +2736,8 @@ public partial class MainWindow : Window
         preferences.CustomThemeAccent2Color = string.Empty;
         preferences.CustomThemeSidebarColor = string.Empty;
         preferences.CustomThemeSidebarBlend = 65;
-        ThemeService.ApplyTheme("default", "#5F5F5F", animate: false);
-        SyncEditorControlsToAccent("#5F5F5F");
+        ThemeService.ApplyTheme("default", ThemeService.DefaultAccentHex, animate: false);
+        SyncEditorControlsToAccent(ThemeService.DefaultAccentHex);
         _originalTheme = preferences.ThemePreset;
         _originalAccentColor = preferences.AccentColor;
         _originalHue = preferences.CustomThemeHue;
@@ -2887,20 +2896,12 @@ public partial class MainWindow : Window
 
     private static SolidColorBrush GetThemeBrushOrFrozen(string themeKey)
     {
-        if (Application.Current?.TryFindResource(themeKey) is SolidColorBrush sb)
-            return sb;
-        var colorKey = themeKey.EndsWith("Brush", StringComparison.Ordinal)
-            ? themeKey.Substring(0, themeKey.Length - "Brush".Length) + "Color"
-            : null;
-        if (colorKey is not null && Application.Current?.TryFindResource(colorKey) is Color fallback)
+        if (ThemeService.ResourceBrush(themeKey) is SolidColorBrush brush)
         {
-            var b = new SolidColorBrush(fallback);
-            b.Freeze();
-            return b;
+            return brush;
         }
-        if (Application.Current?.TryFindResource("ThemeText7A7A7ABrush") is SolidColorBrush muted)
-            return muted;
-        return Brushes.Gray;
+
+        return (SolidColorBrush)ThemeService.ResourceBrush("ThemeText7A7A7ABrush");
     }
 
 }

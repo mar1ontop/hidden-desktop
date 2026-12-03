@@ -42,15 +42,15 @@ public static class WindowTitleBarTheme
             var caption = ResolveColor(
                 "ThemePrimaryBlackBrush",
                 "ThemeSurface0A0A0ABrush",
-                fallback: Color.FromRgb(0x0A, 0x0A, 0x0A));
+                fallback: ThemeService.ResourceColor("ThemePrimaryBlackColor"));
             var border = ResolveColor(
                 "ThemeBorder232323Brush",
                 "ThemeSurface181818Brush",
-                fallback: Color.FromRgb(0x23, 0x23, 0x23));
+                fallback: ThemeService.ResourceColor("ThemeBorder232323Color"));
             var text = ResolveColor(
                 "ThemeTextF2F2F2Brush",
                 "ThemeTextE8E8E8Brush",
-                fallback: Color.FromRgb(0xF2, 0xF2, 0xF2));
+                fallback: ThemeService.ResourceColor("ThemeTextF2F2F2Color"));
 
 
             var dark = 1u;

@@ -555,6 +555,7 @@ public partial class DiscordOAuthWindow : Window
         string message,
         CancellationToken ct)
     {
+        // theme-audit-begin: Local OAuth page uses the app base and text tokens. It is HTML, so it cannot take a DynamicResource.
         var html = $@"<!DOCTYPE html>
 <html><head><title>Hidden</title>
 <style>
@@ -568,6 +569,7 @@ p {{ color: #7A7A7A; font-size: 14px; }}
 <p>{HttpUtility.HtmlEncode(message)}</p>
 </div>
 </body></html>";
+        // theme-audit-end
 
         var buffer = Encoding.UTF8.GetBytes(html);
         context.Response.ContentType = "text/html";

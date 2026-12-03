@@ -167,8 +167,8 @@ public static class LightNovelNarratorPrompts
             Height = 180;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.NoResize;
-            Background = Brush("ThemePrimaryBlackBrush", Color.FromRgb(0, 0, 0));
-            Foreground = Brush("ThemeTextF2F2F2Brush", Color.FromRgb(242, 242, 242));
+            Background = ThemeService.ResourceBrush("ThemePrimaryBlackBrush");
+            Foreground = ThemeService.ResourceBrush("ThemeTextF2F2F2Brush");
             FontFamily = new FontFamily("Segoe UI Variable Display");
             Cancellation = new CancellationTokenSource();
             _status = new TextBlock
@@ -204,8 +204,6 @@ public static class LightNovelNarratorPrompts
         public CancellationTokenSource Cancellation { get; }
         public IProgress<string> Progress { get; }
 
-        private static Brush Brush(string key, Color fallback) =>
-            Application.Current?.TryFindResource(key) as Brush ?? new SolidColorBrush(fallback);
     }
 
     private static string FormatMegabytes(long bytes) =>
@@ -228,8 +226,8 @@ public static class LightNovelNarratorPrompts
             Height = 320;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.NoResize;
-            Background = Brush("ThemeSurface0D0D0DBrush", Color.FromRgb(13, 13, 13));
-            Foreground = Brush("ThemeTextF2F2F2Brush", Color.FromRgb(242, 242, 242));
+            Background = ThemeService.ResourceBrush("ThemeSurface0D0D0DBrush");
+            Foreground = ThemeService.ResourceBrush("ThemeTextF2F2F2Brush");
             FontFamily = new FontFamily("Segoe UI Variable Display");
 
             var preferences = UserPreferencesService.Instance;
@@ -254,7 +252,7 @@ public static class LightNovelNarratorPrompts
             _status = new TextBlock
             {
                 Text = "Nicole is selected first. Preview any voice.",
-                Foreground = Brush("ThemeTextA9A9A9Brush", Color.FromRgb(169, 169, 169)),
+                Foreground = ThemeService.ResourceBrush("ThemeTextA9A9A9Brush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 18),
                 FontSize = 12,
@@ -300,7 +298,7 @@ public static class LightNovelNarratorPrompts
             content.Children.Add(new TextBlock
             {
                 Text = "Choose a voice and preview it.",
-                Foreground = Brush("ThemeTextA9A9A9Brush", Color.FromRgb(169, 169, 169)),
+                Foreground = ThemeService.ResourceBrush("ThemeTextA9A9A9Brush"),
                 FontSize = 12,
             });
             content.Children.Add(_voice);
@@ -308,8 +306,8 @@ public static class LightNovelNarratorPrompts
             content.Children.Add(actions);
             Content = new Border
             {
-                Background = Brush("ThemeSurface111111Brush", Color.FromRgb(17, 17, 17)),
-                BorderBrush = Brush("ThemeBorder232323Brush", Color.FromRgb(35, 35, 35)),
+                Background = ThemeService.ResourceBrush("ThemeSurface111111Brush"),
+                BorderBrush = ThemeService.ResourceBrush("ThemeBorder232323Brush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Child = content,
@@ -414,9 +412,6 @@ public static class LightNovelNarratorPrompts
         };
 
         private static Style? SharedStyle(string key) => Application.Current?.TryFindResource(key) as Style;
-
-        private static Brush Brush(string key, Color fallback) =>
-            Application.Current?.TryFindResource(key) as Brush ?? new SolidColorBrush(fallback);
     }
 
     private sealed class NarratorSetupWindow : Window
@@ -441,8 +436,8 @@ public static class LightNovelNarratorPrompts
             Height = 560;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.NoResize;
-            Background = Brush("ThemeSurface0D0D0DBrush", Color.FromRgb(13, 13, 13));
-            Foreground = Brush("ThemeTextF2F2F2Brush", Color.FromRgb(242, 242, 242));
+            Background = ThemeService.ResourceBrush("ThemeSurface0D0D0DBrush");
+            Foreground = ThemeService.ResourceBrush("ThemeTextF2F2F2Brush");
             FontFamily = new FontFamily("Segoe UI Variable Display");
             _voice = new ComboBox
             {
@@ -483,7 +478,7 @@ public static class LightNovelNarratorPrompts
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 18),
                 FontSize = 12,
-                Foreground = Brush("ThemeTextA9A9A9Brush", Color.FromRgb(169, 169, 169)),
+                Foreground = ThemeService.ResourceBrush("ThemeTextA9A9A9Brush"),
             };
             _preview = MakeButton("Preview", "Preview selected narrator voice");
             _preview.Click += async (_, _) =>
@@ -525,7 +520,7 @@ public static class LightNovelNarratorPrompts
             {
                 Text = "Pick a voice, set its pace and volume, then preview it.",
                 FontSize = 12,
-                Foreground = Brush("ThemeTextA9A9A9Brush", Color.FromRgb(169, 169, 169)),
+                Foreground = ThemeService.ResourceBrush("ThemeTextA9A9A9Brush"),
                 Margin = new Thickness(0, 0, 0, 22),
             });
             content.Children.Add(CreateLabel("Voice"));
@@ -540,8 +535,8 @@ public static class LightNovelNarratorPrompts
             content.Children.Add(actions);
             Content = new Border
             {
-                Background = Brush("ThemeSurface111111Brush", Color.FromRgb(17, 17, 17)),
-                BorderBrush = Brush("ThemeBorder232323Brush", Color.FromRgb(35, 35, 35)),
+                Background = ThemeService.ResourceBrush("ThemeSurface111111Brush"),
+                BorderBrush = ThemeService.ResourceBrush("ThemeBorder232323Brush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Child = content,
@@ -583,7 +578,7 @@ public static class LightNovelNarratorPrompts
         private static TextBlock CreateLabel(string text = "") => new()
         {
             Text = text,
-            Foreground = Brush("ThemeTextA9A9A9Brush", Color.FromRgb(169, 169, 169)),
+            Foreground = ThemeService.ResourceBrush("ThemeTextA9A9A9Brush"),
             FontSize = 12,
             Margin = new Thickness(0, 8, 0, 6),
         };
@@ -601,8 +596,5 @@ public static class LightNovelNarratorPrompts
             AutomationProperties.SetName(button, accessibleName);
             return button;
         }
-
-        private static Brush Brush(string key, Color fallback) =>
-            Application.Current?.TryFindResource(key) as Brush ?? new SolidColorBrush(fallback);
     }
 }

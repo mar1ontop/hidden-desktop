@@ -9,6 +9,7 @@ namespace Nf10.Desktop.Utilities;
 
 internal static class SkeletonShimmerAnimator
 {
+    // theme-audit-begin: Shimmer sweep colours are derived from the skeleton token so the highlight stays on that hue.
     public const int SweepDurationMs = 1200;
     public const int RestPauseMs = 600;
     public const int TotalCycleDurationMs = SweepDurationMs + RestPauseMs;

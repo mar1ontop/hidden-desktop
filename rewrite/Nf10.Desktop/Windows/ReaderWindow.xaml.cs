@@ -8176,9 +8176,7 @@ public partial class ReaderWindow : Window
 
     private static Color ReaderChromeShadowColor()
     {
-        return Application.Current?.TryFindResource("ThemePrimaryBlackColor") is Color themeBlack
-            ? themeBlack
-            : Color.FromRgb(0x0A, 0x0A, 0x0A);
+        return ThemeService.ResourceColor("ThemePrimaryBlackColor");
     }
 
     private void OnReaderThemeChanged()
@@ -8662,8 +8660,9 @@ public partial class ReaderWindow : Window
 
         try
         {
+            // theme-audit-begin: Reader side gutters use the saved side colour. Pure black is the default so the page edge stays black.
             var color = (Color)ColorConverter.ConvertFromString(
-                string.IsNullOrWhiteSpace(colorHex) ? "#000000" : colorHex);
+                string.IsNullOrWhiteSpace(colorHex) ? ThemeService.DefaultReaderSideHex : colorHex);
 
             color = Color.FromRgb(color.R, color.G, color.B);
             var brush = new SolidColorBrush(color);
@@ -8697,6 +8696,7 @@ public partial class ReaderWindow : Window
             }
             catch { }
         }
+        // theme-audit-end
     }
 
     private static void ApplySolidSideGutter(Border? gutter, Brush brush)

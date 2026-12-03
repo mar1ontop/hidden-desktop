@@ -81,6 +81,7 @@
                 BorderThickness="0"
                 Background="{DynamicResource ThemePrimaryBlackBrush}"
                 Margin="0">
+            <!-- theme-audit: WebView host chrome matches the app base so the challenge page does not flash white. -->
             <wv2:WebView2 x:Name="Browser"
                           DefaultBackgroundColor="#FF0A0A0A"
                           automation:AutomationProperties.Name="Cloudflare verification browser" />

@@ -154,6 +154,11 @@
     <SolidColorBrush x:Key="ThemeRoleOnGoldBrush" Color="{DynamicResource ThemeSurface151515Color}" />
     <SolidColorBrush x:Key="ThemeStatusOkBrush" Color="#55AA55" />
 
+    <Color x:Key="ThemeNarratorLeaveColor">#6E1C1C</Color>
+    <SolidColorBrush x:Key="ThemeNarratorLeaveBrush" Color="{StaticResource ThemeNarratorLeaveColor}" />
+    <Color x:Key="ThemeNarratorLeaveInkColor">#FFECEC</Color>
+    <SolidColorBrush x:Key="ThemeNarratorLeaveInkBrush" Color="{StaticResource ThemeNarratorLeaveInkColor}" />
+
     <Color x:Key="ThemeStreakSparkAccentColor">#7AA2C2</Color>
     <Color x:Key="ThemeStreakSparkGlowColor">#4A7AA0</Color>
     <Color x:Key="ThemeStreakEmberAccentColor">#E0A040</Color>

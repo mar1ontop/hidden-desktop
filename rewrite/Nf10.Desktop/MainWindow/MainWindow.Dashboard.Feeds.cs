@@ -3167,8 +3167,7 @@ private async Task<T> TrackSourceOperationAsync<T>(
         if (TryFindResource(resourceKey) is Brush b)
             return b;
 
-        return TryFindResource("ThemeSurface141414Brush") as Brush
-            ?? new SolidColorBrush((Color?)TryFindResource("ThemeSurface141414Color") ?? Colors.Transparent);
+        return ThemeService.ResourceBrush("ThemeSurface141414Brush");
     }
 
     private void KickoffDashboardCoverPrefetch(HomePayload? payload)

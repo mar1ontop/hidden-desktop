@@ -76,8 +76,8 @@ public sealed class UserPreferencesService
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<string, int>? LightNovelLeaveOffMarks { get; set; }
-        public string AccentColor { get; set; } = "#5F5F5F";
-        public string ReaderSideColor { get; set; } = "#000000";
+        public string AccentColor { get; set; } = ThemeService.DefaultAccentHex;
+        public string ReaderSideColor { get; set; } = ThemeService.DefaultReaderSideHex;
         public string ThemePreset { get; set; } = "default";
         public bool EnableArtworkBackdrop { get; set; } = false;
         public bool EnableAnimatedHeroBackdrop { get; set; } = false;
@@ -810,7 +810,7 @@ public sealed class UserPreferencesService
         set => SaveClampedInt(ref _ambientMinTransitionMs, value, 100, 3000);
     }
 
-    private string _accentColor = "#5F5F5F";
+    private string _accentColor = ThemeService.DefaultAccentHex;
     public string AccentColor
     {
         get => _accentColor;
@@ -974,11 +974,11 @@ public sealed class UserPreferencesService
         });
     }
 
-    private string _readerSideColor = "#000000";
+    private string _readerSideColor = ThemeService.DefaultReaderSideHex;
     public string ReaderSideColor
     {
         get => _readerSideColor;
-        set => SaveValue(ref _readerSideColor, SanitizeColor(value, "#000000"), StringComparer.OrdinalIgnoreCase);
+        set => SaveValue(ref _readerSideColor, SanitizeColor(value, ThemeService.DefaultReaderSideHex), StringComparer.OrdinalIgnoreCase);
     }
 
     private UserPreferencesService()
@@ -1075,7 +1075,7 @@ public sealed class UserPreferencesService
             _lightNovelUseNarrator = payload.LightNovelUseNarrator;
             ApplyLeaveOffMarks(payload.LightNovelLeaveOffMarks);
             _accentColor = SanitizeAccentColor(payload.AccentColor);
-            _readerSideColor = SanitizeColor(payload.ReaderSideColor, "#000000");
+            _readerSideColor = SanitizeColor(payload.ReaderSideColor, ThemeService.DefaultReaderSideHex);
             _themePreset = string.IsNullOrWhiteSpace(payload.ThemePreset) ? "default" : payload.ThemePreset.Trim().ToLowerInvariant();
             _enableArtworkBackdrop = payload.EnableArtworkBackdrop;
             _enableAnimatedHeroBackdrop = payload.EnableAnimatedHeroBackdrop;
@@ -1163,8 +1163,8 @@ public sealed class UserPreferencesService
             _totalAppUsageSeconds = 0;
             _lastUsedSource = "asurascans";
             _appMediaMode = AppMediaMode.Manga;
-            _accentColor = "#5F5F5F";
-            _readerSideColor = "#000000";
+            _accentColor = ThemeService.DefaultAccentHex;
+            _readerSideColor = ThemeService.DefaultReaderSideHex;
             _themePreset = "default";
             _enableArtworkBackdrop = false;
             _enableAnimatedHeroBackdrop = false;
@@ -1756,7 +1756,7 @@ public sealed class UserPreferencesService
             ? (string.IsNullOrWhiteSpace(cloud.AccentColor) ? localAccentColor : SanitizeAccentColor(cloud.AccentColor))
             : localAccentColor;
         _readerSideColor = preferCloudScalars
-            ? (string.IsNullOrWhiteSpace(cloud.ReaderSideColor) ? localReaderSideColor : SanitizeColor(cloud.ReaderSideColor, "#000000"))
+            ? (string.IsNullOrWhiteSpace(cloud.ReaderSideColor) ? localReaderSideColor : SanitizeColor(cloud.ReaderSideColor, ThemeService.DefaultReaderSideHex))
             : localReaderSideColor;
         _themePreset = preferCloudScalars
             ? (string.IsNullOrWhiteSpace(cloud.ThemePreset) ? localThemePreset : cloud.ThemePreset.Trim().ToLowerInvariant())
@@ -1811,7 +1811,7 @@ public sealed class UserPreferencesService
         _lightNovelUseNarrator = payload.LightNovelUseNarrator;
         _enableArtworkBackdrop = payload.EnableArtworkBackdrop;
         _enableAnimatedHeroBackdrop = payload.EnableAnimatedHeroBackdrop;
-        _readerSideColor = SanitizeColor(payload.ReaderSideColor, "#000000");
+        _readerSideColor = SanitizeColor(payload.ReaderSideColor, ThemeService.DefaultReaderSideHex);
         _enableReaderAmbientMode = payload.EnableReaderAmbientMode;
         _enableReaderFocusMode = payload.EnableReaderFocusMode;
         _showCardPointerFocusRing = payload.ShowCardPointerFocusRing;
@@ -2025,8 +2025,8 @@ public sealed class UserPreferencesService
 
     private static string SanitizeAccentColor(string? value)
     {
-        var candidate = string.IsNullOrWhiteSpace(value) ? "#5F5F5F" : value.Trim();
-        return AccentColorRegex.IsMatch(candidate) ? candidate : "#5F5F5F";
+        var candidate = string.IsNullOrWhiteSpace(value) ? ThemeService.DefaultAccentHex : value.Trim();
+        return AccentColorRegex.IsMatch(candidate) ? candidate : ThemeService.DefaultAccentHex;
     }
 
     private static string SanitizeColor(string? value, string defaultColor)

@@ -133,7 +133,7 @@ internal static class ThemePickerUi
             Width = 22,
             Height = 22,
             CornerRadius = new CornerRadius(11),
-            Background = new SolidColorBrush(color),
+            Background = new SolidColorBrush(color), // theme-audit: swatch paints the accent the user picked
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -183,24 +183,14 @@ internal static class ThemePickerUi
 
     internal static Button CreateCustomAccentButton(bool open, RoutedEventHandler onClick)
     {
-        var glyph = new TextBlock
-        {
-            Text = "+",
-            FontSize = 16,
-            FontWeight = open ? FontWeights.Bold : FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-        };
-        glyph.SetResourceReference(TextBlock.ForegroundProperty, "ThemeTextF2F2F2Brush");
-
+        var plus = CreateCenteredPlus();
         var ring = new Border
         {
             Width = 32,
             Height = 32,
             CornerRadius = new CornerRadius(16),
             BorderThickness = new Thickness(open ? 2 : 1),
-            Child = glyph,
+            Child = plus,
         };
         ring.SetResourceReference(Border.BackgroundProperty, "ThemeSurface202020Brush");
         ring.SetResourceReference(Border.BorderBrushProperty, open ? "ThemeAccentBrush" : "ThemeBorder4A4A4ABrush");
@@ -219,6 +209,35 @@ internal static class ThemePickerUi
         AutomationProperties.SetName(button, "Custom accent color");
         button.Click += onClick;
         return button;
+    }
+
+    private static Grid CreateCenteredPlus()
+    {
+        var plus = new Grid
+        {
+            Width = 12,
+            Height = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+        var horizontal = new Border
+        {
+            Height = 1.5,
+            CornerRadius = new CornerRadius(1),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var vertical = new Border
+        {
+            Width = 1.5,
+            CornerRadius = new CornerRadius(1),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        horizontal.SetResourceReference(Border.BackgroundProperty, "ThemeTextF2F2F2Brush");
+        vertical.SetResourceReference(Border.BackgroundProperty, "ThemeTextF2F2F2Brush");
+        plus.Children.Add(horizontal);
+        plus.Children.Add(vertical);
+        return plus;
     }
 
     private static Style CreateBareButtonStyle()
@@ -246,6 +265,7 @@ internal static class ThemePickerUi
         return luminance > 150 ? Brushes.Black : Brushes.White;
     }
 
+    // theme-audit: Frozen swatch of a preset accent hex.
     private static SolidColorBrush Freeze(string hex)
     {
         var brush = new SolidColorBrush(Parse(hex));
@@ -270,6 +290,6 @@ internal static class ThemePickerUi
             }
         }
 
-        return Color.FromRgb(0x5F, 0x5F, 0x5F);
+        return ThemeService.ResourceColor("ThemeAccentColor");
     }
 }

@@ -89,10 +89,7 @@ public partial class SettingsWindow : Window
             catch { }
         }
 
-        if (PrivacySectionToggle is not null && PrivacySectionToggle.IsChecked != true)
-        {
-            PrivacySectionToggle.IsChecked = true;
-        }
+        SelectSettingsTab("privacy");
 
         try { PrivacySectionContent?.BringIntoView(); } catch { }
     }
@@ -432,62 +429,6 @@ public partial class SettingsWindow : Window
     {
         var mode = UserPreferencesService.Instance.AppMediaMode;
         var animeMode = mode == Nf10.Core.Models.AppMediaMode.Anime;
-        var lightNovelMode = mode == Nf10.Core.Models.AppMediaMode.LightNovel;
-        var mangaMode = mode == Nf10.Core.Models.AppMediaMode.Manga;
-
-        if (MangaReaderSettingsPanel != null)
-        {
-            MangaReaderSettingsPanel.Visibility = mangaMode ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        if (LightNovelReaderSettingsPanel != null)
-        {
-            LightNovelReaderSettingsPanel.Visibility = lightNovelMode ? Visibility.Visible : Visibility.Collapsed;
-            if (lightNovelMode)
-            {
-                RefreshLightNovelNarratorUi();
-            }
-        }
-
-        if (AnimePlaybackSettingsPanel != null)
-        {
-            AnimePlaybackSettingsPanel.Visibility = animeMode ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        if (MangaContentSourcesSettings != null)
-        {
-            MangaContentSourcesSettings.Visibility = mangaMode ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        if (ReaderSectionTitle != null)
-        {
-            ReaderSectionTitle.Text = animeMode
-                ? "Anime Playback"
-                : lightNovelMode ? "Light Novel" : "Manga Reader";
-        }
-
-        if (ReaderSectionSubtitle != null)
-        {
-            ReaderSectionSubtitle.Text = animeMode
-                ? "Automatic intro skipping and source-provided playback choices."
-                : lightNovelMode
-                    ? "Font size and line width for chapter prose."
-                    : "Scrolling, reader appearance, ambient effects, and overlays.";
-        }
-
-        if (SmoothScrollingHintText != null)
-        {
-            SmoothScrollingHintText.Text = animeMode
-                ? "Momentum-based wheel scrolling in home feeds and lists."
-                : "Momentum-based wheel scrolling in home feeds, lists, and series pages.";
-        }
-
-        if (ReaderSectionToggle != null)
-        {
-            AutomationProperties.SetName(ReaderSectionToggle, animeMode
-                ? "Anime playback section"
-                : "Manga reader section");
-        }
 
         if (ActivityTrackingHeader != null)
         {
@@ -556,11 +497,6 @@ public partial class SettingsWindow : Window
             DiscordRichPresenceHintText.Text = animeMode
                 ? "Shows your current anime or episode through the default Hidden Discord app."
                 : "Shows your current manga or chapter through the default Hidden Discord app.";
-        }
-
-        if (ReaderSectionContent != null)
-        {
-            _settingsSectionExpandedHeights[ReaderSectionContent] = MeasureSectionHeight(ReaderSectionContent);
         }
 
         if (UsageSectionContent != null)
@@ -1572,7 +1508,7 @@ public partial class SettingsWindow : Window
             }
 
             var color = (Color)ColorConverter.ConvertFromString(normalized);
-            ReaderSideColorPreview.Background = new SolidColorBrush(color);
+            ReaderSideColorPreview.Background = new SolidColorBrush(color); // theme-audit: preview of the saved reader side colour
         }
         catch
         {
@@ -2679,7 +2615,7 @@ public partial class SettingsWindow : Window
         prefs.EnableReaderPageVirtualization = true;
         prefs.EnableAnimeIntroAutoSkip = true;
         prefs.EnableNewChapterNotifications = true;
-        prefs.ReaderSideColor = "#000000";
+        prefs.ReaderSideColor = ThemeService.DefaultReaderSideHex;
         prefs.ReduceMotion = false;
         prefs.ShowSourceHealthPanel = false;
         prefs.EnableExtendedSplashWarmup = false;
@@ -2858,6 +2794,13 @@ public partial class SettingsWindow : Window
         InitializeSectionState(DatabaseSectionToggle, DatabaseSectionContent, DatabaseSectionChevron);
         InitializeSectionState(PrivacySectionToggle, PrivacySectionContent, PrivacySectionChevron);
         PopulateThemePresets();
+        var mode = UserPreferencesService.Instance.AppMediaMode;
+        SelectSettingsTab(mode switch
+        {
+            Nf10.Core.Models.AppMediaMode.Anime => "player",
+            Nf10.Core.Models.AppMediaMode.LightNovel => "novels",
+            _ => "manga",
+        });
     }
 
 
@@ -2902,21 +2845,15 @@ public partial class SettingsWindow : Window
 
         var measured = MeasureSectionHeight(content);
         _settingsSectionExpandedHeights[content] = measured;
+        toggle.IsHitTestVisible = false;
+        if (chevron is UIElement chevronElement)
+        {
+            chevronElement.Visibility = Visibility.Collapsed;
+        }
 
-        if (toggle.IsChecked == true)
-        {
-            content.Visibility = Visibility.Visible;
-            content.Height = double.NaN;
-            content.Opacity = 1;
-            SetSectionChevronAngle(chevron, 90);
-        }
-        else
-        {
-            content.Visibility = Visibility.Collapsed;
-            content.Height = 0;
-            content.Opacity = 0;
-            SetSectionChevronAngle(chevron, 0);
-        }
+        content.Visibility = Visibility.Visible;
+        content.Height = double.NaN;
+        content.Opacity = 1;
     }
 
     private double MeasureSectionHeight(FrameworkElement content)
@@ -3225,10 +3162,10 @@ public partial class SettingsWindow : Window
                 translate.BeginAnimation(TranslateTransform.YProperty, null);
             }
 
-            card.Visibility = Visibility.Visible;
-            card.Opacity = 1;
             card.RenderTransform = null;
         }
+
+        ApplySettingsTabVisibility(animate: false);
     }
 
     private void SetSettingsSectionsWithoutAnimation()
@@ -3246,14 +3183,21 @@ public partial class SettingsWindow : Window
 
         foreach (var (toggle, content, chevron) in sections)
         {
-            if (toggle is null || content is null || chevron is null)
+            if (content is null)
             {
                 continue;
             }
 
-            var expanded = toggle.IsChecked == true;
-            SetSettingsSectionInstant(content, expanded);
-            SetSectionChevronAngle(chevron, expanded ? 90 : 0);
+            SetSettingsSectionInstant(content, true);
+            if (chevron is UIElement chevronElement)
+            {
+                chevronElement.Visibility = Visibility.Collapsed;
+            }
+
+            if (toggle is not null)
+            {
+                toggle.IsHitTestVisible = false;
+            }
         }
     }
 
@@ -3282,24 +3226,145 @@ public partial class SettingsWindow : Window
 
     private void AnimateSettingsSectionCardsEntrance()
     {
-        var cards = new List<FrameworkElement>(GetSettingsSectionCards());
-        if (cards.Count == 0)
+        ApplySettingsTabVisibility(animate: true);
+    }
+
+    private string _activeSettingsTab = "manga";
+
+    private void OnSettingsTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tab })
+        {
+            SelectSettingsTab(tab);
+        }
+    }
+
+    private void SelectSettingsTab(string tab)
+    {
+        _activeSettingsTab = tab;
+        ApplySettingsTabVisibility(animate: false);
+        UpdateSettingsTabChrome();
+        ApplyReaderPanelVisibility();
+        try
+        {
+            SettingsSectionsScroll?.ScrollToVerticalOffset(0);
+        }
+        catch
+        {
+        }
+    }
+
+    private void ApplySettingsTabVisibility(bool animate)
+    {
+        ShowSettingsCard(StartupSectionCard, _activeSettingsTab == "general", animate);
+        ShowSettingsCard(ThemeSectionCard, _activeSettingsTab == "appearance", animate);
+        ShowSettingsCard(ReaderSectionCard, _activeSettingsTab is "manga" or "novels" or "player", animate);
+        ShowSettingsCard(UsageSectionCard, _activeSettingsTab == "library", animate);
+        ShowSettingsCard(CacheSectionCard, _activeSettingsTab == "storage", animate);
+        ShowSettingsCard(DatabaseSectionCard, _activeSettingsTab == "account", animate);
+        ShowSettingsCard(PrivacySectionCard, _activeSettingsTab == "privacy", animate);
+    }
+
+    private void ShowSettingsCard(FrameworkElement? card, bool show, bool animate)
+    {
+        if (card == null)
         {
             return;
         }
 
-        for (var i = 0; i < cards.Count; i++)
+        card.BeginAnimation(OpacityProperty, null);
+        if (!show)
         {
-            var card = cards[i];
-            card.Visibility = Visibility.Visible;
+            card.Visibility = Visibility.Collapsed;
             card.Opacity = 0;
-            var easeQuad = FindResource("EaseOutQuad") as QuadraticEase ?? new QuadraticEase { EasingMode = EasingMode.EaseOut };
-            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
-            {
-                EasingFunction = easeQuad,
-            };
+            return;
+        }
 
-            card.BeginAnimation(OpacityProperty, fade);
+        card.Visibility = Visibility.Visible;
+        if (!animate || PrefersReducedMotion)
+        {
+            card.Opacity = 1;
+            return;
+        }
+
+        card.Opacity = 0;
+        var easeQuad = FindResource("EaseOutQuad") as QuadraticEase ?? new QuadraticEase { EasingMode = EasingMode.EaseOut };
+        card.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+        {
+            EasingFunction = easeQuad,
+        });
+    }
+
+    private void UpdateSettingsTabChrome()
+    {
+        if (SettingsTabList == null)
+        {
+            return;
+        }
+
+        foreach (var child in SettingsTabList.Children)
+        {
+            if (child is not Button button || button.Tag is not string tag)
+            {
+                continue;
+            }
+
+            var selected = string.Equals(tag, _activeSettingsTab, StringComparison.OrdinalIgnoreCase);
+            button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+            button.SetResourceReference(Control.ForegroundProperty, selected ? "ThemeAccentBrush" : "ThemeTextCFCFCFBrush");
+            button.SetResourceReference(Control.BackgroundProperty, selected ? "ThemeSurface202020Brush" : "ThemeSurface0D0D0DBrush");
+        }
+    }
+
+    private void ApplyReaderPanelVisibility()
+    {
+        var manga = _activeSettingsTab == "manga";
+        var novels = _activeSettingsTab == "novels";
+        var player = _activeSettingsTab == "player";
+
+        if (MangaReaderSettingsPanel != null)
+        {
+            MangaReaderSettingsPanel.Visibility = manga ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (LightNovelReaderSettingsPanel != null)
+        {
+            LightNovelReaderSettingsPanel.Visibility = novels ? Visibility.Visible : Visibility.Collapsed;
+            if (novels)
+            {
+                RefreshLightNovelNarratorUi();
+            }
+        }
+
+        if (AnimePlaybackSettingsPanel != null)
+        {
+            AnimePlaybackSettingsPanel.Visibility = player ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (ReaderSectionTitle != null)
+        {
+            ReaderSectionTitle.Text = player ? "Player" : novels ? "Light novels" : "Manga";
+        }
+
+        if (ReaderSectionSubtitle != null)
+        {
+            ReaderSectionSubtitle.Text = player
+                ? "Intro skipping and the audio track the player prefers."
+                : novels
+                    ? "Font size, line width, and narration."
+                    : "Scrolling, reader appearance, ambient effects, and overlays.";
+        }
+
+        if (ReaderSectionToggle != null)
+        {
+            AutomationProperties.SetName(ReaderSectionToggle, player
+                ? "Anime player section"
+                : novels ? "Light novel section" : "Manga reader section");
+        }
+
+        if (ReaderSectionContent != null)
+        {
+            _settingsSectionExpandedHeights[ReaderSectionContent] = MeasureSectionHeight(ReaderSectionContent);
         }
     }
 
@@ -3809,7 +3874,7 @@ public partial class SettingsWindow : Window
     {
         if (ThemeAccentSwatchPanel == null) return;
         ThemeAccentSwatchPanel.Children.Clear();
-        var current = UserPreferencesService.Instance.AccentColor ?? "#5F5F5F";
+        var current = UserPreferencesService.Instance.AccentColor ?? ThemeService.DefaultAccentHex;
         foreach (var hex in ThemeService.AccentChoices(current))
         {
             var selected = ThemeService.TryAcceptAccent(current, current, out var normalized)
@@ -3849,10 +3914,6 @@ public partial class SettingsWindow : Window
         ThemeAccentPreview.BorderThickness = new Thickness(open ? 2 : 1);
         ThemeAccentPreview.SetResourceReference(Control.BorderBrushProperty, open ? "ThemeAccentBrush" : "ThemeBorder4A4A4ABrush");
         ThemeAccentPreview.SetResourceReference(Control.BackgroundProperty, "ThemeSurface202020Brush");
-        if (ThemeAccentPreviewGlyph != null)
-        {
-            ThemeAccentPreviewGlyph.FontWeight = open ? FontWeights.Bold : FontWeights.SemiBold;
-        }
     }
 
     private void LoadCurrentThemeIntoUI()
@@ -3860,7 +3921,7 @@ public partial class SettingsWindow : Window
         if (ThemeAccentTextBox == null) return;
 
         var currentPreset = UserPreferencesService.Instance.ThemePreset ?? "default";
-        var currentAccent = UserPreferencesService.Instance.AccentColor ?? "#5F5F5F";
+        var currentAccent = UserPreferencesService.Instance.AccentColor ?? ThemeService.DefaultAccentHex;
 
         ThemeAccentTextBox.Text = currentAccent;
         UpdateThemeAccentPreview(currentAccent);
@@ -3973,7 +4034,7 @@ public partial class SettingsWindow : Window
     {
         if (ShouldIgnorePreferenceChange() || ThemeAccentTextBox == null) return;
 
-        var previous = UserPreferencesService.Instance.AccentColor ?? "#5F5F5F";
+        var previous = UserPreferencesService.Instance.AccentColor ?? ThemeService.DefaultAccentHex;
         if (!ThemeService.TryAcceptAccent(ThemeAccentTextBox.Text, previous, out var normalized))
         {
             ThemeAccentTextBox.Text = previous;
@@ -4004,6 +4065,18 @@ public partial class SettingsWindow : Window
     private void UpdateThemeAccentPreview(string hex)
     {
         PopulateAccentSwatches();
+        if (ThemeAccentLiveStrip == null || !ThemeService.TryNormalizeHex(hex, out var normalized))
+        {
+            return;
+        }
+
+        try
+        {
+            ThemeAccentLiveStrip.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(normalized)); // theme-audit: live preview of the accent being edited
+        }
+        catch
+        {
+        }
     }
 
 
@@ -4121,6 +4194,7 @@ public partial class SettingsWindow : Window
             var bytesPerPixel = (format.BitsPerPixel + 7) / 8;
 
 
+            // theme-audit-begin: Colour sampled from the accent wheel bitmap, not a view token.
             if (format == PixelFormats.Bgra32 || format == PixelFormats.Pbgra32 || format == PixelFormats.Bgr32)
             {
                 var pixels = new byte[4];
@@ -4155,6 +4229,7 @@ public partial class SettingsWindow : Window
                     : Color.FromRgb(pixels[2], pixels[1], pixels[0]);
                 return true;
             }
+            // theme-audit-end
 
 
             if (bytesPerPixel <= 0)

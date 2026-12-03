@@ -8,6 +8,8 @@ using System.Windows.Threading;
 
 namespace Nf10.Desktop.Services.Ambient;
 
+// theme-audit-begin: Colours are sampled from artwork or mixed for the ambient shader. They are not shared view tokens.
+
 internal sealed class AmbientSideRenderer : IDisposable
 {
     private readonly AmbientRenderHost _host;
