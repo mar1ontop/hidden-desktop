@@ -4034,11 +4034,28 @@ internal sealed class SupabaseApiService
                 ReaderCount = Math.Max(existing.ReaderCount, normalizedItem.ReaderCount),
                 BookmarkCount = Math.Max(existing.BookmarkCount, normalizedItem.BookmarkCount),
                 Score = Math.Max(existing.Score, normalizedItem.Score),
-                LastActive = existing.LastActive >= normalizedItem.LastActive ? existing.LastActive : normalizedItem.LastActive,
+                LastActive = LaterTimestamp(existing.LastActive, normalizedItem.LastActive),
             };
         }
 
         return order.Select(key => bestByKey[key]).ToList();
+    }
+
+    // Nullable DateTime comparisons are false when either side is null, so a
+    // direct >= would replace a real activity time with the missing one.
+    private static DateTime? LaterTimestamp(DateTime? left, DateTime? right)
+    {
+        if (left is null)
+        {
+            return right;
+        }
+
+        if (right is null)
+        {
+            return left;
+        }
+
+        return left.Value >= right.Value ? left : right;
     }
 
     public Task<List<CommunityFeedItem>> GetCommunityFeedAsync(int limit = 60, int timeframeDays = 30, CancellationToken ct = default)
@@ -4112,6 +4129,10 @@ internal sealed class SupabaseApiService
                     .ToList();
             }
             return [];
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {

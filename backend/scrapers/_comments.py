@@ -610,6 +610,50 @@ def _clamp_likes(value) -> int:
     return min(1_000_000, int(match.group(0)))
 
 
+def non_negative_likes(value) -> int:
+    """Like counts are never negative. A minus sign is a score, not a magnitude."""
+    text = str(value if value is not None else "").strip()
+    if text.startswith("-"):
+        return 0
+    return _clamp_likes(text)
+
+
+def parse_post_ratings(payload, offset: int = 0, limit: int = 30) -> dict:
+    """Map the ratings list the series Reviews tab loads from GET /api/posts/ratings."""
+    if not isinstance(payload, dict) or "ratings" not in payload:
+        return {"supported": False, "comments": [], "has_more": False}
+    rows = payload.get("ratings")
+    if not isinstance(rows, list):
+        return {"supported": False, "comments": [], "has_more": False}
+    parents = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("isHidden"):
+            continue
+        key = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("id") or ""))[:80]
+        text = _plain(str(row.get("content") or ""))
+        if not key or not text:
+            continue
+        user = row.get("user") if isinstance(row.get("user"), dict) else {}
+        author = _clean(str(user.get("name") or ""))
+        parents.append({
+            "key": key,
+            "author": (author or "Reader")[:_MAX_AUTHOR],
+            "text": text,
+            "likes": non_negative_likes(row.get("votes")),
+            "replies": [],
+        })
+    result = pack_comment_threads(parents, offset=offset, limit=limit, supported=True)
+    try:
+        total = int(payload.get("totalRatings") or 0)
+        page = int(payload.get("page") or 1)
+        size = int(payload.get("limit") or 0)
+    except (TypeError, ValueError):
+        total = page = size = 0
+    if size > 0 and page * size < total:
+        result["has_more"] = True
+    return result
+
+
 # Public key shipped in Disqus embed.js. It only reads threads the page already embeds.
 _DISQUS_KEY = "E8Uh5l5fHZ6gD8U3KycjAIAk46f68Zw7C6eW8WSjZvCLXebZ7p0r1yrYDrLilk2F"
 _DISQUS_FORUM_RE = (

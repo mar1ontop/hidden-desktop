@@ -125,7 +125,7 @@ class Aquamanga(MadaraScraper):
     SITE_TAG = "aquamanga"
 
     def __init__(self):
-        super().__init__(base_url="https://aquareader.org", chapter_endpoint=2, site_tag="aquamanga")
+        super().__init__(base_url="https://aquamanga.io", chapter_endpoint=2, site_tag="aquamanga")
 
     def _extract_cards_from_soup(self, soup, limit=24):
         cards = super()._extract_cards_from_soup(soup, limit=limit)

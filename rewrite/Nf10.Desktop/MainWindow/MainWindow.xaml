@@ -91,6 +91,56 @@
             <Setter Property="Foreground" Value="{DynamicResource ThemeTextF2F2F2Brush}" />
         </Style>
 
+        <Style x:Key="ThemeEditorDisclosureStyle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="{DynamicResource ThemeSurface151515Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Margin" Value="0,4,0,8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <TextBlock x:Name="Label"
+                                           Text="Advanced"
+                                           VerticalAlignment="Center"
+                                           FontWeight="Medium"
+                                           Foreground="{DynamicResource ThemeTextE8E8E8Brush}" />
+                                <TextBlock x:Name="Chevron"
+                                           Text="›"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource ThemeTextA9A9A9Brush}" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
+                                <Setter TargetName="Chevron" Property="Text" Value="⌄" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface181818Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeInputFocusBorderBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="SourcePickerButtonStyle" TargetType="Button" BasedOn="{StaticResource SharedDarkButtonStyle}">
             <Setter Property="Foreground" Value="{DynamicResource ThemeTextE8E8E8Brush}" />
             <Setter Property="Background" Value="{DynamicResource ThemeSurface161616Brush}" />
@@ -3065,63 +3115,22 @@
                 <StackPanel Margin="24">
                     <Grid Margin="0,0,0,20">
                         <StackPanel Margin="0,0,40,0">
-                            <TextBlock Text="Customise your theme" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextF2F2F2Brush}" />
-                            <TextBlock Text="Tune the accent and background without changing the app layout."
+                            <TextBlock Text="Theme" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextF2F2F2Brush}" />
+                            <TextBlock Text="Pick a theme and accent. Gradient, sidebar, and intensity stay under Advanced."
                                        Style="{StaticResource ModalChromeSubtitleStyle}"
                                        Margin="0,4,0,0"
                                        TextWrapping="Wrap" />
                         </StackPanel>
                         <Button Content="✕" Width="30" Height="30" Padding="0" HorizontalAlignment="Right" Click="OnCloseThemeEditorClick" Style="{StaticResource TitleBarCloseButtonStyle}" AutomationProperties.Name="Close theme editor" />
                     </Grid>
-                    
-                     <TextBlock Text="Colours" Style="{StaticResource ThemeEditorSectionLabelStyle}" />
 
-                     <Grid Height="44" Margin="0,0,0,12">
-                         <Grid.ColumnDefinitions>
-                             <ColumnDefinition Width="*" />
-                             <ColumnDefinition Width="*" />
-                             <ColumnDefinition Width="*" />
-                         </Grid.ColumnDefinitions>
-                         <Button Grid.Column="0" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="0,0,4,0" Click="OnThemeGradientSwatchClick" Tag="0" AutomationProperties.Name="Edit left gradient colour">
-                             <Border x:Name="ThemeGradientLeftSwatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
-                         </Button>
-                         <Button Grid.Column="1" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="2,0" Click="OnThemeGradientSwatchClick" Tag="1" AutomationProperties.Name="Edit centre gradient colour">
-                             <Border x:Name="ThemeGradientCenterSwatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
-                         </Button>
-                         <Button Grid.Column="2" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="4,0,0,0" Click="OnThemeGradientSwatchClick" Tag="2" AutomationProperties.Name="Edit right gradient colour">
-                             <Border x:Name="ThemeGradientRightSwatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
-                         </Button>
-                     </Grid>
+                    <TextBlock Text="Theme" Style="{StaticResource ThemeEditorSectionLabelStyle}" />
+                    <WrapPanel x:Name="ThemeEditorPresetPanel" Margin="0,0,0,8" />
 
+                    <TextBlock Text="Accent color" Style="{StaticResource ThemeEditorSectionLabelStyle}" />
+                    <WrapPanel x:Name="ThemeEditorAccentSwatchPanel" Margin="0,0,0,8" />
 
-                     <TextBlock Text="Accents &amp; sidebar" Style="{StaticResource ThemeEditorSectionLabelStyle}" Margin="0,4,0,8" />
-                     <Grid Margin="0,0,0,4">
-                         <Grid.ColumnDefinitions>
-                             <ColumnDefinition Width="*" />
-                             <ColumnDefinition Width="*" />
-                         </Grid.ColumnDefinitions>
-                         <TextBlock Grid.Column="0" Text="Accent 2" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Center" />
-                         <TextBlock Grid.Column="1" Text="Sidebar" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Center" />
-                     </Grid>
-                     <Grid Height="44" Margin="0,0,0,12">
-                         <Grid.ColumnDefinitions>
-                             <ColumnDefinition Width="*" />
-                             <ColumnDefinition Width="*" />
-                         </Grid.ColumnDefinitions>
-                         <Button Grid.Column="0" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="0,0,4,0" Click="OnThemeGradientSwatchClick" Tag="3" AutomationProperties.Name="Edit second accent colour">
-                             <Border x:Name="ThemeAccent2Swatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
-                         </Button>
-                         <Button Grid.Column="1" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="4,0,0,0" Click="OnThemeGradientSwatchClick" Tag="4" AutomationProperties.Name="Edit sidebar colour">
-                             <Border x:Name="ThemeSidebarSwatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
-                         </Button>
-                     </Grid>
-                     <Grid Margin="0,0,0,16">
-                         <TextBlock Text="Sidebar blend" Foreground="{DynamicResource ThemeTextE8E8E8Brush}" FontSize="13" VerticalAlignment="Center" />
-                         <TextBlock x:Name="SidebarBlendText" Text="65%" Style="{StaticResource ThemeEditorValueTextStyle}" HorizontalAlignment="Right" />
-                     </Grid>
-                     <Slider x:Name="ThemeSidebarBlendSlider" Minimum="0" Maximum="100" Value="65" Margin="0,0,0,16" ValueChanged="OnSidebarBlendSliderChanged" Style="{StaticResource DarkSliderStyle}" IsMoveToPointEnabled="True" />
-
-
+                    <StackPanel x:Name="ThemeEditorCustomColorPanel" Visibility="Collapsed" Margin="0,0,0,8">
                      <Border x:Name="ColorPicker2DArea" Height="140" CornerRadius="8" Margin="0,0,0,12" ClipToBounds="True" Background="#FF0000" Cursor="Cross" PreviewMouseLeftButtonDown="OnColorPicker2DMouseDown" PreviewMouseMove="OnColorPicker2DMouseMove" PreviewMouseLeftButtonUp="OnColorPicker2DMouseUp">
                         <Grid>
                             <Border IsHitTestVisible="False">
@@ -3179,12 +3188,63 @@
                         <Border Grid.Column="0" Background="{DynamicResource ThemeSurface151515Brush}" BorderBrush="{DynamicResource ThemeBorder333333Brush}" BorderThickness="1" CornerRadius="6" Padding="8,5">
                             <StackPanel Orientation="Horizontal">
                                 <Border Width="16" Height="16" CornerRadius="4" Background="{DynamicResource ThemeAccentBrush}" BorderBrush="{DynamicResource ThemeBorder4A4A4ABrush}" BorderThickness="1" Margin="0,0,8,0" />
-                                <TextBox x:Name="ThemeHexInput" Style="{StaticResource SharedTextBoxStyle}" Foreground="{DynamicResource ThemeTextF2F2F2Brush}" Background="Transparent" BorderThickness="0" FontSize="12" VerticalAlignment="Center" TextChanged="OnThemeHexInputChanged" AutomationProperties.Name="Theme accent hex color" />
+                                <TextBox x:Name="ThemeHexInput" Style="{StaticResource SharedTextBoxStyle}" Foreground="{DynamicResource ThemeTextF2F2F2Brush}" Background="Transparent" BorderThickness="0" FontSize="12" VerticalAlignment="Center" TextChanged="OnThemeHexInputChanged" LostFocus="OnThemeHexInputLostFocus" AutomationProperties.Name="Theme accent hex color" />
                             </StackPanel>
                         </Border>
                     </Grid>
-                    
-                    <TextBlock Text="Controls" Style="{StaticResource ThemeEditorSectionLabelStyle}" />
+                    </StackPanel>
+
+                    <ToggleButton x:Name="ThemeEditorAdvancedToggle"
+                                  Style="{StaticResource ThemeEditorDisclosureStyle}"
+                                  IsChecked="False"
+                                  AutomationProperties.Name="Advanced theme options"
+                                  AutomationProperties.HelpText="Show gradient stops, sidebar blend, direction, intensity, and surprise me"
+                                  Checked="OnThemeEditorAdvancedToggle"
+                                  Unchecked="OnThemeEditorAdvancedToggle" />
+                    <StackPanel x:Name="ThemeEditorAdvancedPanel" Visibility="Collapsed">
+                    <TextBlock Text="Colours" Style="{StaticResource ThemeEditorSectionLabelStyle}" />
+                     <Grid Height="44" Margin="0,0,0,12">
+                         <Grid.ColumnDefinitions>
+                             <ColumnDefinition Width="*" />
+                             <ColumnDefinition Width="*" />
+                             <ColumnDefinition Width="*" />
+                         </Grid.ColumnDefinitions>
+                         <Button Grid.Column="0" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="0,0,4,0" Click="OnThemeGradientSwatchClick" Tag="0" AutomationProperties.Name="Edit left gradient colour">
+                             <Border x:Name="ThemeGradientLeftSwatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
+                         </Button>
+                         <Button Grid.Column="1" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="2,0" Click="OnThemeGradientSwatchClick" Tag="1" AutomationProperties.Name="Edit centre gradient colour">
+                             <Border x:Name="ThemeGradientCenterSwatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
+                         </Button>
+                         <Button Grid.Column="2" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="4,0,0,0" Click="OnThemeGradientSwatchClick" Tag="2" AutomationProperties.Name="Edit right gradient colour">
+                             <Border x:Name="ThemeGradientRightSwatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
+                         </Button>
+                     </Grid>
+                     <TextBlock Text="Accents &amp; sidebar" Style="{StaticResource ThemeEditorSectionLabelStyle}" Margin="0,4,0,8" />
+                     <Grid Margin="0,0,0,4">
+                         <Grid.ColumnDefinitions>
+                             <ColumnDefinition Width="*" />
+                             <ColumnDefinition Width="*" />
+                         </Grid.ColumnDefinitions>
+                         <TextBlock Grid.Column="0" Text="Accent 2" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Center" />
+                         <TextBlock Grid.Column="1" Text="Sidebar" Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" HorizontalAlignment="Center" />
+                     </Grid>
+                     <Grid Height="44" Margin="0,0,0,12">
+                         <Grid.ColumnDefinitions>
+                             <ColumnDefinition Width="*" />
+                             <ColumnDefinition Width="*" />
+                         </Grid.ColumnDefinitions>
+                         <Button Grid.Column="0" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="0,0,4,0" Click="OnThemeGradientSwatchClick" Tag="3" AutomationProperties.Name="Edit second accent colour">
+                             <Border x:Name="ThemeAccent2Swatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
+                         </Button>
+                         <Button Grid.Column="1" Style="{StaticResource ThemeEditorButtonStyle}" Padding="0" Margin="4,0,0,0" Click="OnThemeGradientSwatchClick" Tag="4" AutomationProperties.Name="Edit sidebar colour">
+                             <Border x:Name="ThemeSidebarSwatch" Width="30" Height="30" CornerRadius="6" BorderBrush="{DynamicResource ThemeTextF2F2F2Brush}" BorderThickness="2" />
+                         </Button>
+                     </Grid>
+                     <Grid Margin="0,0,0,16">
+                         <TextBlock Text="Sidebar blend" Foreground="{DynamicResource ThemeTextE8E8E8Brush}" FontSize="13" VerticalAlignment="Center" />
+                         <TextBlock x:Name="SidebarBlendText" Text="65%" Style="{StaticResource ThemeEditorValueTextStyle}" HorizontalAlignment="Right" />
+                     </Grid>
+                     <Slider x:Name="ThemeSidebarBlendSlider" Minimum="0" Maximum="100" Value="65" Margin="0,0,0,16" ValueChanged="OnSidebarBlendSliderChanged" Style="{StaticResource DarkSliderStyle}" IsMoveToPointEnabled="True" />
 
                     <CheckBox x:Name="ThemeGradientEnabledCheckBox"
                               Content="Use background gradient"
@@ -3195,7 +3255,7 @@
                               Unchecked="OnThemeGradientEnabledChanged"
                               AutomationProperties.Name="Use background gradient" />
                      <TextBlock Style="{StaticResource ThemeEditorHintTextStyle}"
-                               Text="Blend the selected colour into the app background for a softer Discord-style finish." />
+                               Text="Blend the selected colour into the app background." />
 
                     <Grid Margin="0,0,0,16">
                         <TextBlock Text="Gradient Direction" Foreground="{DynamicResource ThemeTextE8E8E8Brush}" FontSize="13" VerticalAlignment="Center" />
@@ -3207,11 +3267,11 @@
                         <TextBlock Text="Colour Intensity" Foreground="{DynamicResource ThemeTextE8E8E8Brush}" FontSize="13" VerticalAlignment="Center" />
                         <TextBlock x:Name="ColourIntensityText" Text="20%" Style="{StaticResource ThemeEditorValueTextStyle}" HorizontalAlignment="Right" />
                     </Grid>
-                    <Slider x:Name="ThemeSatSlider" Minimum="0" Maximum="100" Value="20" Margin="0,0,0,24" ValueChanged="OnCustomThemeSliderChanged" PreviewMouseLeftButtonDown="OnThemeHueSliderPreviewMouseDown" Style="{StaticResource DarkSliderStyle}" IsMoveToPointEnabled="True" />
-                    
-                    <TextBlock Text="Actions" Style="{StaticResource ThemeEditorSectionLabelStyle}" Margin="0,0,0,8" />
-                    <Button Content="Surprise me" Style="{StaticResource ThemeEditorButtonStyle}" Click="OnRandomizeThemeClick" />
-                    <Button Content="Reset to default" Style="{StaticResource ThemeEditorButtonStyle}" Click="OnResetThemeClick" Margin="0,0,0,18" />
+                    <Slider x:Name="ThemeSatSlider" Minimum="0" Maximum="100" Value="20" Margin="0,0,0,8" ValueChanged="OnCustomThemeSliderChanged" PreviewMouseLeftButtonDown="OnThemeHueSliderPreviewMouseDown" Style="{StaticResource DarkSliderStyle}" IsMoveToPointEnabled="True" />
+                    <Button Content="Surprise me" Style="{StaticResource ThemeEditorButtonStyle}" Click="OnRandomizeThemeClick" Margin="0,0,0,8" AutomationProperties.Name="Surprise me" />
+                    </StackPanel>
+
+                    <Button Content="Reset to default" Style="{StaticResource ThemeEditorButtonStyle}" Click="OnResetThemeClick" Margin="0,8,0,8" AutomationProperties.Name="Reset theme to default" />
                     
                     <Button Content="Save custom theme" Style="{StaticResource ThemeEditorPrimaryButtonStyle}" Click="OnSaveCustomThemeClick" />
                     <Button Content="Back to Settings" Style="{StaticResource ThemeEditorButtonStyle}" Click="OnBackToSettingsClick" Margin="0" />

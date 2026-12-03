@@ -14,6 +14,7 @@ using System.Diagnostics;
 using Nf10.Desktop.Controls;
 using Nf10.Desktop.Services;
 using Nf10.Desktop.Services.Ambient;
+using Nf10.Desktop.Utilities;
 using System.Runtime.Versioning;
 
 namespace Nf10.Desktop;
@@ -26,7 +27,7 @@ public partial class SettingsWindow : Window
     private bool _isClosing;
     private readonly Dictionary<FrameworkElement, double> _settingsSectionExpandedHeights = new();
     private readonly Dictionary<FrameworkElement, int> _settingsSectionAnimationTokens = new();
-    private readonly Dictionary<string, (Button Btn, TextBlock Label)> _themePresetButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ThemePresetCardParts> _themePresetButtons = new(StringComparer.OrdinalIgnoreCase);
     private int _databaseStatusGeneration;
     private int _offlineStorageUsageGeneration;
     private System.Threading.CancellationTokenSource? _offlineStorageUsageCts;
@@ -164,6 +165,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        LoadCurrentThemeIntoUI();
         RefreshThemePresetHighlights();
     }
 
@@ -3769,97 +3771,87 @@ public partial class SettingsWindow : Window
 
         foreach (var preset in ThemeService.AvailablePresets)
         {
-            var displayName = ThemeService.GetDisplayName(preset);
-            var label = new TextBlock
-            {
-                Text = displayName,
-                VerticalAlignment = VerticalAlignment.Center,
-                FontSize = 11.5,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 160,
-            };
-
-            var btn = new Button
-            {
-                Style = (Style)TryFindResource("ThemePresetButtonStyle"),
-                Content = label,
-                Tag = preset
-            };
-
-            btn.Click += OnThemePresetClick;
-            
-            bool isCustomSaved = !ThemeService.IsBuiltInPreset(preset) &&
-                                 !string.Equals(preset, "custom", StringComparison.OrdinalIgnoreCase);
-
-            btn.ToolTip = isCustomSaved
-                ? displayName + "\nLeft-click to apply. Right-click to delete."
-                : displayName;
-            if (isCustomSaved)
-            {
-                btn.MouseRightButtonUp += OnThemePresetRightClick;
-            }
-
-            ThemePresetPanel.Children.Add(btn);
-            _themePresetButtons[preset] = (btn, label);
+            AddThemePresetCard(preset);
         }
 
-
-        var customLabel = new TextBlock
+        if (!_themePresetButtons.ContainsKey("custom"))
         {
-            Text = "Custom",
-            VerticalAlignment = VerticalAlignment.Center,
-            FontSize = 11.5,
-        };
-
-        var customBtn = new Button
-        {
-            Style = (Style)TryFindResource("ThemePresetButtonStyle"),
-            Content = customLabel,
-            Tag = "custom"
-        };
-
-        customBtn.Click += OnThemePresetClick;
-        ThemePresetPanel.Children.Add(customBtn);
-        _themePresetButtons["custom"] = (customBtn, customLabel);
-
+            AddThemePresetCard("custom");
+        }
 
         RefreshThemePresetHighlights();
         LoadCurrentThemeIntoUI();
     }
 
+    private void AddThemePresetCard(string preset)
+    {
+        var displayName = string.Equals(preset, "custom", StringComparison.OrdinalIgnoreCase)
+            ? "Custom"
+            : ThemeService.GetDisplayName(preset);
+        var card = ThemePickerUi.CreatePresetCard(preset, displayName, OnThemePresetClick);
+        card.Button.Style = (Style)TryFindResource("ThemePreviewCardButtonStyle");
+
+        var isCustomSaved = !ThemeService.IsBuiltInPreset(preset) &&
+                            !string.Equals(preset, "custom", StringComparison.OrdinalIgnoreCase);
+        card.Button.ToolTip = isCustomSaved
+            ? displayName + "\nLeft-click to apply. Right-click to delete."
+            : displayName;
+        if (isCustomSaved)
+        {
+            card.Button.MouseRightButtonUp += OnThemePresetRightClick;
+        }
+
+        ThemePresetPanel.Children.Add(card.Button);
+        _themePresetButtons[preset] = card;
+    }
+
+    private void PopulateAccentSwatches()
+    {
+        if (ThemeAccentSwatchPanel == null) return;
+        ThemeAccentSwatchPanel.Children.Clear();
+        var current = UserPreferencesService.Instance.AccentColor ?? "#5F5F5F";
+        foreach (var hex in ThemeService.AccentChoices(current))
+        {
+            var selected = ThemeService.TryAcceptAccent(current, current, out var normalized)
+                           && string.Equals(hex, normalized, StringComparison.OrdinalIgnoreCase);
+            var swatch = ThemePickerUi.CreateAccentSwatch(hex, selected, OnAccentSwatchClick);
+            ThemeAccentSwatchPanel.Children.Add(swatch);
+        }
+
+        if (ThemeAccentPreview != null)
+        {
+            ThemeAccentSwatchPanel.Children.Add(ThemeAccentPreview);
+        }
+
+        UpdateCustomAccentSwatchChrome();
+    }
+
     private void RefreshThemePresetHighlights()
     {
         var currentPreset = UserPreferencesService.Instance.ThemePreset ?? "default";
-        var accentBrush = Application.Current?.TryFindResource("ThemeAccentBrush") as Brush
-                          ?? TryFindResource("ThemeBorder5F5F5FBrush") as Brush
-                          ?? GetThemeBrush("ThemeText7A7A7ABrush");
-        var normalFg = TryFindResource("ThemeTextCFCFCFBrush") as Brush
-                       ?? GetThemeBrush("ThemeTextCFCFCFBrush");
-        var activeBg = TryFindResource("ThemeSurface161616Brush") as Brush
-                       ?? GetThemeBrush("ThemeSurface161616Brush");
-        var normalBg = TryFindResource("ThemeSurface141414Brush") as Brush
-                       ?? GetThemeBrush("ThemeSurface141414Brush");
-        var normalBorder = TryFindResource("ThemeBorder292929Brush") as Brush
-                           ?? GetThemeBrush("ThemeBorder292929Brush");
-
-        foreach (var (preset, (btn, label)) in _themePresetButtons)
+        foreach (var (preset, card) in _themePresetButtons)
         {
-            if (preset == currentPreset)
-            {
-                btn.BorderBrush = accentBrush;
-                btn.BorderThickness = new Thickness(1.5);
-                btn.Background = activeBg;
-                label.Foreground = accentBrush;
-                label.FontWeight = FontWeights.SemiBold;
-            }
-            else
-            {
-                btn.BorderBrush = normalBorder;
-                btn.BorderThickness = new Thickness(1);
-                btn.Background = normalBg;
-                label.Foreground = normalFg;
-                label.FontWeight = FontWeights.Normal;
-            }
+            var selected = string.Equals(preset, currentPreset, StringComparison.OrdinalIgnoreCase);
+            ThemePickerUi.ApplyPresetSelection(card, selected);
+        }
+
+        PopulateAccentSwatches();
+    }
+
+    private void UpdateCustomAccentSwatchChrome()
+    {
+        if (ThemeAccentPreview == null)
+        {
+            return;
+        }
+
+        var open = AccentColorWheelContainer?.Visibility == Visibility.Visible;
+        ThemeAccentPreview.BorderThickness = new Thickness(open ? 2 : 1);
+        ThemeAccentPreview.SetResourceReference(Control.BorderBrushProperty, open ? "ThemeAccentBrush" : "ThemeBorder4A4A4ABrush");
+        ThemeAccentPreview.SetResourceReference(Control.BackgroundProperty, "ThemeSurface202020Brush");
+        if (ThemeAccentPreviewGlyph != null)
+        {
+            ThemeAccentPreviewGlyph.FontWeight = open ? FontWeights.Bold : FontWeights.SemiBold;
         }
     }
 
@@ -3901,18 +3893,6 @@ public partial class SettingsWindow : Window
                     });
                 }
                 catch { }
-            }
-        }
-
-        if (preset == "custom" || !string.Equals(preset, UserPreferencesService.Instance.ThemePreset, StringComparison.OrdinalIgnoreCase))
-        {
-            var confirm = DarkMessageBox.Show(this, "Themes In Development",
-                "Themes are still in development and some UI elements might still be wrong (not switched to your chosen color).\n\nDo you still want to continue?",
-                "Yes", "No");
-
-            if (confirm != "Yes")
-            {
-                return;
             }
         }
 
@@ -3993,11 +3973,13 @@ public partial class SettingsWindow : Window
     {
         if (ShouldIgnorePreferenceChange() || ThemeAccentTextBox == null) return;
 
-        var text = ThemeAccentTextBox.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(text)) return;
-
-        var normalized = NormalizeHexColor(text);
-        if (!IsValidHexColor(normalized)) return;
+        var previous = UserPreferencesService.Instance.AccentColor ?? "#5F5F5F";
+        if (!ThemeService.TryAcceptAccent(ThemeAccentTextBox.Text, previous, out var normalized))
+        {
+            ThemeAccentTextBox.Text = previous;
+            UpdateThemeAccentPreview(previous);
+            return;
+        }
 
         UpdateThemeAccentPreview(normalized);
 
@@ -4013,32 +3995,42 @@ public partial class SettingsWindow : Window
     private void OnThemeAccentTextChanged(object sender, TextChangedEventArgs e)
     {
         if (ThemeAccentTextBox == null) return;
-        var text = ThemeAccentTextBox.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(text)) return;
-        var normalized = NormalizeHexColor(text);
-        if (IsValidHexColor(normalized))
+        if (ThemeService.TryAcceptAccent(ThemeAccentTextBox.Text, null, out var normalized))
         {
-            UpdateThemeAccentPreview(normalized);
+            UpdateAccentColorIndicatorFromHex(normalized);
         }
     }
 
     private void UpdateThemeAccentPreview(string hex)
     {
-        if (ThemeAccentPreview == null) return;
-        try
-        {
-            var normalized = NormalizeHexColor(hex);
-            if (IsValidHexColor(normalized))
-            {
-                var color = (Color)ColorConverter.ConvertFromString(normalized);
-                ThemeAccentPreview.Background = new SolidColorBrush(color);
-            }
-        }
-        catch { }
+        PopulateAccentSwatches();
     }
 
 
     private bool _isPickingAccentColor = false;
+
+    private void OnAccentSwatchClick(object sender, RoutedEventArgs e)
+    {
+        if (ShouldIgnorePreferenceChange() || sender is not Button { Tag: string hex }) return;
+        if (!ThemeService.TryAcceptAccent(hex, UserPreferencesService.Instance.AccentColor, out var normalized)) return;
+
+        if (ThemeAccentTextBox != null)
+        {
+            ThemeAccentTextBox.Text = normalized;
+        }
+
+        UpdateThemeAccentPreview(normalized);
+        if (!string.Equals(UserPreferencesService.Instance.AccentColor, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            UserPreferencesService.Instance.AccentColor = normalized;
+            var preset = UserPreferencesService.Instance.ThemePreset ?? "default";
+            ThemeService.ApplyTheme(preset, normalized);
+        }
+        else
+        {
+            RefreshThemePresetHighlights();
+        }
+    }
 
     private void OnThemeAccentPreviewClick(object sender, RoutedEventArgs e)
     {
@@ -4049,6 +4041,8 @@ public partial class SettingsWindow : Window
             AccentColorWheelContainer.Visibility = Visibility.Visible;
             UpdateAccentColorIndicatorFromHex(ThemeAccentTextBox.Text);
         }
+
+        UpdateCustomAccentSwatchChrome();
     }
 
     private void OnAccentColorWheelMouseDown(object sender, MouseButtonEventArgs e)

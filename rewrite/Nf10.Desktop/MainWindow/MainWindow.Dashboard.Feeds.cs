@@ -2837,6 +2837,9 @@ private async Task<T> TrackSourceOperationAsync<T>(
             UseLayoutRounding = true,
         };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.Fant);
+        // Fant resamples on every scroll frame unless the scaled bitmap is kept.
+        // Dashboard cards move many of these covers while the list is scrolling.
+        RenderOptions.SetCachingHint(image, CachingHint.Cache);
 
 
         if (!missingCover && !string.IsNullOrWhiteSpace(normalizedImageUrl))

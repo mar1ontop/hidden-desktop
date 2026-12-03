@@ -235,8 +235,9 @@ public partial class MainWindow
 
     private async Task PopulateDownloadedMangaModeAsync(int thisLoadVersion)
     {
-        var downloaded = OfflineChapterService.Instance.GetDownloadedSeries();
-        if (thisLoadVersion != _loadVersion) return;
+        // The chapter index load can rebuild the whole offline tree. Keep that scan off the UI thread.
+        var downloaded = await Task.Run(OfflineChapterService.Instance.GetDownloadedSeries).ConfigureAwait(true);
+        if (thisLoadVersion != _loadVersion || _isWindowClosed) return;
 
         _latestItems.Clear();
         AddDownloadedActiveTransfersPanel();
@@ -354,8 +355,9 @@ public partial class MainWindow
 
     private async Task PopulateDownloadedLightNovelModeAsync(int thisLoadVersion)
     {
-        var downloaded = OfflineLightNovelService.Instance.GetDownloadedSeries();
-        if (thisLoadVersion != _loadVersion) return;
+        // Each saved chapter is stat'd on disk. Keep that scan off the UI thread.
+        var downloaded = await Task.Run(OfflineLightNovelService.Instance.GetDownloadedSeries).ConfigureAwait(true);
+        if (thisLoadVersion != _loadVersion || _isWindowClosed) return;
 
         _latestItems.Clear();
         AddDownloadedActiveTransfersPanel();
@@ -446,8 +448,9 @@ public partial class MainWindow
 
     private async Task PopulateDownloadedAnimeModeAsync(int thisLoadVersion)
     {
-        var downloaded = OfflineAnimeService.Instance.GetDownloadedSeries();
-        if (thisLoadVersion != _loadVersion) return;
+        // Completeness checks open every downloaded video. Keep that scan off the UI thread.
+        var downloaded = await Task.Run(OfflineAnimeService.Instance.GetDownloadedSeries).ConfigureAwait(true);
+        if (thisLoadVersion != _loadVersion || _isWindowClosed) return;
 
         _latestItems.Clear();
         AddDownloadedActiveTransfersPanel();

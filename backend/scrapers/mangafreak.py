@@ -7,15 +7,17 @@ from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_j
 
 class MangaFreak:
     SITE_TAG = "mangafreak"
+    BASE_URL = "https://ww3.mangafreak.me"
 
     def __init__(self):
         self.session = requests.Session()
         optimize_session(self.session)
+        self.base = self.BASE_URL
+        self.domain = self.BASE_URL
         self.session.headers.update({
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            "Referer": "https://ww2.mangafreak.me/",
+            "Referer": f"{self.BASE_URL}/",
         })
-        self.base = "https://ww2.mangafreak.me"
         self.timeout = 8
 
     def _get_soup(self, url):

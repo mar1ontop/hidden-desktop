@@ -1855,6 +1855,7 @@ public partial class MainWindow : Window
     private int _currentValHsv = 80;
     private bool _suppressSliderEvent = false;
     private bool _isLiveThemeEditorSession;
+    private readonly Dictionary<string, ThemePresetCardParts> _editorPresetCards = new(StringComparer.OrdinalIgnoreCase);
     private DispatcherTimer? _themeApplyDebounce;
     private const double ThemeEditorContentScale = 0.96;
     private const int ThemePreviewDebounceMs = 120;
@@ -2010,66 +2011,25 @@ public partial class MainWindow : Window
         _originalThemeSidebarBlend = preferences.CustomThemeSidebarBlend;
         preferences.BeginLiveThemeEdit();
         _isLiveThemeEditorSession = true;
-        
-        _currentHue = _originalHue;
 
-        HexToHsl(_originalAccentColor, out int h, out int s, out int l);
-        double lNorm = l / 100.0;
-        double sNorm = s / 100.0;
-        double valHsv = lNorm + sNorm * Math.Min(lNorm, 1.0 - lNorm);
-        double satHsv = valHsv > 0 ? 2.0 * (1.0 - lNorm / valHsv) * 100.0 : 0;
-        _currentSat = (int)Math.Clamp(satHsv, 0, 100);
-        _currentValHsv = (int)Math.Clamp(valHsv * 100, 0, 100);
-        _activeThemeColorSlot = 1;
-
-        _suppressSliderEvent = true;
-        ThemeHueSlider.Value = _currentHue;
-        ThemeSatSlider.Value = _currentSat;
-        ThemeGradientDirectionSlider.Value = _originalThemeGradientDirection;
-        if (ThemeGradientEnabledCheckBox is not null)
+        if (ThemeEditorAdvancedToggle != null)
         {
-            ThemeGradientEnabledCheckBox.Checked -= OnThemeGradientEnabledChanged;
-            ThemeGradientEnabledCheckBox.Unchecked -= OnThemeGradientEnabledChanged;
-            ThemeGradientEnabledCheckBox.IsChecked = _originalThemeGradientEnabled;
-            ThemeGradientEnabledCheckBox.Checked += OnThemeGradientEnabledChanged;
-            ThemeGradientEnabledCheckBox.Unchecked += OnThemeGradientEnabledChanged;
-        }
-        if (ThemeSidebarBlendSlider is not null)
-        {
-            ThemeSidebarBlendSlider.Value = _originalThemeSidebarBlend;
-        }
-        _suppressSliderEvent = false;
-        if (SidebarBlendText is not null)
-        {
-            SidebarBlendText.Text = $"{(int)_originalThemeSidebarBlend}%";
+            ThemeEditorAdvancedToggle.IsChecked = false;
         }
 
-        if (ThemeHexInput is not null)
+        if (ThemeEditorAdvancedPanel != null)
         {
-            ThemeHexInput.TextChanged -= OnThemeHexInputChanged;
-            ThemeHexInput.Text = _originalAccentColor;
-            ThemeHexInput.TextChanged += OnThemeHexInputChanged;
+            ThemeEditorAdvancedPanel.Visibility = Visibility.Collapsed;
         }
 
-        if (GradientDirectionText is not null)
+        if (ThemeEditorCustomColorPanel != null)
         {
-            GradientDirectionText.Text = $"{(int)_originalThemeGradientDirection}°";
+            ThemeEditorCustomColorPanel.Visibility = Visibility.Collapsed;
         }
 
+        SyncEditorControlsToAccent(_originalAccentColor);
+        PopulateEditorThemePicker();
 
-        if (ColorPicker2DArea != null)
-        {
-            var pureColorHex = HslToHex(_currentHue, 100, 50);
-            try
-            {
-                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex));
-            }
-            catch {}
-        }
-        
-        UpdateColorPickerThumb(_currentHue, _currentSat);
-        UpdateThemeGradientSwatches();
-        
         ThemeEditorColumn.Width = new GridLength(360);
         editorPanel.Visibility = Visibility.Visible;
 
@@ -2141,7 +2101,25 @@ public partial class MainWindow : Window
     private void OnCloseThemeEditorClick(object sender, RoutedEventArgs e)
     {
         _themeApplyDebounce?.Stop();
-        var preferences = UserPreferencesService.Instance;
+        RestoreOpenedThemeSnapshot();
+        CloseCustomThemeEditor();
+        CompleteLiveThemeEditorSession(persist: false);
+    }
+
+    private void OnThemeEditorAdvancedToggle(object sender, RoutedEventArgs e)
+    {
+        if (ThemeEditorAdvancedPanel == null)
+        {
+            return;
+        }
+
+        ThemeEditorAdvancedPanel.Visibility = ThemeEditorAdvancedToggle?.IsChecked == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void ApplyOpenedThemeSnapshot(UserPreferencesService preferences)
+    {
         preferences.AccentColor = _originalAccentColor;
         preferences.CustomThemeHue = _originalHue;
         preferences.CustomThemeSaturation = _originalSat;
@@ -2154,12 +2132,247 @@ public partial class MainWindow : Window
         preferences.CustomThemeSidebarColor = _originalThemeSidebarColor;
         preferences.CustomThemeSidebarBlend = _originalThemeSidebarBlend;
         preferences.ThemePreset = _originalTheme;
-        if (_originalTheme == "custom")
+    }
+
+    private void RestoreOpenedThemeSnapshot()
+    {
+        var preferences = UserPreferencesService.Instance;
+        ApplyOpenedThemeSnapshot(preferences);
+        if (string.Equals(_originalTheme, "custom", StringComparison.OrdinalIgnoreCase))
+        {
             ThemeService.ApplyCustomTheme(_originalHue, _originalSat, livePreview: false);
+        }
         else
+        {
             ThemeService.ApplyTheme(_originalTheme, _originalAccentColor, animate: false);
-        CloseCustomThemeEditor();
-        CompleteLiveThemeEditorSession(persist: false);
+        }
+
+        // Applying a saved theme copies that theme's accent and HSL over the snapshot.
+        ApplyOpenedThemeSnapshot(preferences);
+        App.ApplyAccentColor(_originalAccentColor, livePreview: false);
+    }
+
+    private void SyncEditorControlsToAccent(string accentHex)
+    {
+        if (!ThemeService.TryAcceptAccent(accentHex, "#5F5F5F", out var hex))
+        {
+            hex = "#5F5F5F";
+        }
+
+        HexToHsl(hex, out int hue, out int saturation, out int lightness);
+        var lightnessNorm = lightness / 100.0;
+        var saturationNorm = saturation / 100.0;
+        var value = lightnessNorm + saturationNorm * Math.Min(lightnessNorm, 1.0 - lightnessNorm);
+        var valueSaturation = value > 0 ? 2.0 * (1.0 - lightnessNorm / value) * 100.0 : 0;
+        _currentHue = hue;
+        _currentSat = (int)Math.Clamp(valueSaturation, 0, 100);
+        _currentValHsv = (int)Math.Clamp(value * 100, 0, 100);
+        _activeThemeColorSlot = 1;
+
+        var preferences = UserPreferencesService.Instance;
+        preferences.CustomThemeHue = hue;
+        preferences.CustomThemeSaturation = saturation;
+
+        _suppressSliderEvent = true;
+        if (ThemeHueSlider != null)
+        {
+            ThemeHueSlider.Value = _currentHue;
+        }
+
+        if (ThemeSatSlider != null)
+        {
+            ThemeSatSlider.Value = _currentSat;
+        }
+
+        if (ThemeGradientDirectionSlider != null)
+        {
+            ThemeGradientDirectionSlider.Value = preferences.CustomThemeGradientDirection;
+        }
+
+        if (ThemeSidebarBlendSlider != null)
+        {
+            ThemeSidebarBlendSlider.Value = preferences.CustomThemeSidebarBlend;
+        }
+
+        if (ThemeGradientEnabledCheckBox != null)
+        {
+            ThemeGradientEnabledCheckBox.Checked -= OnThemeGradientEnabledChanged;
+            ThemeGradientEnabledCheckBox.Unchecked -= OnThemeGradientEnabledChanged;
+            ThemeGradientEnabledCheckBox.IsChecked = preferences.CustomThemeGradientEnabled;
+            ThemeGradientEnabledCheckBox.Checked += OnThemeGradientEnabledChanged;
+            ThemeGradientEnabledCheckBox.Unchecked += OnThemeGradientEnabledChanged;
+        }
+
+        _suppressSliderEvent = false;
+
+        if (SidebarBlendText != null)
+        {
+            SidebarBlendText.Text = $"{(int)preferences.CustomThemeSidebarBlend}%";
+        }
+
+        if (GradientDirectionText != null)
+        {
+            GradientDirectionText.Text = $"{(int)preferences.CustomThemeGradientDirection}°";
+        }
+
+        if (ColourIntensityText != null)
+        {
+            ColourIntensityText.Text = $"{_currentSat}%";
+        }
+
+        if (ThemeHexInput != null)
+        {
+            ThemeHexInput.TextChanged -= OnThemeHexInputChanged;
+            ThemeHexInput.Text = hex;
+            ThemeHexInput.TextChanged += OnThemeHexInputChanged;
+        }
+
+        if (ColorPicker2DArea != null)
+        {
+            try
+            {
+                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(HslToHex(_currentHue, 100, 50)));
+            }
+            catch
+            {
+            }
+        }
+
+        UpdateColorPickerThumb(_currentHue, _currentSat);
+        UpdateThemeGradientSwatches();
+    }
+
+    private void PopulateEditorThemePicker()
+    {
+        if (ThemeEditorPresetPanel == null)
+        {
+            return;
+        }
+
+        ThemeEditorPresetPanel.Children.Clear();
+        _editorPresetCards.Clear();
+        foreach (var preset in ThemeService.AvailablePresets)
+        {
+            AddEditorPresetCard(preset);
+        }
+
+        if (!_editorPresetCards.ContainsKey("custom"))
+        {
+            AddEditorPresetCard("custom");
+        }
+
+        RefreshEditorPresetSelection();
+        PopulateEditorAccentSwatches();
+    }
+
+    private void AddEditorPresetCard(string preset)
+    {
+        var displayName = string.Equals(preset, "custom", StringComparison.OrdinalIgnoreCase)
+            ? "Custom"
+            : ThemeService.GetDisplayName(preset);
+        var card = ThemePickerUi.CreatePresetCard(preset, displayName, OnEditorPresetClick);
+        ThemeEditorPresetPanel.Children.Add(card.Button);
+        _editorPresetCards[preset] = card;
+    }
+
+    private void RefreshEditorPresetSelection()
+    {
+        var current = UserPreferencesService.Instance.ThemePreset ?? "default";
+        foreach (var (preset, card) in _editorPresetCards)
+        {
+            ThemePickerUi.ApplyPresetSelection(card, string.Equals(preset, current, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private void PopulateEditorAccentSwatches()
+    {
+        if (ThemeEditorAccentSwatchPanel == null)
+        {
+            return;
+        }
+
+        ThemeEditorAccentSwatchPanel.Children.Clear();
+        var current = UserPreferencesService.Instance.AccentColor ?? "#5F5F5F";
+        foreach (var hex in ThemeService.AccentChoices(current))
+        {
+            var selected = ThemeService.TryAcceptAccent(current, current, out var normalized)
+                           && string.Equals(hex, normalized, StringComparison.OrdinalIgnoreCase);
+            ThemeEditorAccentSwatchPanel.Children.Add(
+                ThemePickerUi.CreateAccentSwatch(hex, selected, OnEditorAccentSwatchClick));
+        }
+
+        var customOpen = ThemeEditorCustomColorPanel?.Visibility == Visibility.Visible;
+        ThemeEditorAccentSwatchPanel.Children.Add(
+            ThemePickerUi.CreateCustomAccentButton(customOpen, OnEditorCustomAccentClick));
+    }
+
+    private void OnEditorPresetClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string preset })
+        {
+            return;
+        }
+
+        var preferences = UserPreferencesService.Instance;
+        if (string.Equals(preset, "custom", StringComparison.OrdinalIgnoreCase))
+        {
+            preferences.ThemePreset = "custom";
+            ThemeService.ApplyCustomTheme(preferences.CustomThemeHue, preferences.CustomThemeSaturation, livePreview: true);
+            RefreshEditorPresetSelection();
+            return;
+        }
+
+        preferences.ThemePreset = preset;
+        if (ThemeService.IsBuiltInPreset(preset)
+            && ThemeService.TryAcceptAccent(ThemeService.GetRecommendedAccent(preset), preferences.AccentColor, out var recommended))
+        {
+            preferences.AccentColor = recommended;
+        }
+
+        ThemeService.ApplyTheme(preset, preferences.AccentColor, animate: false);
+        SyncEditorControlsToAccent(preferences.AccentColor ?? "#5F5F5F");
+        RefreshEditorPresetSelection();
+        PopulateEditorAccentSwatches();
+    }
+
+    private void OnEditorAccentSwatchClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string hex })
+        {
+            return;
+        }
+
+        var preferences = UserPreferencesService.Instance;
+        if (!ThemeService.TryAcceptAccent(hex, preferences.AccentColor, out var normalized))
+        {
+            return;
+        }
+
+        preferences.AccentColor = normalized;
+        if (string.Equals(preferences.ThemePreset, "custom", StringComparison.OrdinalIgnoreCase))
+        {
+            ThemeService.ApplyCustomTheme(preferences.CustomThemeHue, preferences.CustomThemeSaturation, livePreview: true);
+        }
+        else
+        {
+            ThemeService.ApplyTheme(preferences.ThemePreset ?? "default", normalized, animate: false);
+        }
+
+        SyncEditorControlsToAccent(normalized);
+        PopulateEditorAccentSwatches();
+    }
+
+    private void OnEditorCustomAccentClick(object sender, RoutedEventArgs e)
+    {
+        if (ThemeEditorCustomColorPanel == null)
+        {
+            return;
+        }
+
+        ThemeEditorCustomColorPanel.Visibility = ThemeEditorCustomColorPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        PopulateEditorAccentSwatches();
     }
 
     private bool _isDraggingColorPicker = false;
@@ -2302,45 +2515,95 @@ public partial class MainWindow : Window
         
 
         ThemeService.ApplyCustomTheme(_currentHue, satHsl, livePreview: _isLiveThemeEditorSession);
+        if (_isLiveThemeEditorSession)
+        {
+            UserPreferencesService.Instance.ThemePreset = "custom";
+            RefreshEditorPresetSelection();
+        }
     }
 
     private void OnThemeHexInputChanged(object sender, TextChangedEventArgs e)
     {
-        if (ThemeHexInput == null) return;
-        var text = ThemeHexInput.Text.Trim();
-        if (text.Length == 7 && text.StartsWith("#"))
+        if (ThemeHexInput == null || _suppressSliderEvent)
         {
-            HexToHsl(text, out int h, out int s, out int l);
-            _currentHue = h;
-            
-            double lNorm = l / 100.0;
-            double sNorm = s / 100.0;
-            double valHsv = lNorm + sNorm * Math.Min(lNorm, 1.0 - lNorm);
-            double satHsv = valHsv > 0 ? 2.0 * (1.0 - lNorm / valHsv) * 100.0 : 0;
-            
-            _currentSat = (int)Math.Clamp(satHsv, 0, 100);
-            _currentValHsv = (int)Math.Clamp(valHsv * 100, 0, 100);
-            
-            _suppressSliderEvent = true;
-            ThemeHueSlider.Value = _currentHue;
-            _suppressSliderEvent = false;
-            
-            if (ColorPicker2DArea != null)
-            {
-                var pureColorHex = HslToHex(_currentHue, 100, 50);
-                try
-                {
-                    ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex));
-                }
-                catch {}
-            }
-            
-            UpdateColorPickerThumb(_currentHue, _currentSat);
-            
-            CommitActiveSlotColor(text);
-            ThemeService.ApplyCustomTheme(_currentHue, s, livePreview: _isLiveThemeEditorSession);
-            UpdateThemeGradientSwatches();
+            return;
         }
+
+        if (!ThemeService.TryAcceptAccent(ThemeHexInput.Text, UserPreferencesService.Instance.AccentColor, out var normalized))
+        {
+            return;
+        }
+
+        HexToHsl(normalized, out int h, out int s, out int l);
+        _currentHue = h;
+
+        double lNorm = l / 100.0;
+        double sNorm = s / 100.0;
+        double valHsv = lNorm + sNorm * Math.Min(lNorm, 1.0 - lNorm);
+        double satHsv = valHsv > 0 ? 2.0 * (1.0 - lNorm / valHsv) * 100.0 : 0;
+
+        _currentSat = (int)Math.Clamp(satHsv, 0, 100);
+        _currentValHsv = (int)Math.Clamp(valHsv * 100, 0, 100);
+
+        _suppressSliderEvent = true;
+        ThemeHueSlider.Value = _currentHue;
+        if (ThemeSatSlider != null)
+        {
+            ThemeSatSlider.Value = _currentSat;
+        }
+
+        _suppressSliderEvent = false;
+
+        if (ColorPicker2DArea != null)
+        {
+            var pureColorHex = HslToHex(_currentHue, 100, 50);
+            try
+            {
+                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex));
+            }
+            catch { }
+        }
+
+        UpdateColorPickerThumb(_currentHue, _currentSat);
+        if (ColourIntensityText != null)
+        {
+            ColourIntensityText.Text = $"{_currentSat}%";
+        }
+
+        CommitActiveSlotColor(normalized);
+        ThemeService.ApplyCustomTheme(_currentHue, s, livePreview: _isLiveThemeEditorSession);
+        UpdateThemeGradientSwatches();
+        if (_isLiveThemeEditorSession)
+        {
+            UserPreferencesService.Instance.ThemePreset = "custom";
+            RefreshEditorPresetSelection();
+        }
+    }
+
+    private void OnThemeHexInputLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (ThemeHexInput == null)
+        {
+            return;
+        }
+
+        var previous = GetThemeGradientSlotColor(_activeThemeColorSlot);
+        if (ThemeService.TryAcceptAccent(ThemeHexInput.Text, previous, out var normalized))
+        {
+            if (!string.Equals(ThemeHexInput.Text, normalized, StringComparison.Ordinal))
+            {
+                ThemeHexInput.TextChanged -= OnThemeHexInputChanged;
+                ThemeHexInput.Text = normalized;
+                ThemeHexInput.TextChanged += OnThemeHexInputChanged;
+            }
+
+            return;
+        }
+
+        var restored = ThemeService.TryAcceptAccent(previous, "#5F5F5F", out var prior) ? prior : "#5F5F5F";
+        ThemeHexInput.TextChanged -= OnThemeHexInputChanged;
+        ThemeHexInput.Text = restored;
+        ThemeHexInput.TextChanged += OnThemeHexInputChanged;
     }
 
     private void OnThemeHueSliderPreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -2416,14 +2679,18 @@ public partial class MainWindow : Window
     private void OnRandomizeThemeClick(object sender, RoutedEventArgs e)
     {
         var rand = new Random();
-        _suppressSliderEvent = true;
-        ThemeHueSlider.Value = rand.Next(0, 360);
-        ThemeGradientDirectionSlider.Value = rand.Next(0, 360);
-        _suppressSliderEvent = false;
-        
-        _currentHue = (int)ThemeHueSlider.Value;
+        _currentHue = rand.Next(0, 360);
         _currentSat = rand.Next(30, 90);
         _currentValHsv = rand.Next(40, 90);
+        _suppressSliderEvent = true;
+        ThemeHueSlider.Value = _currentHue;
+        ThemeGradientDirectionSlider.Value = rand.Next(0, 360);
+        if (ThemeSatSlider != null)
+        {
+            ThemeSatSlider.Value = _currentSat;
+        }
+
+        _suppressSliderEvent = false;
         UserPreferencesService.Instance.CustomThemeGradientDirection = ThemeGradientDirectionSlider.Value;
         UserPreferencesService.Instance.CustomThemeGradientEnabled = true;
         UserPreferencesService.Instance.CustomThemeAccent2Color = string.Empty;
@@ -2449,53 +2716,39 @@ public partial class MainWindow : Window
 
     private void OnResetThemeClick(object sender, RoutedEventArgs e)
     {
-        _suppressSliderEvent = true;
-        ThemeHueSlider.Value = _originalHue;
-        ThemeGradientDirectionSlider.Value = _originalThemeGradientDirection;
-        if (ThemeGradientEnabledCheckBox is not null)
+        var preferences = UserPreferencesService.Instance;
+        preferences.ThemePreset = "default";
+        preferences.AccentColor = "#5F5F5F";
+        preferences.CustomThemeGradientDirection = 0;
+        preferences.CustomThemeGradientEnabled = true;
+        preferences.CustomThemeGradientLeftColor = string.Empty;
+        preferences.CustomThemeGradientCenterColor = string.Empty;
+        preferences.CustomThemeGradientRightColor = string.Empty;
+        preferences.CustomThemeAccent2Color = string.Empty;
+        preferences.CustomThemeSidebarColor = string.Empty;
+        preferences.CustomThemeSidebarBlend = 65;
+        ThemeService.ApplyTheme("default", "#5F5F5F", animate: false);
+        SyncEditorControlsToAccent("#5F5F5F");
+        _originalTheme = preferences.ThemePreset;
+        _originalAccentColor = preferences.AccentColor;
+        _originalHue = preferences.CustomThemeHue;
+        _originalSat = preferences.CustomThemeSaturation;
+        _originalThemeGradientDirection = preferences.CustomThemeGradientDirection;
+        _originalThemeGradientEnabled = preferences.CustomThemeGradientEnabled;
+        _originalThemeGradientLeftColor = preferences.CustomThemeGradientLeftColor;
+        _originalThemeGradientCenterColor = preferences.CustomThemeGradientCenterColor;
+        _originalThemeGradientRightColor = preferences.CustomThemeGradientRightColor;
+        _originalThemeAccent2Color = preferences.CustomThemeAccent2Color;
+        _originalThemeSidebarColor = preferences.CustomThemeSidebarColor;
+        _originalThemeSidebarBlend = preferences.CustomThemeSidebarBlend;
+        if (_isLiveThemeEditorSession)
         {
-            ThemeGradientEnabledCheckBox.IsChecked = _originalThemeGradientEnabled;
+            preferences.EndLiveThemeEdit(persist: true);
+            preferences.BeginLiveThemeEdit();
         }
-        if (ThemeSidebarBlendSlider is not null)
-        {
-            ThemeSidebarBlendSlider.Value = _originalThemeSidebarBlend;
-        }
-        _suppressSliderEvent = false;
-        if (SidebarBlendText is not null)
-        {
-            SidebarBlendText.Text = $"{(int)_originalThemeSidebarBlend}%";
-        }
-        
-        _currentHue = _originalHue;
-        UserPreferencesService.Instance.CustomThemeGradientDirection = _originalThemeGradientDirection;
-        UserPreferencesService.Instance.CustomThemeGradientEnabled = _originalThemeGradientEnabled;
-        UserPreferencesService.Instance.CustomThemeGradientLeftColor = _originalThemeGradientLeftColor;
-        UserPreferencesService.Instance.CustomThemeGradientCenterColor = _originalThemeGradientCenterColor;
-        UserPreferencesService.Instance.CustomThemeGradientRightColor = _originalThemeGradientRightColor;
-        UserPreferencesService.Instance.CustomThemeAccent2Color = _originalThemeAccent2Color;
-        UserPreferencesService.Instance.CustomThemeSidebarColor = _originalThemeSidebarColor;
-        UserPreferencesService.Instance.CustomThemeSidebarBlend = _originalThemeSidebarBlend;
-        _activeThemeColorSlot = 1;
-        HexToHsl(_originalAccentColor, out int h, out int s, out int l);
-        double lNorm = l / 100.0;
-        double sNorm = s / 100.0;
-        double valHsv = lNorm + sNorm * Math.Min(lNorm, 1.0 - lNorm);
-        double satHsv = valHsv > 0 ? 2.0 * (1.0 - lNorm / valHsv) * 100.0 : 0;
-        _currentSat = (int)Math.Clamp(satHsv, 0, 100);
-        _currentValHsv = (int)Math.Clamp(valHsv * 100, 0, 100);
-        
-        if (ColorPicker2DArea != null)
-        {
-            var pureColorHex = HslToHex(_currentHue, 100, 50);
-            try
-            {
-                ColorPicker2DArea.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pureColorHex));
-            }
-            catch {}
-        }
-        
-        UpdateColorPickerThumb(_currentHue, _currentSat);
-        ApplyActiveThemeValues();
+
+        RefreshEditorPresetSelection();
+        PopulateEditorAccentSwatches();
     }
 
     private void OnSaveCustomThemeClick(object sender, RoutedEventArgs e)

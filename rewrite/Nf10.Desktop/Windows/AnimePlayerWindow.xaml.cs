@@ -90,6 +90,10 @@ public partial class AnimePlayerWindow : Window
 
     private int _aniWavesUnsafeProviderRecoveryAttempted;
     private int _loadGeneration;
+    private int _embedObservedMedia;
+    private CancellationTokenSource? _embedPlaybackWatchCts;
+    private readonly HashSet<string> _embedMediaRequestUris = new(StringComparer.Ordinal);
+    private readonly object _embedMediaRequestGate = new();
 
 
     private int _pendingAppDocumentNavigation;
@@ -332,7 +336,6 @@ public partial class AnimePlayerWindow : Window
         var usesPipeServer = string.Equals(_site, "aniwaves", StringComparison.OrdinalIgnoreCase)
             || string.Equals(_site, "aniwatch", StringComparison.OrdinalIgnoreCase)
             || string.Equals(_site, "kaa", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(_site, "animenosub", StringComparison.OrdinalIgnoreCase)
             || string.Equals(_site, "animeheaven", StringComparison.OrdinalIgnoreCase);
 
         if (string.Equals(_preferredPlayerId, "auto", StringComparison.Ordinal)
@@ -608,6 +611,7 @@ public partial class AnimePlayerWindow : Window
     private async Task NavigateToCurrentPlayAsync(bool resetUnsafeProviderRecovery = true)
     {
         if (_closed || _playerLifetimeCts.IsCancellationRequested) return;
+        CancelEmbedPlaybackWatch();
         var gen = ++_loadGeneration;
         Volatile.Write(ref _mediaErrorFallbackInFlight, 0);
         Volatile.Write(ref _unsafeEmbedFallbackInFlight, 0);
@@ -715,6 +719,7 @@ public partial class AnimePlayerWindow : Window
 
     private void ShowPlaybackUnavailable(string status)
     {
+        CancelEmbedPlaybackWatch();
         _awaitingCleanPlayerPlayback = false;
         if (_isFullscreen)
         {
@@ -859,11 +864,19 @@ public partial class AnimePlayerWindow : Window
             {
                 var isSafeMediaTarget = IsSafeExternalNavigationUrl(mediaUrlOrPath)
                     && !IsKnownUnsafeEmbedRedirectUrl(mediaUrlOrPath);
+                var hostLookup = ExternalNavigationHost.Blocked;
                 if (isSafeMediaTarget)
                 {
-                    isSafeMediaTarget = await IsResolvedExternalNavigationUrlPublicAsync(
-                        mediaUrlOrPath,
-                        _playerLifetimeCts.Token).ConfigureAwait(true);
+                    try
+                    {
+                        hostLookup = await ClassifyExternalNavigationHostAsync(
+                            mediaUrlOrPath,
+                            _playerLifetimeCts.Token).ConfigureAwait(true);
+                    }
+                    catch (OperationCanceledException) when (_closed || _playerLifetimeCts.IsCancellationRequested)
+                    {
+                        return;
+                    }
                 }
 
                 if (!IsCurrentLoad(expectedLoadGeneration) || _core is null)
@@ -871,10 +884,12 @@ public partial class AnimePlayerWindow : Window
                     return;
                 }
 
-                if (!isSafeMediaTarget)
+                if (hostLookup != ExternalNavigationHost.Public)
                 {
-                    AppLogger.Warn("anime.player", $"Clean player rejected unsafe media target={DescribeExternalUrl(mediaUrlOrPath)}");
-                    ShowPlaybackUnavailable("Unsafe video provider blocked. Try another source.");
+                    AppLogger.Warn("anime.player", $"Clean player rejected media target={DescribeExternalUrl(mediaUrlOrPath)} lookup={hostLookup}");
+                    ShowPlaybackUnavailable(hostLookup == ExternalNavigationHost.TimedOut
+                        ? "Video provider did not respond. Try another source."
+                        : "Unsafe video provider blocked. Try another source.");
                     return;
                 }
 
@@ -1412,6 +1427,7 @@ public partial class AnimePlayerWindow : Window
             _core.ScriptDialogOpening += OnScriptDialogOpening;
             _core.PermissionRequested += OnPermissionRequested;
             _core.DownloadStarting += OnDownloadStarting;
+            _core.WebResourceResponseReceived += OnEmbedWebResourceResponseReceived;
             try
             {
                 await _core.AddScriptToExecuteOnDocumentCreatedAsync(KnownIntrusiveEmbedOverlayGuardScript);
@@ -1491,10 +1507,10 @@ public partial class AnimePlayerWindow : Window
         }
 
 
-        bool isSafeEmbedTarget;
+        ExternalNavigationHost embedLookup;
         try
         {
-            isSafeEmbedTarget = await IsResolvedExternalNavigationUrlPublicAsync(
+            embedLookup = await ClassifyExternalNavigationHostAsync(
                 embedUrl,
                 _playerLifetimeCts.Token).ConfigureAwait(true);
         }
@@ -1507,13 +1523,16 @@ public partial class AnimePlayerWindow : Window
             return;
         }
 
-        if (!isSafeEmbedTarget)
+        if (embedLookup != ExternalNavigationHost.Public)
         {
-            AppLogger.Warn("anime.player.embed", $"Rejected non-public embed target={DescribeExternalUrl(embedUrl)}");
-            ShowPlaybackUnavailable("Video provider is unavailable or unsafe. Try another source.");
+            AppLogger.Warn("anime.player.embed", $"Rejected embed target={DescribeExternalUrl(embedUrl)} lookup={embedLookup}");
+            ShowPlaybackUnavailable(embedLookup == ExternalNavigationHost.TimedOut
+                ? "Video provider did not respond. Try another source."
+                : "Video provider is unavailable or unsafe. Try another source.");
             return;
         }
 
+        ClearPendingEmbedMediaRequests();
         Browser.Visibility = Visibility.Visible;
         try
         {
@@ -1543,6 +1562,7 @@ public partial class AnimePlayerWindow : Window
             {
                 _core.Navigate(embedUrl);
                 HidePlayerLoading();
+                ArmEmbedPlaybackWatch(expectedLoadGeneration);
                 return;
             }
 
@@ -1566,6 +1586,7 @@ public partial class AnimePlayerWindow : Window
             if (!IsCurrentLoad(expectedLoadGeneration)) return;
             NavigateToAppDocument(iframeHtml);
             HidePlayerLoading();
+            ArmEmbedPlaybackWatch(expectedLoadGeneration);
         }
         catch (OperationCanceledException) when (_closed || _playerLifetimeCts.IsCancellationRequested)
         {
@@ -1664,6 +1685,11 @@ public partial class AnimePlayerWindow : Window
             if (string.IsNullOrWhiteSpace(uri)) return;
 
             var ctx = e.ResourceContext;
+            if (_isEmbedMode
+                && (ctx == CoreWebView2WebResourceContext.Media || IsLikelyStreamUrl(uri)))
+            {
+                NotePendingEmbedMediaRequest(uri);
+            }
 
 
             if (!_isEmbedMode
@@ -2086,7 +2112,7 @@ public partial class AnimePlayerWindow : Window
             if (!e.IsSuccess)
             {
                 SetPlaybackStatus("Navigation failed.");
-                if (PlayerLoadingOverlay.Visibility == Visibility.Visible)
+                if (_isEmbedMode || PlayerLoadingOverlay.Visibility == Visibility.Visible)
                 {
                     ShowPlayerError("Navigation failed. Check your connection and retry.");
                 }
@@ -3037,20 +3063,34 @@ public partial class AnimePlayerWindow : Window
             NextEpisodeButton.IsEnabled = false;
 
             var resolveCts = CreateEpisodeResolveCts();
-            var play = await _scraper.GetEpisodePlayInfoAsync(
-                _site,
-                _seriesId,
-                BuildPreferredPlayerEpisodeId(ep.Id),
-                ep.Name,
-                resolveCts.Token);
+            using var resolveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+            using var resolveLimit = CancellationTokenSource.CreateLinkedTokenSource(resolveCts.Token, resolveTimeout.Token);
+            EpisodePlayInfo play;
+            try
+            {
+                play = await _scraper.GetEpisodePlayInfoAsync(
+                    _site,
+                    _seriesId,
+                    BuildPreferredPlayerEpisodeId(ep.Id),
+                    ep.Name,
+                    resolveLimit.Token).WaitAsync(resolveLimit.Token);
+            }
+            catch (OperationCanceledException) when (resolveTimeout.IsCancellationRequested && !resolveCts.IsCancellationRequested)
+            {
+                ShowPlayerError("This episode took too long to load. Try another source.", index);
+                return;
+            }
+            catch (TimeoutException)
+            {
+                ShowPlayerError("This episode took too long to load. Try another source.", index);
+                return;
+            }
             if (_closed || _playerLifetimeCts.IsCancellationRequested)
             {
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(play.PageUrl)
-                && string.IsNullOrWhiteSpace(play.EmbedUrl)
-                && string.IsNullOrWhiteSpace(play.StreamUrl))
+            if (!play.HasPlayableMedia)
             {
                 ShowPlayerError("No stream for that episode.", index);
                 UpdateNavButtons();
@@ -3286,31 +3326,166 @@ public partial class AnimePlayerWindow : Window
         || IsSafeExternalNavigationUrl(candidate);
 
 
+    internal static readonly TimeSpan ExternalNavigationDnsTimeout = TimeSpan.FromSeconds(8);
+
+    internal enum ExternalNavigationHost
+    {
+        Public,
+        Blocked,
+        TimedOut,
+    }
+
     internal static async Task<bool> IsResolvedExternalNavigationUrlPublicAsync(
+        string? candidate,
+        CancellationToken cancellationToken = default)
+    {
+        var lookup = await ClassifyExternalNavigationHostAsync(candidate, cancellationToken)
+            .ConfigureAwait(false);
+        return lookup == ExternalNavigationHost.Public;
+    }
+
+    internal static async Task<ExternalNavigationHost> ClassifyExternalNavigationHostAsync(
         string? candidate,
         CancellationToken cancellationToken = default)
     {
         if (!IsSafeExternalNavigationUrl(candidate)
             || !Uri.TryCreate(candidate!.Trim(), UriKind.Absolute, out var uri))
         {
-            return false;
+            return ExternalNavigationHost.Blocked;
         }
 
         if (IPAddress.TryParse(uri.DnsSafeHost, out var literal))
         {
-            return AreAllResolvedAddressesPublic([literal]);
+            return AreAllResolvedAddressesPublic([literal])
+                ? ExternalNavigationHost.Public
+                : ExternalNavigationHost.Blocked;
         }
 
         try
         {
-            var addresses = await Dns.GetHostAddressesAsync(uri.DnsSafeHost, cancellationToken)
+            var addresses = await Dns.GetHostAddressesAsync(uri.DnsSafeHost)
+                .WaitAsync(ExternalNavigationDnsTimeout, cancellationToken)
                 .ConfigureAwait(false);
-            return AreAllResolvedAddressesPublic(addresses);
+            return AreAllResolvedAddressesPublic(addresses)
+                ? ExternalNavigationHost.Public
+                : ExternalNavigationHost.Blocked;
         }
-        catch (Exception ex) when (ex is SocketException or OperationCanceledException or ArgumentException)
+        catch (TimeoutException)
         {
-            return false;
+            return ExternalNavigationHost.TimedOut;
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return ExternalNavigationHost.Blocked;
+        }
+    }
+
+    private void NoteEmbedPlaybackStarted()
+    {
+        if (Interlocked.Exchange(ref _embedObservedMedia, 1) != 0)
+        {
+            return;
+        }
+
+        CancelEmbedPlaybackWatch();
+    }
+
+    private void CancelEmbedPlaybackWatch()
+    {
+        var watch = Interlocked.Exchange(ref _embedPlaybackWatchCts, null);
+        if (watch is null)
+        {
+            return;
+        }
+
+        try { watch.Cancel(); } catch { }
+        try { watch.Dispose(); } catch { }
+    }
+
+    private void ArmEmbedPlaybackWatch(int generation)
+    {
+        CancelEmbedPlaybackWatch();
+        Interlocked.Exchange(ref _embedObservedMedia, 0);
+        var watch = CancellationTokenSource.CreateLinkedTokenSource(_playerLifetimeCts.Token);
+        _embedPlaybackWatchCts = watch;
+        _ = ObserveEmbedPlaybackDeadlineAsync(generation, watch);
+    }
+
+    private async Task ObserveEmbedPlaybackDeadlineAsync(int generation, CancellationTokenSource watch)
+    {
+        try
+        {
+            await Task.Delay(CleanPlayerStartupTimeoutMs, watch.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!IsCurrentLoad(generation) || !_isEmbedMode || Volatile.Read(ref _embedObservedMedia) != 0)
+        {
+            return;
+        }
+
+        AppLogger.Warn("anime.player.embed", "Embed playback produced no completed video response before the deadline.");
+        ShowPlaybackUnavailable("This video server did not start playback. Try another source.");
+    }
+
+    private void ClearPendingEmbedMediaRequests()
+    {
+        lock (_embedMediaRequestGate)
+        {
+            _embedMediaRequestUris.Clear();
+        }
+    }
+
+    private void NotePendingEmbedMediaRequest(string uri)
+    {
+        lock (_embedMediaRequestGate)
+        {
+            if (_embedMediaRequestUris.Count >= 64 && !_embedMediaRequestUris.Contains(uri))
+            {
+                return;
+            }
+
+            _embedMediaRequestUris.Add(uri);
+        }
+    }
+
+    private bool TakePendingEmbedMediaRequest(string uri)
+    {
+        lock (_embedMediaRequestGate)
+        {
+            return _embedMediaRequestUris.Remove(uri);
+        }
+    }
+
+    private void OnEmbedWebResourceResponseReceived(object? sender, CoreWebView2WebResourceResponseReceivedEventArgs e)
+    {
+        try
+        {
+            if (!_isEmbedMode)
+            {
+                return;
+            }
+
+            var uri = e.Request?.Uri;
+            if (string.IsNullOrWhiteSpace(uri) || !TakePendingEmbedMediaRequest(uri))
+            {
+                return;
+            }
+
+            var status = e.Response?.StatusCode ?? 0;
+            if (status is >= 200 and < 300)
+            {
+                NoteEmbedPlaybackStarted();
+            }
+        }
+        catch { }
     }
 
     internal static bool AreAllResolvedAddressesPublic(IEnumerable<IPAddress>? addresses)
@@ -3863,6 +4038,7 @@ public partial class AnimePlayerWindow : Window
             if (_core is not null)
             {
                 try { _core.WebResourceRequested -= OnWebResourceRequested; } catch { }
+                try { _core.WebResourceResponseReceived -= OnEmbedWebResourceResponseReceived; } catch { }
                 try { _core.NewWindowRequested -= OnNewWindowRequested; } catch { }
                 try { _core.NavigationStarting -= OnNavigationStarting; } catch { }
                 try { _core.FrameNavigationStarting -= OnFrameNavigationStarting; } catch { }

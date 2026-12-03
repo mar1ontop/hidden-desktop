@@ -181,7 +181,7 @@ public sealed class ImageCacheService : IDisposable
         new("resmk.webp", "boxmanhwa", "https://mangak.io/", "https://mangak.io"),
         new("media.omegascans.org", "omegascans", "https://omegascans.org/", "https://omegascans.org"),
         new("dynasty-scans.com", "dynastyscans", "https://dynasty-scans.com/", "https://dynasty-scans.com"),
-        new("ww2.mangafreak.me", "mangafreak", "https://ww2.mangafreak.me/", "https://ww2.mangafreak.me"),
+        new("ww3.mangafreak.me", "mangafreak", "https://ww3.mangafreak.me/", "https://ww3.mangafreak.me"),
         new("cdn.asurascans.com", "asurascans", "https://asurascans.com/", "https://asurascans.com"),
         new("api.asurascans.com", "asurascans", "https://asurascans.com/", "https://asurascans.com"),
         new("qvzra.org", "mangabuddy", "https://mangabuddy.com/", "https://mangabuddy.com"),
@@ -2335,8 +2335,8 @@ public sealed class ImageCacheService : IDisposable
                 return null;
             }
 
-            var bytes = await File.ReadAllBytesAsync(localPath, ct);
-            if (bytes.Length == 0)
+            if (!BoundedFileReader.TryReadUtf8Bytes(localPath, checked((int)MaxLocalImageDecodeBytes), out var bytes)
+                || bytes.Length == 0)
             {
                 return null;
             }

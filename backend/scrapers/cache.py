@@ -1,6 +1,7 @@
 import atexit
 import hashlib
 import json
+import math
 import os
 import queue
 import threading
@@ -232,6 +233,46 @@ class CacheManager:
         with self._memory_lock:
             self._memory_cache.pop(cache_key, None)
 
+    def _memory_has_newer_value(self, cache_key, value, expires_at):
+        with self._memory_lock:
+            current = self._memory_cache.get(cache_key)
+        if current is None:
+            return False
+        current_expiry, current_value = current
+        return current_value is not value and current_expiry > expires_at
+
+    def _policy_ttl(self, candidate, method_name):
+        try:
+            ttl = float(candidate)
+            ceiling = float(self.ttl)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(ttl) or not math.isfinite(ceiling) or ttl < 0 or ceiling < 0:
+            return None
+        ttl = min(ttl, ceiling)
+        key = str(method_name or "").lower()
+        if "home" in key:
+            ttl = min(ttl, 600.0)
+        elif "search" in key:
+            ttl = min(ttl, 900.0)
+        elif "detail" in key:
+            ttl = min(ttl, 3600.0)
+        return ttl
+
+    @staticmethod
+    def _entry_is_expired(now, timestamp, ttl):
+        try:
+            now_value = float(now)
+            stamp = float(timestamp)
+            lifetime = float(ttl)
+        except (TypeError, ValueError):
+            return True
+        if not math.isfinite(now_value) or not math.isfinite(stamp) or not math.isfinite(lifetime) or lifetime < 0:
+            return True
+        # A future stamp never becomes due under `age > ttl`, so treat it as expired.
+        age = now_value - stamp
+        return age < 0 or age >= lifetime
+
     def get(self, method_name, scraper_name, *args, _cache_key=None, **kwargs):
         cache_key = _cache_key or self._generate_key(method_name, scraper_name, *args, **kwargs)
         now = time.time()
@@ -252,17 +293,15 @@ class CacheManager:
             if not isinstance(data, dict):
                 raise ValueError("cache entry is not an object")
 
-            stored_ttl = float(data.get("ttl", self.ttl))
-            if "home" in method_name.lower():
-                stored_ttl = min(stored_ttl, 600)
-            timestamp = float(data.get("timestamp", 0))
-            if now - timestamp > stored_ttl:
+            stored_ttl = self._policy_ttl(data.get("ttl", self.ttl), method_name)
+            timestamp = data.get("timestamp", 0)
+            if stored_ttl is None or self._entry_is_expired(now, timestamp, stored_ttl):
                 cache_file.unlink()
                 self._memory_delete(cache_key)
                 return None
 
             value = data.get("value")
-            self._memory_set(cache_key, timestamp + stored_ttl, value)
+            self._memory_set(cache_key, float(timestamp) + stored_ttl, value)
             return value
         except Exception:
             try:
@@ -313,9 +352,8 @@ class CacheManager:
                         data = self._deserialize_cache_blob(blob)
                         if not isinstance(data, dict):
                             raise ValueError("cache entry is not an object")
-                        stored_ttl = float(data.get("ttl", self.ttl))
-                        timestamp = float(data.get("timestamp", 0))
-                        if now - timestamp > stored_ttl:
+                        stored_ttl = self._policy_ttl(data.get("ttl", self.ttl), data.get("method", ""))
+                        if stored_ttl is None or self._entry_is_expired(now, data.get("timestamp", 0), stored_ttl):
                             path.unlink(missing_ok=True)
                             removed += 1
                     except Exception:
@@ -328,23 +366,35 @@ class CacheManager:
             return
         self._set_checked(method_name, scraper_name, value, *args, **kwargs)
 
-    def _set_checked(self, method_name, scraper_name, value, *args, _cache_key=None, **kwargs):
+    def _set_checked(
+        self,
+        method_name,
+        scraper_name,
+        value,
+        *args,
+        _cache_key=None,
+        _timestamp=None,
+        _ttl=None,
+        _update_memory=True,
+        **kwargs,
+    ):
         cache_key = _cache_key or self._generate_key(method_name, scraper_name, *args, **kwargs)
         cache_file = self._get_cache_file(cache_key)
+        now = time.time() if _timestamp is None else float(_timestamp)
+        actual_ttl = self._policy_ttl(self.ttl if _ttl is None else _ttl, method_name)
+        if actual_ttl is None or not math.isfinite(now):
+            return
         if cache_file is None:
-            now = time.time()
-            actual_ttl = min(self.ttl, 600) if "home" in method_name.lower() else self.ttl
-            self._memory_set(cache_key, now + actual_ttl, value)
+            if _update_memory:
+                self._memory_set(cache_key, now + actual_ttl, value)
+            return
+        if not _update_memory and self._memory_has_newer_value(cache_key, value, now + actual_ttl):
             return
         temp_file = cache_file.with_name(
             f"{cache_file.stem}.{os.getpid()}.{threading.get_ident()}.tmp"
         )
 
         try:
-            now = time.time()
-            actual_ttl = self.ttl
-            if "home" in method_name.lower():
-                actual_ttl = min(actual_ttl, 600)
             cache_data = {
                 "timestamp": now,
                 "ttl": actual_ttl,
@@ -352,7 +402,8 @@ class CacheManager:
                 "method": method_name,
                 "scraper": scraper_name,
             }
-            self._memory_set(cache_key, now + actual_ttl, value)
+            if _update_memory:
+                self._memory_set(cache_key, now + actual_ttl, value)
             if orjson is not None:
                 encoded = orjson.dumps(cache_data)
             else:
@@ -479,10 +530,18 @@ def cached(method_name=None, ttl_seconds=None, cache_empty=False):
                 except Exception:
                     pass
 
-                def _persist(_key=cache_key):
+                def _persist(_key=cache_key, _fetched_at=now, _fetched_ttl=actual):
                     try:
                         cache_manager._set_checked(
-                            cache_key_name, scraper_name, result, *args, _cache_key=_key, **kwargs
+                            cache_key_name,
+                            scraper_name,
+                            result,
+                            *args,
+                            _cache_key=_key,
+                            _timestamp=_fetched_at,
+                            _ttl=_fetched_ttl,
+                            _update_memory=False,
+                            **kwargs,
                         )
                     except Exception:
                         pass

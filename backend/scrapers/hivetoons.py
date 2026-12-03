@@ -11,6 +11,19 @@ from ._time_utils import append_release_label
 from ._genres import append_marker, first_nonempty, from_api_items, from_labeled_rows, from_ld_json, from_link_selectors
 
 
+def _json_object(response):
+    from ._comments import _raise_if_cloudflare
+
+    if response is None:
+        return None
+    _raise_if_cloudflare(response)
+    try:
+        payload = response.json()
+    except Exception:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
 class HiveToons:
 
     SITE_TAG = "hivetoons"
@@ -846,11 +859,39 @@ class HiveToons:
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._comments import guarded_page_comments
-        slug = str(manga_id or "").strip().strip("/")
-        if not slug:
+        from ._comments import guarded_page_comments, parse_post_ratings
+
+        slug = self._normalize_manga_id(manga_id)
+        if not slug or "/" in slug or ".." in slug:
             return {"supported": False, "comments": [], "has_more": False}
-        return guarded_page_comments(lambda: self._request("GET", f"{self.domain}/series/{slug}"), offset=offset, limit=limit)
+        fallback = lambda: guarded_page_comments(
+            lambda: self._request("GET", f"{self.domain}/series/{slug}"),
+            offset=offset,
+            limit=limit,
+            request=self._request,
+        )
+        api_root = getattr(self, "api_base", None) or self.API_BASE
+        post = _json_object(self._request(
+            "GET",
+            f"{api_root}/api/post",
+            params={"postSlug": slug},
+            headers={"Accept": "application/json", "Referer": f"{self.domain}/"},
+        ))
+        series = post.get("post") if isinstance(post, dict) else None
+        if not isinstance(series, dict) or series.get("reviewsEnabled") is False:
+            return fallback()
+        post_id = str(series.get("id") or "")
+        if not re.fullmatch(r"\d{1,12}", post_id):
+            return fallback()
+        listed = _json_object(self._request(
+            "GET",
+            f"{api_root}/api/posts/ratings",
+            params={"postID": post_id, "page": 1, "limit": 30, "sort": "most_helpful"},
+            headers={"Accept": "application/json", "Referer": f"{self.domain}/"},
+        ))
+        if not isinstance(listed, dict) or "ratings" not in listed:
+            raise RuntimeError("hive ratings failed")
+        return parse_post_ratings(listed, offset=offset, limit=limit)
 
 
 SCRAPER_CLASS = HiveToons

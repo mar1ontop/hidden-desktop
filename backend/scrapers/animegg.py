@@ -132,7 +132,8 @@ class AnimeGg(BaseHttpScraper):
         cache = self._series_document_cache
         lock = self._series_document_lock
 
-        while True:
+        waits = 0
+        while waits < 3:
             now = monotonic()
             with lock:
                 cached = cache.get(series_id)
@@ -152,6 +153,7 @@ class AnimeGg(BaseHttpScraper):
                     owns_request = False
 
             if not owns_request:
+                waits += 1
                 wait_for.wait(timeout=max(1.0, float(self.TIMEOUT) + 1.0))
                 continue
 
@@ -172,6 +174,8 @@ class AnimeGg(BaseHttpScraper):
                     signal = self._series_document_inflight.pop(series_id, None)
                     if signal is not None:
                         signal.set()
+
+        raise TimeoutError("AnimeGG series page did not finish loading.")
 
     def _get_series_soup(self, series_id: str):
         return make_soup(self._get_series_document(series_id))

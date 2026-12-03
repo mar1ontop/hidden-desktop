@@ -17,6 +17,9 @@ public sealed class EpisodePlayInfo
 
     public string? StreamUrl { get; init; }
 
+    public bool HasPlayableMedia =>
+        !string.IsNullOrWhiteSpace(StreamUrl) || !string.IsNullOrWhiteSpace(EmbedUrl);
+
 
     public string? StreamReferer { get; init; }
 

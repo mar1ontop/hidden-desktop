@@ -99,9 +99,10 @@
 
         <Style x:Key="ThemeAccentSwatchButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="32" />
-            <Setter Property="Height" Value="24" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,0,8,8" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Background" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
+            <Setter Property="Background" Value="{DynamicResource ThemeSurface202020Brush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder4A4A4ABrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Cursor" Value="Hand" />
@@ -110,10 +111,14 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Root"
+                                Width="32"
+                                Height="32"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4" />
+                                CornerRadius="16">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeText7A7A7ABrush}" />
@@ -153,13 +158,38 @@
             <Setter Property="Foreground" Value="{DynamicResource ThemeStatusErrorBrush}" />
         </Style>
 
-        <Style x:Key="ThemePresetButtonStyle"
-               TargetType="Button"
-               BasedOn="{StaticResource SharedDarkButtonStyle}">
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Padding" Value="10,6" />
+        <Style x:Key="ThemePreviewCardButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0,0,8,8" />
-            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ThemeAccentCircleButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="SettingsSectionDividerStyle" TargetType="Border">
@@ -478,45 +508,50 @@
 
                             <Border x:Name="ThemeSectionContent" Margin="0,10,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="Premade Themes" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="12" Margin="0,0,0,6" />
-                                    <WrapPanel x:Name="ThemePresetPanel" Margin="0,0,0,8">
+                                    <TextBlock Text="Theme" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                    <TextBlock Text="Each card is a preview of that theme. The ring shows the one in use."
+                                               Foreground="{DynamicResource ThemeText7A7A7ABrush}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,8" />
+                                    <WrapPanel x:Name="ThemePresetPanel" Margin="0,0,0,8" />
 
+                                    <TextBlock Text="Accent color" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,8" />
+                                    <WrapPanel x:Name="ThemeAccentSwatchPanel" Margin="0,0,0,4">
+                                        <Button x:Name="ThemeAccentPreview"
+                                                Style="{StaticResource ThemeAccentSwatchButtonStyle}"
+                                                ToolTip="Choose a custom accent color"
+                                                automation:AutomationProperties.Name="Theme accent color preview"
+                                                automation:AutomationProperties.HelpText="Open or close the accent color picker"
+                                                Click="OnThemeAccentPreviewClick">
+                                            <TextBlock x:Name="ThemeAccentPreviewGlyph"
+                                                       Text="+"
+                                                       FontSize="16"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource ThemeTextF2F2F2Brush}" />
+                                        </Button>
                                     </WrapPanel>
 
-                                    <Border Height="1" Margin="0,4,0,10" Background="{DynamicResource ThemeSurface141414Brush}" />
-
-                                    <TextBlock Text="Accent Color" Foreground="{DynamicResource ThemeTextA9A9A9Brush}" FontSize="12" Margin="0,0,0,4" />
-                                    <StackPanel Orientation="Horizontal">
+                                    <StackPanel x:Name="AccentColorWheelContainer" Visibility="Collapsed" Margin="0,4,0,0">
                                         <TextBox x:Name="ThemeAccentTextBox"
                                                  Style="{StaticResource SharedTextBoxStyle}"
                                                  Width="140"
-                                                 Margin="0,0,8,0"
+                                                 HorizontalAlignment="Left"
+                                                 Margin="0,0,0,8"
                                                  Text="#5F5F5F"
                                                  TextChanged="OnThemeAccentTextChanged"
                                                  LostFocus="OnThemeAccentLostFocus"
                                                  KeyDown="OnThemeAccentKeyDown"
                                                  automation:AutomationProperties.Name="Theme accent color hex" />
-                                        <Button x:Name="ThemeAccentPreview"
-                                                Style="{StaticResource ThemeAccentSwatchButtonStyle}"
-                                                ToolTip="Choose theme accent color"
-                                                automation:AutomationProperties.Name="Theme accent color preview"
-                                                automation:AutomationProperties.HelpText="Open or close the accent color picker"
-                                                Click="OnThemeAccentPreviewClick" />
-                                    </StackPanel>
-
-                                    <Grid x:Name="AccentColorWheelContainer" Visibility="Collapsed" Margin="0,10,0,0" HorizontalAlignment="Left">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <Grid Width="150" Height="150">
-                                            <Image x:Name="AccentColorWheelImage" Source="pack://application:,,,/Assets/color_wheel.png" 
-                                                   Width="150" Height="150" Cursor="Cross" 
+                                        <Grid Width="150" Height="150" HorizontalAlignment="Left">
+                                            <Image x:Name="AccentColorWheelImage" Source="pack://application:,,,/Assets/color_wheel.png"
+                                                   Width="150" Height="150" Cursor="Cross"
                                                    MouseDown="OnAccentColorWheelMouseDown" MouseMove="OnAccentColorWheelMouseMove" MouseUp="OnAccentColorWheelMouseUp" />
                                             <Canvas x:Name="AccentColorWheelCanvas" IsHitTestVisible="False" Width="150" Height="150">
                                                 <Ellipse x:Name="AccentColorWheelMarker" Width="8" Height="8" Stroke="{DynamicResource ThemeTextF2F2F2Brush}" StrokeThickness="1.5" Fill="Transparent" Margin="-4,-4,0,0" />
                                             </Canvas>
                                         </Grid>
-                                    </Grid>
+                                    </StackPanel>
                                     <TextBlock Text="Used for buttons, highlights, and interactive elements." Foreground="{DynamicResource ThemeText7A7A7ABrush}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
 
                                     <Border Style="{StaticResource SettingsSectionDividerStyle}" />

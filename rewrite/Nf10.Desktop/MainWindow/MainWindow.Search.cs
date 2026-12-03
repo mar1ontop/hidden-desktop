@@ -284,6 +284,14 @@ public partial class MainWindow
 
             var pendingRestart = _pendingSearchRestart;
             _pendingSearchRestart = false;
+            if (!pendingRestart
+                && thisLoadVersion == _loadVersion
+                && _isSearchModeActive
+                && IsLatestPanelShowingSkeletonRows())
+            {
+                ShowSearchResultsEmptyState(UiCopy.SearchEmptyTitle, UiCopy.SearchEmptyDetail(query));
+            }
+
             if (pendingRestart && thisLoadVersion == _loadVersion)
             {
                 _ = SearchAsync();
@@ -801,8 +809,10 @@ public partial class MainWindow
             }
         }
 
-        var searchComplete = !_searchInProgress ||
-                             (_searchTotalSources > 0 && _searchCompletedSources >= _searchTotalSources);
+        // Single-source search leaves _searchTotalSources at 0, so a zero-card snapshot is finished.
+        var searchComplete = !_searchInProgress
+                             || _searchTotalSources <= 0
+                             || _searchCompletedSources >= _searchTotalSources;
         if (cards.Count == 0 && searchComplete)
         {
             _searchHasRenderedResults = false;

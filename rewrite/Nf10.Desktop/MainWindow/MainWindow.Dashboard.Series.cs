@@ -2182,6 +2182,15 @@ private void SetLoadingState(bool loading)
             }
 
 
+            if (_latestItems.Count > 0 && !IsLatestPanelShowingSkeletonRows())
+
+            {
+
+                return;
+
+            }
+
+
             ShowSearchSkeletons();
 
         });
@@ -10302,6 +10311,7 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
             else
             {
                 var episodeOverlayShown = false;
+                using var resolveCts = new CancellationTokenSource(TimeSpan.FromSeconds(50));
                 try
                 {
                     var playbackEpisodeId = BuildEpisodePlayerSelectionId(site, episode.Id);
@@ -10310,9 +10320,9 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
                         details.Id,
                         playbackEpisodeId,
                         episode.Name,
-                        CancellationToken.None);
+                        resolveCts.Token);
 
-                    if (await Task.WhenAny(resolveTask, Task.Delay(350)) != resolveTask)
+                    if (await Task.WhenAny(resolveTask, Task.Delay(350, resolveCts.Token)) != resolveTask)
                     {
                         ShowSeriesLoadingOverlay(
                             episode.Name ?? "episode",
@@ -10321,7 +10331,17 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
                         episodeOverlayShown = true;
                     }
 
-                    play = await resolveTask;
+                    play = await resolveTask.WaitAsync(resolveCts.Token);
+                }
+                catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+                {
+                    AppLogger.Warn("anime.player", $"GetEpisodePlayInfo timed out site={site}");
+                    Nf10.Desktop.Controls.DarkMessageBox.Show(
+                        this,
+                        "Player Error",
+                        "This episode took too long to load. The provider may be unavailable.",
+                        "OK");
+                    return;
                 }
                 catch (Exception ex)
                 {
@@ -10343,9 +10363,7 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
                     }
                 }
 
-                if (string.IsNullOrWhiteSpace(play.PageUrl)
-                    && string.IsNullOrWhiteSpace(play.EmbedUrl)
-                    && string.IsNullOrWhiteSpace(play.StreamUrl))
+                if (!play.HasPlayableMedia)
                 {
                     Nf10.Desktop.Controls.DarkMessageBox.Show(
                         this,
@@ -10437,7 +10455,6 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
         if (string.Equals(normalizedSite, "aniwaves", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalizedSite, "aniwatch", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalizedSite, "kaa", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalizedSite, "animenosub", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalizedSite, "animeheaven", StringComparison.OrdinalIgnoreCase))
         {
             return id.Contains('|') ? id : id + "|" + serverId;

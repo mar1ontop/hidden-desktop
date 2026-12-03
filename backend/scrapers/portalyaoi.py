@@ -9,7 +9,7 @@ _CONTENT_NODE_RE = re.compile(r'data-content-node="([^"]+)"')
 
 class Portalyaoi(MadaraSiteScraper):
     SITE_TAG = "portalyaoi"
-    DOMAIN = "https://lerboyslove.com"
+    DOMAIN = "https://portalyaoi.com"
 
     @staticmethod
     def _decrypt_content_node(obf, key):

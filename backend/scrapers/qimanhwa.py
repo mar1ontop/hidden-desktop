@@ -10,6 +10,60 @@ from ._genres import append_marker, first_nonempty, from_api_items, from_labeled
 from ._time_utils import relative_time_label
 
 
+def parse_qimanhwa_comments(payload, replies_by_parent=None, offset: int = 0, limit: int = 30) -> dict:
+    """Map GET /api/v1/series/{slug}/comments. Replies come from GET /comments/{id}/replies."""
+    from ._comments import non_negative_likes, pack_comment_threads, _plain
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        return {"supported": False, "comments": [], "has_more": False}
+    replies_by_parent = replies_by_parent or {}
+    parents = []
+    for row in payload["data"]:
+        item = _qimanhwa_row(row, _plain, non_negative_likes)
+        if item is None or item.get("parent_id"):
+            continue
+        item["replies"] = []
+        for child in replies_by_parent.get(item["key"]) or []:
+            reply = _qimanhwa_row(child, _plain, non_negative_likes)
+            if reply is not None:
+                item["replies"].append(reply)
+        parents.append(item)
+    result = pack_comment_threads(parents, offset=offset, limit=limit, supported=True)
+    try:
+        current = int(payload.get("current") or 1)
+        total_pages = int(payload.get("totalPages") or 1)
+    except (TypeError, ValueError):
+        current, total_pages = 1, 1
+    if payload.get("next") or current < total_pages:
+        result["has_more"] = True
+    return result
+
+
+def _qimanhwa_row(row, plain, likes_of):
+    if not isinstance(row, dict) or row.get("deletedAt"):
+        return None
+    status = str(row.get("status") or "APPROVED").upper()
+    if status != "APPROVED":
+        return None
+    key = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("id") or ""))[:80]
+    text = plain(str(row.get("content") or ""))
+    if not key or not text:
+        return None
+    author = row.get("author") if isinstance(row.get("author"), dict) else {}
+    name = str(author.get("displayName") or author.get("username") or "")
+    name = re.sub(r"\s+", " ", name).strip()
+    parent_id = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("parentId") or ""))[:80]
+    return {
+        "key": key,
+        "author": (name or "Reader")[:80],
+        "text": text,
+        "likes": likes_of(row.get("upvotes")),
+        "replies": [],
+        "parent_id": parent_id,
+        "reply_count": row.get("replyCount") or 0,
+    }
+
+
 class QiManhwa:
     SITE_TAG = "qimanhwa"
 
@@ -67,7 +121,8 @@ class QiManhwa:
         return request_with_fallback(sessions, method, url, **kwargs)
 
     def _json_get(self, path_or_url, params=None):
-        url = path_or_url if path_or_url.startswith("http") else f"{self.api_base}{path_or_url}"
+        base = getattr(self, "api_base", "https://api.qimanga.com/api/v1")
+        url = path_or_url if path_or_url.startswith("http") else f"{base}{path_or_url}"
         try:
             resp = self._request("GET", url, params=params)
         except CloudflareBlockedError:
@@ -658,8 +713,60 @@ class QiManhwa:
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._comments import guarded_page_comments
-        slug = str(manga_id or "").strip().strip("/")
-        if not slug:
+        slug = self._normalize_series_slug(manga_id)
+        if not slug or "/" in slug or ".." in slug:
             return {"supported": False, "comments": [], "has_more": False}
-        return guarded_page_comments(lambda: self._request("GET", f"{self.domain}/series/{slug}"), offset=offset, limit=limit)
+        series = self._json_get(f"/series/{slug}")
+        if not isinstance(series, dict) or series.get("commentsEnabled") is not True:
+            return {"supported": False, "comments": [], "has_more": False}
+        collected = []
+        seen = set()
+        last = None
+        for page in range(1, 4):
+            payload = self._json_get(
+                f"/series/{slug}/comments",
+                params={"page": page, "perPage": 30, "sort": "top"},
+            )
+            rows = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(rows, list):
+                raise RuntimeError("qimanhwa comments failed")
+            last = payload
+            added = 0
+            for row in rows:
+                key = str(row.get("id") if isinstance(row, dict) else "")
+                if not key or key in seen:
+                    continue
+                seen.add(key)
+                collected.append(row)
+                added += 1
+            if added == 0 or len(collected) >= 30:
+                break
+            try:
+                current = int(payload.get("current") or page)
+                total_pages = int(payload.get("totalPages") or page)
+            except (TypeError, ValueError):
+                break
+            if not payload.get("next") and current >= total_pages:
+                break
+        merged = dict(last or {})
+        merged["data"] = collected
+        replies = {}
+        for row in collected:
+            if not isinstance(row, dict) or row.get("deletedAt"):
+                continue
+            if str(row.get("status") or "APPROVED").upper() != "APPROVED":
+                continue
+            try:
+                reply_count = int(row.get("replyCount") or 0)
+            except (TypeError, ValueError):
+                reply_count = 0
+            if reply_count <= 0:
+                continue
+            key = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("id") or ""))[:80]
+            if not key:
+                continue
+            child = self._json_get(f"/comments/{key}/replies", params={"sort": "oldest"})
+            child_rows = child.get("data") if isinstance(child, dict) else None
+            if isinstance(child_rows, list):
+                replies[key] = child_rows
+        return parse_qimanhwa_comments(merged, replies, offset=offset, limit=limit)

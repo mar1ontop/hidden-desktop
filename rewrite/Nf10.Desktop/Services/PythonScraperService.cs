@@ -1093,23 +1093,17 @@ public sealed class PythonScraperService : IScraperService, IDisposable
                 $"GetEpisodePlayInfo failed site={normalizedSite} series={seriesId} episode={episodeId} reason={ex.GetType().Name}");
         }
 
-        var fallbackBase = SiteNameHelper.GetBaseUrl(normalizedSite).TrimEnd('/');
-        var fallbackSlug = (episodeId ?? string.Empty).Trim().Trim('/');
-        var fallbackPage = ResolveEpisodePageUrl(fallbackBase, fallbackSlug);
-
         return new EpisodePlayInfo
         {
             Site = normalizedSite,
             SeriesId = seriesId ?? string.Empty,
             EpisodeId = episodeId ?? string.Empty,
             Title = string.IsNullOrWhiteSpace(episodeTitle) ? (episodeId ?? "Episode") : episodeTitle.Trim(),
-            PageUrl = fallbackPage,
+            PageUrl = string.Empty,
             EmbedUrl = null,
             StreamUrl = null,
-            StreamReferer = fallbackPage,
-
-            HasSubtitles = fallbackSlug.Contains("english-sub", StringComparison.OrdinalIgnoreCase)
-                           || fallbackSlug.Contains("subbed", StringComparison.OrdinalIgnoreCase),
+            StreamReferer = null,
+            HasSubtitles = false,
             SubtitleLanguage = "en",
         };
     }
@@ -1944,6 +1938,15 @@ public sealed class PythonScraperService : IScraperService, IDisposable
             {
                 throw new InvalidOperationException("Interactive scraper bridge is unavailable.");
             }
+
+            // ReadAsync on the bridge pipe does not always observe cancellation until the
+            // process exits. Kill the process this command started so a stalled scraper
+            // cannot hold the worker past the deadline.
+            var watchedProcess = worker.Process;
+            using var killHungBridge = bridgeToken.Register(static state =>
+            {
+                PythonProcessEnvironment.KillProcessTreeBestEffort(state as Process);
+            }, watchedProcess);
 
             var payload = new Dictionary<string, object?>(request, StringComparer.OrdinalIgnoreCase)
             {

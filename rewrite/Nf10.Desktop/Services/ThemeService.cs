@@ -1177,4 +1177,154 @@ public static class ThemeService
         _ => "#5F5F5F"
     };
 
+    public static readonly string[] AccentSwatches =
+    [
+        "#5F5F5F",
+        "#CBA6F7",
+        "#BD93F9",
+        "#A6E22E",
+        "#61AFEF",
+        "#7AA2F7",
+        "#268BD2",
+        "#FFC799",
+        "#EF5350",
+        "#55AA55",
+    ];
+
+    public readonly record struct ThemePreviewColors(string Background, string Surface, string Accent, string Text);
+
+    public static ThemePreviewColors GetPreviewColors(string? preset)
+    {
+        var key = string.IsNullOrWhiteSpace(preset) ? "default" : preset.Trim();
+        if (IsBuiltInPreset(key))
+        {
+            return FromPalette(PaletteOrDefault(key), GetRecommendedAccent(key));
+        }
+
+        if (string.Equals(key, "custom", StringComparison.OrdinalIgnoreCase))
+        {
+            var preferences = UserPreferencesService.Instance;
+            var palette = GenerateCustomPalette(preferences.CustomThemeHue, preferences.CustomThemeSaturation);
+            var accent = string.IsNullOrWhiteSpace(preferences.AccentColor)
+                ? "#5F5F5F"
+                : preferences.AccentColor;
+            return FromPalette(palette, accent);
+        }
+
+        var saved = UserPreferencesService.Instance.SavedThemes?
+            .FirstOrDefault(theme => string.Equals(theme.Name, key, StringComparison.OrdinalIgnoreCase));
+        if (saved is not null)
+        {
+            var palette = GenerateCustomPalette(saved.Hue, saved.Saturation);
+            var accent = string.IsNullOrWhiteSpace(saved.AccentColor) ? "#5F5F5F" : saved.AccentColor;
+            return FromPalette(palette, accent);
+        }
+
+        return FromPalette(PaletteOrDefault(key), GetRecommendedAccent(key));
+    }
+
+    public static IReadOnlyList<string> AccentChoices(string? current)
+    {
+        var choices = new List<string>();
+        AddAccentChoice(choices, current);
+        foreach (var swatch in AccentSwatches)
+        {
+            AddAccentChoice(choices, swatch);
+        }
+
+        foreach (var theme in UserPreferencesService.Instance.SavedThemes)
+        {
+            AddAccentChoice(choices, theme.AccentColor);
+        }
+
+        return choices;
+    }
+
+    private static void AddAccentChoice(List<string> choices, string? value)
+    {
+        if (!TryAcceptAccent(value, null, out var normalized))
+        {
+            return;
+        }
+
+        if (!choices.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+        {
+            choices.Add(normalized);
+        }
+    }
+
+    public static bool TryNormalizeHex(string? text, out string hex)
+    {
+        hex = string.Empty;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var value = text.Trim();
+        if (value[0] == '#')
+        {
+            value = value[1..];
+        }
+
+        if (value.Length is not 6 and not 8)
+        {
+            return false;
+        }
+
+        foreach (var character in value)
+        {
+            var isDigit = character is >= '0' and <= '9';
+            var isLower = character is >= 'a' and <= 'f';
+            var isUpper = character is >= 'A' and <= 'F';
+            if (!isDigit && !isLower && !isUpper)
+            {
+                return false;
+            }
+        }
+
+        hex = "#" + value.ToUpperInvariant();
+        return true;
+    }
+
+    public static bool TryAcceptAccent(string? text, string? previousAccent, out string accent)
+    {
+        if (TryNormalizeHex(text, out var normalized) && normalized.Length == 7)
+        {
+            accent = normalized;
+            return true;
+        }
+
+        accent = TryNormalizeHex(previousAccent, out var previous) && previous.Length == 7
+            ? previous
+            : "#5F5F5F";
+        return false;
+    }
+
+    private static Dictionary<string, string> PaletteOrDefault(string preset)
+    {
+        lock (_paletteLock)
+        {
+            if (_presets.TryGetValue(preset, out var palette))
+            {
+                return palette;
+            }
+
+            return _presets["default"];
+        }
+    }
+
+    private static ThemePreviewColors FromPalette(Dictionary<string, string> palette, string accent)
+    {
+        string Pick(string key, string fallback) =>
+            palette.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : fallback;
+
+        var safeAccent = TryNormalizeHex(accent, out var normalized) ? normalized : "#5F5F5F";
+        return new ThemePreviewColors(
+            Pick("ThemePrimaryBlackColor", "#0A0A0A"),
+            Pick("ThemeSurface202020Color", "#202020"),
+            safeAccent,
+            Pick("ThemeTextF2F2F2Color", "#F2F2F2"));
+    }
+
 }

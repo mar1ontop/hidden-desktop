@@ -7,6 +7,19 @@ from ._errors import CloudflareBlockedError
 from ._http import make_soup, response_text
 
 
+def _json_object(response):
+    from ._comments import _raise_if_cloudflare
+
+    if response is None:
+        return None
+    _raise_if_cloudflare(response)
+    try:
+        payload = response.json()
+    except Exception:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
 class VortexScans(BaseHttpScraper):
     SITE_TAG = "vortexscans"
     BASE_URL = "https://vortexscans.org"
@@ -181,11 +194,35 @@ class VortexScans(BaseHttpScraper):
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._comments import guarded_page_comments
+        from ._comments import guarded_page_comments, parse_post_ratings
+
         slug = str(manga_id or "").strip().strip("/")
-        if not slug:
+        if not slug or "/" in slug or ".." in slug:
             return {"supported": False, "comments": [], "has_more": False}
-        return guarded_page_comments(lambda: self._get_soup(f"/series/{slug}"), offset=offset, limit=limit)
+        fallback = lambda: guarded_page_comments(
+            lambda: self._get_soup(f"/series/{slug}"),
+            offset=offset,
+            limit=limit,
+        )
+        post = _json_object(self._get(
+            "https://api.vortexscans.org/api/post",
+            params={"postSlug": slug},
+            headers={"Accept": "application/json", "Referer": f"{self.BASE_URL}/"},
+        ))
+        series = post.get("post") if isinstance(post, dict) else None
+        if not isinstance(series, dict) or series.get("reviewsEnabled") is False:
+            return fallback()
+        post_id = str(series.get("id") or "")
+        if not re.fullmatch(r"\d{1,12}", post_id):
+            return fallback()
+        listed = _json_object(self._get(
+            "https://api.vortexscans.org/api/posts/ratings",
+            params={"postID": post_id, "page": 1, "limit": 30, "sort": "most_helpful"},
+            headers={"Accept": "application/json", "Referer": f"{self.BASE_URL}/"},
+        ))
+        if not isinstance(listed, dict) or "ratings" not in listed:
+            raise RuntimeError("vortex ratings failed")
+        return parse_post_ratings(listed, offset=offset, limit=limit)
 
 
 SCRAPER_CLASS = VortexScans

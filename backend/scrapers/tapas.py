@@ -21,6 +21,7 @@ _TAPAS_CDN_IMG_RE = re.compile(
     r'https://us-[a-z]\.tapas\.io/[^\s"\'<>\\]+\.(?:png|jpe?g|webp)',
     re.I,
 )
+_TAPAS_COMMENT_KEY_RE = re.compile(r"^top-comment-(\d{1,20})$")
 
 
 class Tapas:
@@ -475,11 +476,62 @@ class Tapas:
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._comments import guarded_page_comments
+        from ._comments import _raise_if_cloudflare
+
         slug = str(manga_id or "").strip().strip("/")
         if not slug:
             return {"supported": False, "comments": [], "has_more": False}
-        return guarded_page_comments(lambda: self._get_html(f"/series/{slug}/info"), offset=offset, limit=limit)
+        try:
+            html = self._get_html(f"/series/{slug}")
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            return {"supported": False, "comments": [], "has_more": False}
+        _raise_if_cloudflare(html)
+        return parse_tapas_comments(html, offset=offset, limit=limit)
+
+
+def parse_tapas_comments(html, offset=0, limit=30):
+    """Map the top comment the series page already renders. Ignore comment templates."""
+    from ._comments import _plain, pack_comment_threads
+    from ._http import make_soup
+
+    if not isinstance(html, str) or not html.strip():
+        return {"supported": False, "comments": [], "has_more": False}
+    soup = make_soup(html)
+    section = soup.select_one(".viewer-section--comment")
+    if section is None:
+        return {"supported": False, "comments": [], "has_more": False}
+    parents = []
+    for node in section.select("[id^=top-comment-]"):
+        match = _TAPAS_COMMENT_KEY_RE.fullmatch(str(node.get("id") or ""))
+        if not match:
+            continue
+        body = node.select_one("p.text")
+        text = _plain(body.get_text(" ", strip=True) if body is not None else "")
+        if not text:
+            continue
+        author_node = node.select_one(".name")
+        author = _plain(author_node.get_text(" ", strip=True) if author_node is not None else "")
+        like_node = node.select_one(".js-like-cnt")
+        parents.append({
+            "key": match.group(1),
+            "author": (author or "Reader")[:80],
+            "text": text,
+            "likes": _tapas_likes(like_node.get_text(" ", strip=True) if like_node is not None else ""),
+            "replies": [],
+        })
+    return pack_comment_threads(parents, offset=offset, limit=limit, supported=True)
+
+
+def _tapas_likes(value) -> int:
+    raw = str(value or "").strip()
+    if raw.startswith("-"):
+        return 0
+    match = re.search(r"\d+", raw)
+    if not match:
+        return 0
+    return min(1_000_000, int(match.group(0)))
 
 
 SCRAPER_CLASS = Tapas

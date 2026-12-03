@@ -3,7 +3,7 @@ from ._madara_site import MadaraSiteScraper
 
 class Laviniafansub(MadaraSiteScraper):
     SITE_TAG = "laviniafansub"
-    DOMAIN = "https://laviniafansub.shop"
+    DOMAIN = "https://laviniafansub.my"
 
 
 SCRAPER_CLASS = Laviniafansub

@@ -1,6 +1,7 @@
 import base64
 import gzip
 import http.client
+import io
 import ipaddress
 import re
 import socket
@@ -54,6 +55,9 @@ NON_CONTENT_IMAGE_SKIP = (
 _MANGA_ROOT_HREF_RE = re.compile(r"(?:https?://[^/]+)?/manga/([^/]+)/?$", re.I)
 _SSRF_DNS_CACHE_TTL_SECONDS = 20.0
 _SSRF_DNS_CACHE_MAX_ENTRIES = 256
+# getaddrinfo ignores the socket timeout on Windows. A stalled nameserver must not
+# outlive the call that is waiting to decide whether a URL is safe to request.
+_SSRF_DNS_LOOKUP_SECONDS = 5.0
 _SSRF_DNS_CACHE: OrderedDict[str, tuple[float, bool]] = OrderedDict()
 _SSRF_DNS_CACHE_LOCK = threading.Lock()
 
@@ -74,6 +78,22 @@ class _PinnedHttpsConnection(http.client.HTTPSConnection):
         )
 
 
+_MAX_PINNED_RESPONSE_BYTES = 12 * 1024 * 1024
+
+
+def _read_limited_bytes(read, max_bytes: int) -> bytes:
+    chunks = []
+    total = 0
+    limit = max(0, int(max_bytes)) + 1
+    while total < limit:
+        chunk = read(min(65536, limit - total))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b"".join(chunks)
+
+
 class _PinnedHttpResponse:
     def __init__(self, connection, response, url: str):
         self._connection = connection
@@ -83,23 +103,20 @@ class _PinnedHttpResponse:
         self.url = url
         self._content = None
 
-    @property
-    def content(self):
+    def _load_content(self) -> bytes:
         if self._content is None:
-            self._content = self._response.read()
+            self._content = _read_limited_bytes(self._response.read, _MAX_PINNED_RESPONSE_BYTES)
         return self._content
 
-    def iter_content(self, chunk_size: int = 64 * 1024):
-        if self._content is not None:
-            for offset in range(0, len(self._content), chunk_size):
-                yield self._content[offset:offset + chunk_size]
-            return
+    @property
+    def content(self):
+        return self._load_content()
 
-        while True:
-            chunk = self._response.read(chunk_size)
-            if not chunk:
-                return
-            yield chunk
+    def iter_content(self, chunk_size: int = 64 * 1024):
+        body = self._load_content()
+        step = max(1, int(chunk_size or 65536))
+        for offset in range(0, len(body), step):
+            yield body[offset:offset + step]
 
     def close(self):
         try:
@@ -327,6 +344,25 @@ def is_blocked_literal_url(url: str) -> bool:
         return False
 
 
+def _getaddrinfo_bounded(hostname: str, timeout: float = _SSRF_DNS_LOOKUP_SECONDS):
+    outcome: dict = {}
+
+    def resolve() -> None:
+        try:
+            outcome["infos"] = socket.getaddrinfo(hostname, None)
+        except Exception as exc:
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=resolve, name="nf10-ssrf-dns", daemon=True)
+    worker.start()
+    worker.join(max(0.1, float(timeout or _SSRF_DNS_LOOKUP_SECONDS)))
+    if worker.is_alive():
+        raise TimeoutError("dns lookup timed out")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("infos") or []
+
+
 def _resolve_public_host_ips(hostname: str) -> list[str]:
     host = (hostname or "").strip().strip("[]")
     if not host:
@@ -339,7 +375,7 @@ def _resolve_public_host_ips(hostname: str) -> list[str]:
         pass
 
     try:
-        infos = socket.getaddrinfo(host, None)
+        infos = _getaddrinfo_bounded(host)
     except Exception:
         return []
 
@@ -459,7 +495,7 @@ def is_ssrf_blocked_url(url: str, *, strict_dns: bool = True) -> bool:
 
     blocked = True
     try:
-        infos = socket.getaddrinfo(hostname, None)
+        infos = _getaddrinfo_bounded(hostname)
         if infos:
             blocked = False
             for info in infos:
@@ -507,6 +543,25 @@ def make_soup(markup, features: str | None = None, parse_only=None):
     return BeautifulSoup(markup or "", features or _SOUP_PARSER, parse_only=parse_only)
 
 
+def _gzip_decompress_capped(raw: bytes, max_bytes: int):
+    limit = max(0, int(max_bytes)) + 1
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as handle:
+            chunks = []
+            total = 0
+            while total < limit:
+                chunk = handle.read(min(65536, limit - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            if total > max_bytes:
+                return None
+            return b"".join(chunks)
+    except Exception:
+        return None
+
+
 def response_text(resp) -> str:
     if resp is None:
         return ""
@@ -516,7 +571,10 @@ def response_text(resp) -> str:
             if len(raw) > _MAX_PAGE_BODY_BYTES:
                 return ""
             if raw[:2] == b"\x1f\x8b":
-                raw = gzip.decompress(raw)
+                inflated = _gzip_decompress_capped(bytes(raw), _MAX_PAGE_BODY_BYTES)
+                if inflated is None:
+                    return ""
+                raw = inflated
             text = bytes(raw).decode("utf-8", errors="replace")
             if len(text) > _MAX_PAGE_BODY_BYTES:
                 return ""
@@ -670,7 +728,13 @@ def _read_image_body_capped(resp, max_bytes: int = _MAX_IMAGE_BODY_BYTES):
                         return None
                 return bytes(buf)
             except Exception:
-                pass
+                # The capped stream already failed. Falling through to resp.content
+                # reads the rest of the body with no limit.
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+                return None
 
         data = getattr(resp, "content", None)
         if data is None:
