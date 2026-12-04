@@ -110,12 +110,9 @@ internal static class SiteNameHelper
         "readnovelfull",
         "novelbuddyme",
         "freewebnovel",
-        "wuxiaspot",
-        "wuxiabox",
         "fanmtl",
         "gravitytales",
-        "babelnovel",
-        "storiesonlinenet",
+        "novelfire",
         // Anime (video) sources ΓÇö filtered by AppMediaMode.Anime
         "nineanimeme",
         "animegg",
@@ -124,6 +121,9 @@ internal static class SiteNameHelper
         "kaa",
         "animekai",
         "animeheaven",
+        "anikoto",
+        "justanime",
+        "anivault",
     ];
 
     /// <summary>Sites that serve video episodes (anime mode), not manga pages.</summary>
@@ -136,6 +136,9 @@ internal static class SiteNameHelper
         "kaa",
         "animekai",
         "animeheaven",
+        "anikoto",
+        "justanime",
+        "anivault",
     ];
 
     private static readonly HashSet<string> BuiltInSupportedSiteSet = new(BuiltInSupportedSites, StringComparer.OrdinalIgnoreCase);
@@ -147,12 +150,9 @@ internal static class SiteNameHelper
         "readnovelfull",
         "novelbuddyme",
         "freewebnovel",
-        "wuxiaspot",
-        "wuxiabox",
         "fanmtl",
         "gravitytales",
-        "babelnovel",
-        "storiesonlinenet",
+        "novelfire",
     ];
 
     private static readonly HashSet<string> LightNovelSiteSet = new(LightNovelSites, StringComparer.OrdinalIgnoreCase);
@@ -310,6 +310,12 @@ internal static class SiteNameHelper
         ["anime nosub"] = "animekai",
         ["animeheaven.me"] = "animeheaven",
         ["anime heaven"] = "animeheaven",
+        ["anikototv.bz"] = "anikoto",
+        ["anikoto.site"] = "anikoto",
+        ["justanime.to"] = "justanime",
+        ["anivault.bz"] = "anivault",
+        ["anivault.tv"] = "anivault",
+        ["novelfire.net"] = "novelfire",
     };
 
     internal static bool IsSupportedSite(string? site)
@@ -397,7 +403,7 @@ internal static class SiteNameHelper
         "allmanga", "bbato", "manhwahub", "omegascans", "manhwaraw", "coffeemanga",
         "mangafox", "mangahere", "boxmanhwa", "truemanga", "dynastyscans",
         "mangabat", "mangadistrict", "mangago", "mangakakalot", "manganato",
-        "mangaread", "reapertrans", "tapas", "toonily", "vyvymanga", "storiesonlinenet",
+        "mangaread", "reapertrans", "tapas", "toonily", "vyvymanga",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     internal static bool IsAdultSource(string? site)
@@ -500,6 +506,9 @@ internal static class SiteNameHelper
         ("animegg", ["animegg"]),
         ("kaa", ["kickassanime", "kaa.lt"]),
         ("animeheaven", ["animeheaven"]),
+        ("anikoto", ["anikoto"]),
+        ("justanime", ["justanime"]),
+        ("anivault", ["anivault"]),
     ];
 
     internal static string NormalizeLooseTag(string? site)
@@ -660,6 +669,10 @@ internal static class SiteNameHelper
         ["kaa"] = "KickAssAnime",
         ["animenosub"] = "AnimeNoSub",
         ["animeheaven"] = "AnimeHeaven",
+        ["anikoto"] = "Anikoto",
+        ["justanime"] = "JustAnime",
+        ["anivault"] = "AniVault",
+        ["novelfire"] = "NovelFire",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     internal static string FormatDisplayName(string? site)

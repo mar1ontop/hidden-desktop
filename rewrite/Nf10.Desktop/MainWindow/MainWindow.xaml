@@ -338,38 +338,24 @@
             <Setter Property="Margin" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="{DynamicResource ThemeSurface141414Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder292929Brush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{DynamicResource ThemeTextA9A9A9Brush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="Root"
-                                CornerRadius="12"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
+                                Background="Transparent"
+                                BorderThickness="0">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface161616Brush}" />
-                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder333333Brush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource ThemeAccentBrush}" />
+                                <Setter TargetName="Root" Property="Opacity" Value="0.72" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface101010Brush}" />
-                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder3A3A3ABrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource ThemeSurface202020Brush}" />
-                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource ThemeAccentBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ThemeBorder5F5F5FBrush}" />
+                                <Setter TargetName="Root" Property="Opacity" Value="0.55" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Root" Property="Opacity" Value="0.55" />

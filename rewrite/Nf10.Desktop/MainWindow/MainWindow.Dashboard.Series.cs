@@ -10459,10 +10459,7 @@ private async Task PopulateSeriesViewAsync(MangaDetails details, IReadOnlyList<C
         var serverId = _activeSeriesEpisodePlayerId;
 
         var normalizedSite = NormalizeSiteTag(site);
-        if (string.Equals(normalizedSite, "aniwaves", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalizedSite, "aniwatch", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalizedSite, "kaa", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalizedSite, "animeheaven", StringComparison.OrdinalIgnoreCase))
+        if (AnimePlayerWindow.UsesPipeServerSelection(normalizedSite))
         {
             return id.Contains('|') ? id : id + "|" + serverId;
         }

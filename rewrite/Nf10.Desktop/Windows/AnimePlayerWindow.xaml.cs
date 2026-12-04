@@ -169,6 +169,17 @@ public partial class AnimePlayerWindow : Window
         "kaa.lt", "krussdomi.com", "hls.krussdomi.com", "subst.krussdomi.com", "bl.krussdomi.com",
         "animenosub.to", "bysesayeveum.com", "r66nv9ed.com", "nova.upn.one", "vidmoly.net",
         "animeheaven.me", "cc.animeheaven.me", "ct.animeheaven.me", "ck.animeheaven.me", "rk.animeheaven.me",
+        "anikototv.bz", "www.anikototv.bz",
+        "vidtube.site", "www.vidtube.site",
+        "justanime.to", "www.justanime.to", "core.justanime.to",
+        "px.roburnt10.store",
+        "anivault.bz", "www.anivault.bz", "lite.anivault.bz", "anivault.tv",
+        "strm.cx",
+        "lightmisthazel.top",
+        "brightlight40.top",
+        "windsummercomet.top",
+        "owlwindcove92.top",
+        "ferncove.top",
         OfflineVirtualHost,
     };
 
@@ -215,6 +226,16 @@ public partial class AnimePlayerWindow : Window
         "kaa.lt", "krussdomi.com",
         "animenosub.to", "bysesayeveum.com", "nova.upn.one",
         "animeheaven.me", "cc.animeheaven.me", "ct.animeheaven.me", "ck.animeheaven.me", "rk.animeheaven.me",
+        "anikototv.bz",
+        "vidtube.site",
+        "justanime.to", "core.justanime.to",
+        "px.roburnt10.store",
+        "anivault.bz", "anivault.tv", "strm.cx",
+        "lightmisthazel.top",
+        "brightlight40.top",
+        "windsummercomet.top",
+        "owlwindcove92.top",
+        "ferncove.top",
     ];
 
 
@@ -238,7 +259,7 @@ public partial class AnimePlayerWindow : Window
         "notif", "popunder", "onclicka", "adex", "adcolony", "pubmatic",
         "openx", "rubiconproject", "criteo", "moatads", "amazon-adsystem",
         "zedo", "revcontent", "adblade", "bidvertiser", "smartadserver",
-        "adcash", "clicksor", "infolinks", "media.net", "yandex.ru/ads",
+        "adcash", "acscdn.com", "clicksor", "infolinks", "media.net", "yandex.ru/ads",
         "yandexadexchange", "betweendigital", "adkernel", "adthrive",
         "browser-update", "fingerprint", "fraud", "clickaine", "trafficstars",
         "richads", "galaksion", "evadav",
@@ -246,6 +267,7 @@ public partial class AnimePlayerWindow : Window
         "topcreativeformat", "onclickprediction", "highcpmgate", "delivery-engine",
         "syndication", "sprout-ad", "ad-delivery", "adserverplus",
         "track.", "tracker.", "pixel.", "beacon.",
+        "dvwztnx4ab3fl.cloudfront.net",
     ];
 
 
@@ -332,13 +354,22 @@ public partial class AnimePlayerWindow : Window
         return Regex.IsMatch(normalized, @"^[a-z][a-z0-9_-]{0,23}$") ? normalized : "auto";
     }
 
+    internal static bool UsesPipeServerSelection(string? site)
+    {
+        var tag = (site ?? string.Empty).Trim();
+        return tag.Equals("aniwaves", StringComparison.OrdinalIgnoreCase)
+            || tag.Equals("aniwatch", StringComparison.OrdinalIgnoreCase)
+            || tag.Equals("kaa", StringComparison.OrdinalIgnoreCase)
+            || tag.Equals("animeheaven", StringComparison.OrdinalIgnoreCase)
+            || tag.Equals("anikoto", StringComparison.OrdinalIgnoreCase)
+            || tag.Equals("justanime", StringComparison.OrdinalIgnoreCase)
+            || tag.Equals("anivault", StringComparison.OrdinalIgnoreCase);
+    }
+
     private string BuildPreferredPlayerEpisodeId(string? episodeId)
     {
         var id = (episodeId ?? string.Empty).Trim();
-        var usesPipeServer = string.Equals(_site, "aniwaves", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(_site, "aniwatch", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(_site, "kaa", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(_site, "animeheaven", StringComparison.OrdinalIgnoreCase);
+        var usesPipeServer = UsesPipeServerSelection(_site);
 
         if (string.Equals(_preferredPlayerId, "auto", StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(id)
@@ -1376,6 +1407,34 @@ public partial class AnimePlayerWindow : Window
             || uri.IdnHost.EndsWith(".1anime.site", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static bool SharesPlaybackStreamHost(string? candidate, string? streamUrl)
+    {
+        if (!Uri.TryCreate(candidate?.Trim(), UriKind.Absolute, out var request)
+            || !Uri.TryCreate(streamUrl?.Trim(), UriKind.Absolute, out var stream))
+        {
+            return false;
+        }
+
+        return string.Equals(request.IdnHost, stream.IdnHost, StringComparison.OrdinalIgnoreCase)
+            && request.Port == stream.Port;
+    }
+
+    internal static bool ShouldProxyStrmPlayback(bool isEmbedMode, string? requestUrl, string? streamUrl, string? mediaReferer)
+    {
+        if (isEmbedMode || !SharesPlaybackStreamHost(requestUrl, streamUrl))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(mediaReferer?.Trim(), UriKind.Absolute, out var referer))
+        {
+            return false;
+        }
+
+        return string.Equals(referer.IdnHost, "strm.cx", StringComparison.OrdinalIgnoreCase)
+            || referer.IdnHost.EndsWith(".strm.cx", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string? FirstSafeHttpUrl(params string?[] values)
     {
         foreach (var value in values)
@@ -1732,20 +1791,16 @@ public partial class AnimePlayerWindow : Window
                 AppLogger.Debug("anime.player.embed", $"Blocked embed subresource target={DescribeExternalUrl(uri)}");
                 e.Response = _core!.Environment.CreateWebResourceResponse(
                     null, 204, "Blocked", "Content-Type: text/plain\r\n");
-                if (_isEmbedMode && IsKnownUnsafeEmbedRedirectUrl(uri))
-                {
-                    RejectUnsafeEmbeddedProvider(uri);
-                }
                 return;
             }
-
 
             if (ShouldLetEmbedPlayerOwnMediaRequests(_isEmbedMode))
             {
                 return;
             }
 
-            if (ShouldProxyDirectMediaWithoutFetchMetadata(uri, ctx))
+            if (ShouldProxyDirectMediaWithoutFetchMetadata(uri, ctx)
+                || ShouldProxyStrmPlayback(_isEmbedMode, uri, _play.StreamUrl, _mediaReferer))
             {
                 var deferral = e.GetDeferral();
                 _ = ProxyDirectMediaRequestAsync(e, deferral, uri);
@@ -1758,7 +1813,10 @@ public partial class AnimePlayerWindow : Window
                 && !IsTrustedHlsLibraryUrl(uri)
                 && IsSafeExternalNavigationUrl(uri);
 
-            if ((ShouldAttachMediaHeaders(uri, ctx) || IsCurrentDirectMediaRequest(uri, ctx) || isCleanPlayerMediaRequest)
+            if ((ShouldAttachMediaHeaders(uri, ctx)
+                    || IsCurrentDirectMediaRequest(uri, ctx)
+                    || isCleanPlayerMediaRequest
+                    || (!_isEmbedMode && SharesPlaybackStreamHost(uri, _play.StreamUrl)))
                 && e.Request is not null)
             {
                 try
@@ -1831,6 +1889,10 @@ public partial class AnimePlayerWindow : Window
             if (!string.IsNullOrWhiteSpace(reqReferer))
             {
                 request.Headers.TryAddWithoutValidation("Referer", reqReferer);
+                if (Uri.TryCreate(reqReferer, UriKind.Absolute, out var refererUri))
+                {
+                    request.Headers.TryAddWithoutValidation("Origin", refererUri.GetLeftPart(UriPartial.Authority));
+                }
             }
 
             request.Headers.TryAddWithoutValidation(
@@ -1859,8 +1921,17 @@ public partial class AnimePlayerWindow : Window
                 return;
             }
 
-            var headerLines = new List<string>();
-            if (response.Content.Headers.ContentType is { } contentType)
+            var headerLines = new List<string> { "Access-Control-Allow-Origin: *" };
+            var disguisedSegment = Uri.TryCreate(uri, UriKind.Absolute, out var mediaUri)
+                && (mediaUri.AbsolutePath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+                    || mediaUri.AbsolutePath.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+                    || mediaUri.AbsolutePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                    || mediaUri.AbsolutePath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase));
+            if (disguisedSegment)
+            {
+                headerLines.Add("Content-Type: video/mp2t");
+            }
+            else if (response.Content.Headers.ContentType is { } contentType)
             {
                 headerLines.Add($"Content-Type: {contentType}");
             }
