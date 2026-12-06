@@ -50,7 +50,7 @@ class AnimeHeaven(BaseHttpScraper):
         host = parsed.hostname.lower().rstrip(".")
         if not (host == "animeheaven.me" or host.endswith(".animeheaven.me")):
             return ""
-        if is_blocked_literal_url(raw) or is_ssrf_blocked_url(raw, strict_dns=False):
+        if is_blocked_literal_url(raw) or is_ssrf_blocked_url(raw):
             return ""
         return raw
 

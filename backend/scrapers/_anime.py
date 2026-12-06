@@ -41,7 +41,6 @@ def safe_external_url(
     value: object,
     *,
     is_blocked: Callable[..., bool] | None = None,
-    strict_dns: bool | None = None,
     check_literal: bool = False,
 ) -> str:
     """Validate an external HTTP(S) URL against SSRF and literal IP blocks."""
@@ -56,11 +55,7 @@ def safe_external_url(
     if check_literal and is_blocked_literal_url(raw):
         return ""
     checker = is_blocked or is_ssrf_blocked_url
-    try:
-        blocked = checker(raw, strict_dns=strict_dns) if strict_dns is not None else checker(raw)
-    except TypeError:
-        blocked = checker(raw)
-    return "" if blocked else raw
+    return "" if checker(raw) else raw
 
 
 def decode_base64_html(encoded: object) -> str:

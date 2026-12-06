@@ -15,7 +15,6 @@ namespace Nf10.Desktop.Services;
 
 public sealed class PythonScraperService : IScraperService, IDisposable
 {
-    private static readonly Regex ChapterTitleRegex = new("^chapter\\s+\\d", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex ChapterLabelInTitleRegex = new(
         @"(?:^|[\s|\-–—])(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?(?:\s*(?:v|vol\.?)\s*\d+)?[^\|]*)$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -4616,7 +4615,7 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         var id = card.ResolveId();
         var title = card.ResolveTitle();
 
-        if (string.IsNullOrWhiteSpace(title) || ChapterTitleRegex.IsMatch(title))
+        if (string.IsNullOrWhiteSpace(title) || BridgeCardHeuristics.LooksLikeChapterTitle(title))
         {
             title = HumanizeId(id);
         }

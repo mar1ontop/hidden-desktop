@@ -60,7 +60,6 @@ class Kaa(BaseHttpScraper):
         return safe_external_url(
             value,
             is_blocked=is_ssrf_blocked_url,
-            strict_dns=False,
             check_literal=True,
         )
 
@@ -76,7 +75,7 @@ class Kaa(BaseHttpScraper):
 
     def _post_json(self, path: str, payload: dict):
         url = self._full_url(path)
-        if not url or is_blocked_literal_url(url) or is_ssrf_blocked_url(url, strict_dns=False):
+        if not url or is_blocked_literal_url(url) or is_ssrf_blocked_url(url):
             raise SsrfBlockedError("internal or invalid host blocked")
         resp = self.session.post(
             url,

@@ -55,7 +55,7 @@ class BaseHttpScraper:
 
     def _get(self, path: str, **kwargs):
         url = self._full_url(path)
-        if not url or _http.is_blocked_literal_url(url) or _http.is_ssrf_blocked_url(url, strict_dns=False):
+        if not url or _http.is_blocked_literal_url(url) or _http.is_ssrf_blocked_url(url):
             raise SsrfBlockedError("internal or invalid host blocked")
         kwargs.setdefault("timeout", getattr(self, "TIMEOUT", _http.TimeoutPolicy.PAGE_FETCH_SECONDS))
         kwargs.pop("allow_redirects", None)
@@ -75,7 +75,7 @@ class BaseHttpScraper:
             if not location:
                 return resp
             current = urljoin(current, location)
-            if _http.is_blocked_literal_url(current) or _http.is_ssrf_blocked_url(current, strict_dns=False):
+            if _http.is_blocked_literal_url(current) or _http.is_ssrf_blocked_url(current):
                 raise SsrfBlockedError("redirect to internal or invalid host blocked")
         raise requests.TooManyRedirects(f"Exceeded {self._MAX_REDIRECT_HOPS} redirects for {url}")
 

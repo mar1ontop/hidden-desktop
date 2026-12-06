@@ -153,31 +153,7 @@ public static class ScraperBridgeJson
         try
         {
             using var doc = JsonDocument.Parse(normalized, DocumentOptions);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return false;
-            }
-
-            if (root.TryGetProperty("errorCode", out var codeNode) && codeNode.ValueKind == JsonValueKind.String)
-            {
-                errorCode = codeNode.GetString();
-            }
-            else if (root.TryGetProperty("error_code", out var snakeNode) && snakeNode.ValueKind == JsonValueKind.String)
-            {
-                errorCode = snakeNode.GetString();
-            }
-
-            if (root.TryGetProperty("retryAfterSeconds", out var retryNode) && retryNode.ValueKind == JsonValueKind.Number && retryNode.TryGetDouble(out var seconds))
-            {
-                retryAfterSeconds = seconds;
-            }
-            else if (root.TryGetProperty("retry_after_seconds", out var snakeRetry) && snakeRetry.ValueKind == JsonValueKind.Number && snakeRetry.TryGetDouble(out var snakeSeconds))
-            {
-                retryAfterSeconds = snakeSeconds;
-            }
-
-            return !string.IsNullOrWhiteSpace(errorCode);
+            return TryGetBridgeErrorDetail(doc.RootElement, out errorCode, out retryAfterSeconds);
         }
         catch (JsonException)
         {

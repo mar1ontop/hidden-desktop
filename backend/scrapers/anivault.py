@@ -95,7 +95,7 @@ class AniVault(BaseHttpScraper):
         if not grant or any(char in grant for char in "\r\n"):
             raise ValueError("anivault playback grant was not usable")
         url = f"{self.domain}/api/titles/{title_id}/episodes/{number}"
-        if is_blocked_literal_url(url) or is_ssrf_blocked_url(url, strict_dns=False):
+        if is_blocked_literal_url(url) or is_ssrf_blocked_url(url):
             raise ValueError("anivault playback host was blocked")
         response = self.session.post(
             url,

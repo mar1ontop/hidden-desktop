@@ -129,7 +129,7 @@ class ConsumetHelper:
             except ValueError:
                 from scrapers._http import is_ssrf_blocked_url
 
-                if is_ssrf_blocked_url(raw, strict_dns=False):
+                if is_ssrf_blocked_url(raw):
                     return ""
                 return raw
 

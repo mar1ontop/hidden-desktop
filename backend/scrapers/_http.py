@@ -465,7 +465,7 @@ def get_pinned_public_response(session, url: str, *, timeout, headers=None, stre
     return None
 
 
-def is_ssrf_blocked_url(url: str, *, strict_dns: bool = True) -> bool:
+def is_ssrf_blocked_url(url: str) -> bool:
     parsed = urlparse(url or "")
     if parsed.scheme not in ("http", "https"):
         return True
@@ -486,7 +486,7 @@ def is_ssrf_blocked_url(url: str, *, strict_dns: bool = True) -> bool:
         return _is_blocked_ip_address(ipaddress.IPv4Address(normalized))
 
     now = time.monotonic()
-    cache_key = (hostname, strict_dns)
+    cache_key = hostname
     with _SSRF_DNS_CACHE_LOCK:
         cached = _SSRF_DNS_CACHE.get(cache_key)
         if cached is not None and now < cached[0]:
@@ -508,7 +508,7 @@ def is_ssrf_blocked_url(url: str, *, strict_dns: bool = True) -> bool:
                     blocked = True
                     break
     except Exception:
-        # DNS failure stays blocked. strict_dns=False must not let a redirect through.
+        # DNS failure stays blocked. Redirects must not pass on resolution failure.
         blocked = True
 
     with _SSRF_DNS_CACHE_LOCK:

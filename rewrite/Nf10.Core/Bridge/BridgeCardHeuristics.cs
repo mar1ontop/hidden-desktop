@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Nf10.Core.Bridge;
 
 
-internal static partial class BridgeCardHeuristics
+public static partial class BridgeCardHeuristics
 {
     [GeneratedRegex("^chapter\\s+\\d", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex ChapterTitleRegex();

@@ -91,7 +91,6 @@ class AnimeNoSub(BaseHttpScraper):
         return safe_external_url(
             value,
             is_blocked=is_ssrf_blocked_url,
-            strict_dns=False,
             check_literal=True,
         )
 
@@ -422,7 +421,7 @@ class AnimeNoSub(BaseHttpScraper):
             return "", []
         code = match.group(1)
         api_url = f"{parsed.scheme}://{parsed.netloc}/api/videos/{code}"
-        if is_blocked_literal_url(api_url) or is_ssrf_blocked_url(api_url, strict_dns=False):
+        if is_blocked_literal_url(api_url) or is_ssrf_blocked_url(api_url):
             return "", []
         resp = self._get(api_url, headers={"Referer": embed_url}, timeout=self.TIMEOUT)
         if self._looks_like_cloudflare(resp):

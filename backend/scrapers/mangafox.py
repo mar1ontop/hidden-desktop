@@ -415,7 +415,7 @@ class MangaFox(BaseHttpScraper):
             else:
                 url = f"{self.domain}/manga/{manga_id}/{chapter_token}/1.html"
             
-            if not url or is_blocked_literal_url(url) or is_ssrf_blocked_url(url, strict_dns=False):
+            if not url or is_blocked_literal_url(url) or is_ssrf_blocked_url(url):
                 raise SsrfBlockedError("internal or invalid host blocked")
             r = self.session.get(url, timeout=self.timeout)
             if is_cloudflare_block(r):

@@ -764,29 +764,17 @@ def _get_ttl_cache(cache: dict, key: str, ttl: float):
         return payload
 
 
-def _set_ttl_cache(cache: dict, key: str, payload, ttl: float, max_entries: int):
+def _set_ttl_cache(cache: OrderedDict, key: str, payload, ttl: float, max_entries: int):
     with _CACHE_LOCK:
         now = time.monotonic()
         cache[key] = (now, payload)
-        move_to_end = getattr(cache, "move_to_end", None)
-        popitem = getattr(cache, "popitem", None)
-        if callable(move_to_end) and callable(popitem):
-            move_to_end(key)
-            if len(cache) > max_entries:
-                for old_key, (ts, _) in list(cache.items()):
-                    if now - ts > ttl:
-                        cache.pop(old_key, None)
-            while len(cache) > max_entries:
-                popitem(last=False)
-            return
-
-        stale_keys = [k for k, (ts, _) in cache.items() if now - ts > ttl]
-        for stale in stale_keys:
-            cache.pop(stale, None)
-        overflow = len(cache) - max_entries
-        if overflow > 0:
-            for old_key, _ in sorted(cache.items(), key=lambda item: item[1][0])[:overflow]:
-                cache.pop(old_key, None)
+        cache.move_to_end(key)
+        if len(cache) > max_entries:
+            for old_key, (ts, _) in list(cache.items()):
+                if now - ts > ttl:
+                    cache.pop(old_key, None)
+        while len(cache) > max_entries:
+            cache.popitem(last=False)
 
 
 def _get_cached_search(search_key: str):
@@ -1083,12 +1071,10 @@ def cmd_get_manga_details(args):
     return result
 
 
-def cmd_get_chapters(args):
-    site = str(args.site or "").strip().lower()
-    manga_id = str(args.manga_id or "").strip()
+def _get_chapters_for_site(site: str, manga_id: str, refresh: bool = False):
     _reject_blocked_url_identifier(manga_id, "manga_id")
     cache_key = f"{site}|{manga_id}"
-    cached = None if _is_refresh_requested(args) else _get_ttl_cache(
+    cached = None if refresh else _get_ttl_cache(
         _CHAPTERS_CACHE, cache_key, _CHAPTERS_CACHE_TTL_SECONDS)
     if cached is not None and isinstance(cached, list):
         return _clone_records(cached)
@@ -1098,27 +1084,7 @@ def cmd_get_chapters(args):
     normalized = _normalize_bridge_result(chapters, command="get_chapters", site=site)
     if isinstance(normalized, dict) and _is_error_result(normalized):
         return normalized
-    if not isinstance(normalized, list):
-        return []
-    cleaned = []
-    for item in normalized[:_MAX_CHAPTERS_PER_PAYLOAD * 2]:
-        if not isinstance(item, dict):
-            continue
-        cid = item.get("id")
-        if cid is None or str(cid).strip() == "":
-            continue
-        name = item.get("name")
-        if name is None:
-            name = item.get("title")
-        chapter_id = str(cid).strip()[:_MAX_CARD_IDENTIFIER_CHARS]
-        if not chapter_id:
-            continue
-        cleaned.append({
-            "id": chapter_id,
-            "name": (str(name).strip() if name is not None else f"Chapter {chapter_id}")[:_MAX_CARD_TITLE_CHARS],
-        })
-        if len(cleaned) >= _MAX_CHAPTERS_PER_PAYLOAD:
-            break
+    cleaned = _clean_chapter_rows(normalized)
     if cleaned:
         _set_ttl_cache(
             _CHAPTERS_CACHE,
@@ -1128,6 +1094,12 @@ def cmd_get_chapters(args):
             _CHAPTERS_CACHE_MAX_ENTRIES,
         )
     return cleaned
+
+
+def cmd_get_chapters(args):
+    site = str(args.site or "").strip().lower()
+    manga_id = str(args.manga_id or "").strip()
+    return _get_chapters_for_site(site, manga_id, _is_refresh_requested(args))
 
 
 _EPISODE_VARIANT_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -1298,7 +1270,7 @@ def cmd_get_episode_variants(args):
             )
             return _clone_episode_variant_payload(normalized)
 
-    chapters = cmd_get_chapters(argparse.Namespace(site=site, manga_id=manga_id, refresh=_is_refresh_requested(args)))
+    chapters = _get_chapters_for_site(site, manga_id, _is_refresh_requested(args))
     if isinstance(chapters, dict) and _is_error_result(chapters):
         return chapters
     normalized = _default_episode_variant_payload(chapters)
