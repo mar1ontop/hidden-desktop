@@ -1,6 +1,6 @@
 # Hidden
 
-Hidden is a Windows desktop app for discovering and reading manga, manhwa, and light novels, and watching anime. It includes offline chapters and episodes, optional account sync, reading and watching progress, Discord Rich Presence, and a customizable dark theme.
+Hidden is a Windows desktop app for discovering and reading manga, manhwa, and light novels, and watching anime, with 100+ supported sources available within the app. It includes offline chapters and episodes, optional account sync, reading and watching progress, Discord Rich Presence, and a customizable dark theme.
 
 ## Download and install
 
@@ -11,7 +11,7 @@ Hidden is built for 64-bit Windows 10 and 11. You can also download the portable
 
 ## Features
 
-- Browse manga, manhwa, light novels, and anime from supported sources.
+- Browse manga, manhwa, manhua, light novels, and anime from 100+ supported sources, all available within the app.
 - Read or watch online, or download chapters and episodes for offline use.
 - Keep bookmarks and reading or watching progress, with optional account sync.
 - Use the light-novel narrator, Discord Rich Presence, and customizable dark theme.
