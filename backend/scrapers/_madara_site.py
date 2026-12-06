@@ -37,11 +37,6 @@ _DETAIL_META_KEYS = frozenset(
         "description",
     }
 )
-_LISTING_BASE_PATHS = (
-    "/manga/?m_orderby=latest",
-    "/manga/?m_orderby=new-manga",
-    "/manga/",
-)
 _TITLE_NOISE_SELECTORS = ".chapter, .vol, .font-meta, .latest-chap"
 
 
@@ -60,6 +55,9 @@ class MadaraSiteScraper:
     SITE_TAG = ""
     DOMAIN = ""
     EXTRA_COOKIE_FILES = ()
+    # Madara post-type slug for series routes. Most themes use "manga";
+    # DragonTea serves series under "novel" and KissManga under "kissmanga".
+    MANGA_SLUG = "manga"
     HOME_MAX_PAGES = 2
     HOME_TARGET_UPDATED = 32
     HOME_LATEST_PATHS = (
@@ -100,6 +98,21 @@ class MadaraSiteScraper:
             extra_cookie_names=self.EXTRA_COOKIE_FILES,
         )
         self._sessions = [self.session]
+
+    @property
+    def _content_slug(self) -> str:
+        slug = str(getattr(self, "MANGA_SLUG", "") or "").strip().strip("/")
+        if not slug or "/" in slug or len(slug) > 64:
+            return "manga"
+        return slug
+
+    def _listing_base_paths(self) -> list:
+        slug = self._content_slug
+        return [
+            f"/{slug}/?m_orderby=latest",
+            f"/{slug}/?m_orderby=new-manga",
+            f"/{slug}/",
+        ]
 
     def _soup(self, markup):
         return make_soup(markup)
@@ -242,20 +255,21 @@ class MadaraSiteScraper:
                 score += 1
             return score
 
+        needle = f"/{self._content_slug}/"
         items = soup.select(".page-item-detail, .manga-item, .c-tabs-item__content, .tab-thumb")
         if len(items) < 6:
-            items = list(items) + list(soup.select("a[href*='/manga/']"))
+            items = list(items) + list(soup.select(f"a[href*='{needle}']"))
 
         for item in items:
-            link = item if getattr(item, "name", "") == "a" else item.select_one("a[href*='/manga/']")
+            link = item if getattr(item, "name", "") == "a" else item.select_one(f"a[href*='{needle}']")
             if not link:
                 continue
 
             href = (link.get("href") or "").strip().rstrip("/")
-            if "/manga/" not in href or "/chapter/" in href.lower():
+            if needle not in href or "/chapter/" in href.lower():
                 continue
 
-            manga_id = href.split("/manga/")[-1].split("/")[0].strip()
+            manga_id = href.split(needle)[-1].split("/")[0].strip()
             if not manga_id or manga_id.startswith("?"):
                 continue
 
@@ -454,11 +468,7 @@ class MadaraSiteScraper:
             sections = self.get_home_page_sections()
             _add(sections.get("updated", []))
 
-            listing_paths = [
-                "/manga/?m_orderby=latest",
-                "/manga/?m_orderby=new-manga",
-                "/manga/",
-            ]
+            listing_paths = self._listing_base_paths()
 
             from .async_http import parallel_map
 
@@ -473,7 +483,7 @@ class MadaraSiteScraper:
                         connector = "&" if "?" in base else "?"
                         page_paths.append(f"{base}{connector}page={page}")
                         page_paths.append(f"{base}{connector}paged={page}")
-                page_paths.append(f"/manga/page/{page}/")
+                page_paths.append(f"/{self._content_slug}/page/{page}/")
 
                 for path in page_paths:
                     try:
@@ -542,11 +552,7 @@ class MadaraSiteScraper:
             _add(sections.get("updated", []))
             _add(sections.get("popular", []))
 
-            listing_paths = [
-                "/manga/?m_orderby=latest",
-                "/manga/?m_orderby=new-manga",
-                "/manga/",
-            ]
+            listing_paths = self._listing_base_paths()
 
             from .async_http import parallel_map
 
@@ -561,7 +567,7 @@ class MadaraSiteScraper:
                         connector = "&" if "?" in base else "?"
                         page_paths.append(f"{base}{connector}page={page}")
                         page_paths.append(f"{base}{connector}paged={page}")
-                page_paths.append(f"/manga/page/{page}/")
+                page_paths.append(f"/{self._content_slug}/page/{page}/")
 
                 for path in page_paths:
                     try:
@@ -619,7 +625,7 @@ class MadaraSiteScraper:
         try:
             resp = self._request(
                 "GET",
-                f"{self.domain}/manga/{slug}/",
+                f"{self.domain}/{self._content_slug}/{slug}/",
                 timeout=min(getattr(self, "timeout", 8) or 8, 8),
             )
         except Exception as exc:
@@ -631,7 +637,7 @@ class MadaraSiteScraper:
         slug = str(manga_id or "").strip().strip("/")
         if not slug:
             return ""
-        return f"{self.domain}/manga/{slug}/"
+        return f"{self.domain}/{self._content_slug}/{slug}/"
 
     def _chapter_page_url(self, manga_id, chapter_id):
         series = self._series_page_url(manga_id)
@@ -738,7 +744,7 @@ class MadaraSiteScraper:
         try:
             resp = self._request(
                 "GET",
-                page_url or f"{self.domain}/manga/{manga_id}/",
+                page_url or f"{self.domain}/{self._content_slug}/{manga_id}/",
                 timeout=min(getattr(self, "timeout", 8) or 8, 6),
             )
             parsed = self._details_from_html(manga_id, self._body(resp))
@@ -758,7 +764,7 @@ class MadaraSiteScraper:
             path = (urlparse(candidate).path or "").lower()
         except Exception:
             path = candidate.lower()
-        prefix = f"/manga/{normalized_manga_id}/"
+        prefix = f"/{self._content_slug}/{normalized_manga_id}/"
         if prefix in path:
             return True
         alt_prefix = f"/{normalized_manga_id}/"
@@ -894,13 +900,13 @@ class MadaraSiteScraper:
             return self._parse_chapter_anchors(soup_obj, normalized_manga_id)
 
         try:
-            resp = self._request("GET", f"{self.domain}/manga/{manga_id}/")
+            resp = self._request("GET", f"{self.domain}/{self._content_slug}/{manga_id}/")
             try:
                 body = resp.content.decode("utf-8", errors="replace") if resp.content else (resp.text or "")
             except Exception:
                 body = resp.text or ""
             soup = self._soup(body)
-            series_url = (resp.url or f"{self.domain}/manga/{manga_id}/").split("#", 1)[0]
+            series_url = (resp.url or f"{self.domain}/{self._content_slug}/{manga_id}/").split("#", 1)[0]
             if "?" in series_url:
                 series_url = series_url.split("?", 1)[0]
             if not series_url.endswith("/"):
@@ -1030,7 +1036,7 @@ class MadaraSiteScraper:
                 return {"id": chapter_id, "mangaId": manga_id, "pages": pages}
         pages = []
         try:
-            resp = self._request("GET", page_url or f"{self.domain}/manga/{manga_id}/{chapter_id}/")
+            resp = self._request("GET", page_url or f"{self.domain}/{self._content_slug}/{manga_id}/{chapter_id}/")
             pages = self._pages_from_chapter_html(self._body(resp))
         except Exception as e:
             reraise_cloudflare(e)
@@ -1163,7 +1169,7 @@ class MadaraSiteScraper:
                     _upsert(row, source_bias=24)
 
             if not ranked:
-                for path in ("/manga/?m_orderby=latest",):
+                for path in (f"/{self._content_slug}/?m_orderby=latest",):
                     try:
                         resp = self._request(
                             "GET",

@@ -610,7 +610,7 @@ public partial class CloudflareChallengeWindow : Window
         }
 
         var origin = $"{originUri.Scheme}://{originUri.Host}";
-        foreach (var target in new[] { $"{origin}/manga/?m_orderby=latest", $"{origin}/" })
+        foreach (var target in ListingCaptureTargets(origin, _site))
         {
             if (pages.Count >= 3 || _isClosed)
             {
@@ -653,13 +653,27 @@ public partial class CloudflareChallengeWindow : Window
         }
 
         var html = await ReadDocumentHtmlAsync();
-        if (html is null || html.Length > 700_000 || IsChallengeHtml(html))
+        if (html is null || html.Length > 700_000 || IsChallengeHtml(html) || IsNotFoundHtml(html))
         {
             return;
         }
 
         pages.Add((current, html));
     }
+
+    private static string[] ListingCaptureTargets(string origin, string? site)
+    {
+        // DragonTea retired /manga/; its listing lives under /novel/ with / as backup.
+        if (string.Equals(site, "dragontea", StringComparison.OrdinalIgnoreCase))
+        {
+            return [$"{origin}/", $"{origin}/novel/"];
+        }
+
+        return [$"{origin}/manga/?m_orderby=latest", $"{origin}/"];
+    }
+
+    private static bool IsNotFoundHtml(string html) =>
+        html.Contains("Oops! page not found", StringComparison.OrdinalIgnoreCase);
 
     private async Task<bool> NavigateForCaptureAsync(string url)
     {

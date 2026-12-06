@@ -4689,6 +4689,11 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         ex is BridgeErrorException bridge
         && string.Equals(bridge.ErrorCode, "cloudflare_blocked", StringComparison.OrdinalIgnoreCase);
 
+    private static string MadaraContentSlug(string site) =>
+        string.Equals(site, "dragontea", StringComparison.OrdinalIgnoreCase) ? "novel"
+        : string.Equals(site, "kissmanga", StringComparison.OrdinalIgnoreCase) ? "kissmanga"
+        : "manga";
+
     private static string? MadaraSeriesPageUrl(string site, string mangaId)
     {
         var baseUrl = SiteNameHelper.GetBaseUrl(site).TrimEnd('/');
@@ -4698,7 +4703,7 @@ public sealed class PythonScraperService : IScraperService, IDisposable
             return null;
         }
 
-        return $"{baseUrl}/manga/{id}/";
+        return $"{baseUrl}/{MadaraContentSlug(site)}/{id}/";
     }
 
     private static string? MadaraChapterPageUrl(string site, string mangaId, string chapterId)
