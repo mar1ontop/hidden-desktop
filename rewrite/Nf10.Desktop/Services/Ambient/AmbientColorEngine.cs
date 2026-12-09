@@ -33,6 +33,28 @@ internal static class AmbientColorEngine
             (byte)Math.Clamp(from.B + ((to.B - from.B) * t), 0, 255));
     }
 
+    /// <summary>
+    /// Saturation and lightness only. Same math as <see cref="RgbToHsl"/> minus the hue
+    /// branch, for the per-pixel sampling loop that never reads the hue.
+    /// </summary>
+    internal static (double S, double L) RgbToSaturationLightness(Color color)
+    {
+        var r = color.R / 255.0;
+        var g = color.G / 255.0;
+        var b = color.B / 255.0;
+        var max = Math.Max(r, Math.Max(g, b));
+        var min = Math.Min(r, Math.Min(g, b));
+        var delta = max - min;
+        var l = (max + min) / 2.0;
+
+        if (delta <= 0.0001)
+            return (0, l);
+
+        var denom = 1.0 - Math.Abs((2.0 * l) - 1.0);
+        var s = denom <= 0.0001 ? 0.0 : delta / denom;
+        return (Clamp01(s), Clamp01(l));
+    }
+
     public static Hsl RgbToHsl(Color color)
     {
         var r = color.R / 255.0;

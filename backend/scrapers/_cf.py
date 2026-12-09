@@ -156,13 +156,17 @@ def _normalize_cookie_domain(value: object) -> str:
     return domain
 
 
-def _cookie_domain_matches_host(domain: str, host: str) -> bool:
-    normalized_domain = _normalize_cookie_domain(domain)
-    normalized_host = _normalize_cookie_domain(host)
+def _domain_covers_host(normalized_domain: str, normalized_host: str) -> bool:
     return bool(normalized_domain and normalized_host and (
         normalized_host == normalized_domain
         or normalized_host.endswith("." + normalized_domain)
     ))
+
+
+def _cookie_domain_matches_host(domain: str, host: str) -> bool:
+    return _domain_covers_host(
+        _normalize_cookie_domain(domain), _normalize_cookie_domain(host)
+    )
 
 
 def _parse_cookie_expiry(value: object) -> int | None:
@@ -445,14 +449,17 @@ def _active_cookie_records(snapshot: _CookieStateSnapshot | None, target_host: s
     now = datetime.now(timezone.utc)
     if not _is_snapshot_usable(snapshot, now):
         return ()
-    if not _cookie_domain_matches_host(snapshot.origin_host, target_host):
+    # Records and the snapshot origin are already normalized at parse time,
+    # so prepare the target once instead of re-normalizing it per record.
+    prepared_target = _normalize_cookie_domain(target_host)
+    if not _domain_covers_host(snapshot.origin_host, prepared_target):
         return ()
 
     now_seconds = int(now.timestamp())
     return tuple(
         record
         for record in snapshot.records
-        if _cookie_domain_matches_host(record.domain, target_host)
+        if _domain_covers_host(record.domain, prepared_target)
         and (record.expires_unix_seconds is None or record.expires_unix_seconds > now_seconds)
     )
 
@@ -560,7 +567,7 @@ _CF_BLOCK_MARKERS = (
 
 
 def _looks_like_cloudflare_block(
-    status_code: int, head: str, headers: dict | None = None
+    status_code: int, head: str, headers=None
 ) -> bool:
     lowered = (head or "")[:320].lower()
     blocked = False
@@ -573,13 +580,23 @@ def _looks_like_cloudflare_block(
     elif status_code in (403, 503) and any(m in lowered for m in _CF_BLOCK_MARKERS):
         blocked = True
     elif headers:
-        h = {str(k).lower(): str(v) for k, v in headers.items()}
-        if "cf-mitigated" in h:
+        # Single pass for the three headers that matter; no full dict rebuild.
+        mitigated = False
+        server = ""
+        ray = ""
+        for key, value in headers.items():
+            name = str(key).lower()
+            if name == "cf-mitigated":
+                mitigated = True
+                break
+            elif name == "server":
+                server = str(value)
+            elif name == "cf-ray":
+                ray = str(value)
+        if mitigated:
             blocked = True
-        else:
-            server = (h.get("server", "") + " " + h.get("cf-ray", "")).lower()
-            if "cloudflare" in server and status_code in (403, 429, 503):
-                blocked = True
+        elif "cloudflare" in (server + " " + ray).lower() and status_code in (403, 429, 503):
+            blocked = True
 
     if not blocked and "cloudflare" in lowered and status_code in (403, 503):
         blocked = True
@@ -653,7 +670,8 @@ def _request_with_validated_redirects(
         )
         if not follow_redirects:
             return response
-        if int(getattr(response, "status_code", 0) or 0) not in _REDIRECT_STATUS_CODES:
+        status = int(getattr(response, "status_code", 0) or 0)
+        if status not in _REDIRECT_STATUS_CODES:
             return response
 
         location = response.headers.get("Location") or response.headers.get("location")
@@ -684,11 +702,11 @@ def _request_with_validated_redirects(
             current_kwargs["headers"] = cleaned
             current_kwargs.pop("cookies", None)
             current_kwargs.pop("auth", None)
-        if current_method == "POST" and int(getattr(response, "status_code", 0) or 0) in (301, 302, 303):
+        if current_method == "POST" and status in (301, 302, 303):
             current_method = "GET"
             for key in ("data", "json", "files"):
                 current_kwargs.pop(key, None)
-        elif int(getattr(response, "status_code", 0) or 0) == 303:
+        elif status == 303:
             current_method = "GET"
             for key in ("data", "json", "files"):
                 current_kwargs.pop(key, None)
@@ -752,8 +770,7 @@ def request_with_fallback(
                 )
                 status = int(getattr(resp, "status_code", 0) or 0)
                 head = _response_head_snippet(resp)
-                hdrs = dict(resp.headers)
-                if _looks_like_cloudflare_block(status, head, hdrs):
+                if _looks_like_cloudflare_block(status, head, resp.headers):
                     try:
                         resp.close()
                     except Exception:
@@ -800,7 +817,9 @@ def is_cloudflare_block(response: requests.Response) -> bool:
     except Exception:
         status = 0
     try:
-        headers = dict(getattr(response, "headers", {}) or {})
+        headers = getattr(response, "headers", {}) or {}
+        if not hasattr(headers, "items"):
+            headers = {}
     except Exception:
         headers = {}
     return _looks_like_cloudflare_block(status, head, headers)
@@ -833,6 +852,7 @@ def _image_referer_candidates(
             _add(value)
 
     host = (urlparse(url).hostname or "").lower()
+    low_url = (url or "").lower()
     if "merrypsycho" in host or "sags2mobile" in host:
         _add("https://bbato.com")
     elif "youtube-anime.com" in host:
@@ -848,7 +868,7 @@ def _image_referer_candidates(
         _add("https://www.webtoons.com")
     elif "mangahere" in host:
         _add("https://www.mangahere.cc")
-    elif "mangapill.com" in host or "/file/mangap" in (url or "").lower():
+    elif "mangapill.com" in host or "/file/mangap" in low_url:
         _add("https://mangapill.com")
     elif "manhuascans" in host:
         _add("https://manhuascans.org")
@@ -866,7 +886,7 @@ def _image_referer_candidates(
         _add("https://www.manhuagui.com")
     elif "hivetoon.com" in host or "storage.hivetoon" in host:
         _add("https://hivetoons.org")
-    elif "mangapicgallery" in host or "cspiclink" in (url or "").lower():
+    elif "mangapicgallery" in host or "cspiclink" in low_url:
         _add("https://www.mangago.me")
     elif "omegascans" in host:
         _add("https://omegascans.org")
@@ -1231,11 +1251,15 @@ def load_cleared_home_pages(site: str, expected_host: str) -> list[dict]:
     try:
         if os.path.getsize(path) > _HOME_CAPTURE_MAX_BYTES:
             return []
-        with open(path, "r", encoding="utf-8") as handle:
-            raw = handle.read(_HOME_CAPTURE_MAX_BYTES + 1)
+        with open(path, "rb") as handle:
+            blob = handle.read(_HOME_CAPTURE_MAX_BYTES + 1)
     except OSError:
         return []
-    if len(raw.encode("utf-8")) > _HOME_CAPTURE_MAX_BYTES:
+    if len(blob) > _HOME_CAPTURE_MAX_BYTES:
+        return []
+    try:
+        raw = blob.decode("utf-8")
+    except UnicodeDecodeError:
         return []
     try:
         data = json.loads(raw)
@@ -1342,11 +1366,15 @@ def load_cleared_page(site: str, expected_host: str, url: str) -> str:
     try:
         if os.path.getsize(path) > _HOME_CAPTURE_MAX_BYTES:
             return ""
-        with open(path, "r", encoding="utf-8") as handle:
-            raw = handle.read(_HOME_CAPTURE_MAX_BYTES + 1)
+        with open(path, "rb") as handle:
+            blob = handle.read(_HOME_CAPTURE_MAX_BYTES + 1)
     except OSError:
         return ""
-    if len(raw.encode("utf-8")) > _HOME_CAPTURE_MAX_BYTES:
+    if len(blob) > _HOME_CAPTURE_MAX_BYTES:
+        return ""
+    try:
+        raw = blob.decode("utf-8")
+    except UnicodeDecodeError:
         return ""
     try:
         data = json.loads(raw)

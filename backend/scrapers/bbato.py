@@ -10,6 +10,12 @@ from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_j
 
 
 _BBATO_EMPTY = "There are no comments yet. Be the first to comment!"
+_WS_RE = re.compile(r"\s+")
+_COMMENT_ID_RE = re.compile(r"comment-([A-Za-z0-9_-]{1,80})")
+_COMMENT_KEY_CLEAN_RE = re.compile(r"[^A-Za-z0-9_-]")
+_MANGA_SLUG_RE = re.compile(r"/manga/([^/?#]+)", re.I)
+_READ_CHAPTER_RE = re.compile(r"/read/[^/]+/(chapter-[^/?#]+)", re.I)
+_PAGE_NUM_RE = re.compile(r"/(\d+)\.(?:webp|jpg|jpeg|png)(?:\?|$)", re.I)
 
 
 def parse_bbato_comments(payload, offset=0, limit=30):
@@ -27,7 +33,7 @@ def parse_bbato_comments(payload, offset=0, limit=30):
         items.append(li)
     if not items:
         muted = soup.find("p", class_="text-muted")
-        empty_text = re.sub(r"\s+", " ", muted.get_text(" ", strip=True) if muted is not None else "").strip()
+        empty_text = _WS_RE.sub(" ", muted.get_text(" ", strip=True) if muted is not None else "").strip()
         has_rows = soup.select_one("#main-comments-list li, ul.comments-list li, [id^=comment-]") is not None
         if empty_text == _BBATO_EMPTY and not has_rows:
             return {"supported": True, "comments": [], "has_more": False}
@@ -73,10 +79,10 @@ def _bbato_parts(payload):
 
 
 def _bbato_item(li, plain, clamp_likes):
-    match = re.search(r"comment-([A-Za-z0-9_-]{1,80})", str(li.get("id") or ""))
+    match = _COMMENT_ID_RE.search(str(li.get("id") or ""))
     if not match:
         return None
-    key = re.sub(r"[^A-Za-z0-9_-]", "", match.group(1))[:80]
+    key = _COMMENT_KEY_CLEAN_RE.sub("", match.group(1))[:80]
     content = None
     for node in li.select("[class*='comment-content-']"):
         if node.find_parent("li") is not li:
@@ -163,16 +169,16 @@ class Bbato:
 
     def _slug_from_href(self, href: str) -> str:
         href = (href or "").strip()
-        match = re.search(r"/manga/([^/?#]+)", href, re.I)
+        match = _MANGA_SLUG_RE.search(href)
         return match.group(1) if match else ""
 
     def _chapter_id_from_href(self, href: str) -> str:
         href = (href or "").strip()
-        match = re.search(r"/read/[^/]+/(chapter-[^/?#]+)", href, re.I)
+        match = _READ_CHAPTER_RE.search(href)
         return match.group(1) if match else ""
 
     def _clean_chapter_name(self, text: str, chapter_id: str) -> str:
-        name = re.sub(r"\s+", " ", (text or "").strip())
+        name = _WS_RE.sub(" ", (text or "").strip())
         if ":" in name:
             name = name.split(":", 1)[0].strip()
         if not name:
@@ -191,12 +197,12 @@ class Bbato:
             or anchor.get_text(strip=True)
             or slug.replace("-", " ").title()
         )
-        title = re.sub(r"\s+", " ", title).strip()
+        title = _WS_RE.sub(" ", title).strip()
         if not title:
             title = slug.replace("-", " ").title()
 
         image = self._cover_url(slug)
-        img = anchor.select_one("img") if anchor.name != "img" else None
+        img = anchor.select_one("img")
         if img is not None:
             image = self._normalize_image(
                 img.get("data-src") or img.get("src") or image
@@ -338,6 +344,23 @@ class Bbato:
         except Exception:
             return []
 
+    def _append_page_image(self, img, seen: set, pages: list) -> None:
+        if str(img.get("data-number") or "").strip().lower() == "notice":
+            return
+        src = self._normalize_image(
+            img.get("data-src")
+            or img.get("data-original")
+            or img.get("src")
+            or img.get("data-fallback")
+            or ""
+        )
+        if not src or "/thumb/" in src or src in seen:
+            return
+        if not src.startswith(("http://", "https://")):
+            return
+        seen.add(src)
+        pages.append(src)
+
     def _extract_chapter_pages(self, soup, slug: str):
         pages = []
         seen = set()
@@ -347,47 +370,15 @@ class Bbato:
             if "notice-page" in classes:
                 continue
             for img in block.select("img"):
-                if str(img.get("data-number") or "").strip().lower() == "notice":
-                    continue
-                src = self._normalize_image(
-                    img.get("data-src")
-                    or img.get("data-original")
-                    or img.get("src")
-                    or img.get("data-fallback")
-                    or ""
-                )
-                if not src or "/thumb/" in src:
-                    continue
-                if not src.startswith(("http://", "https://")):
-                    continue
-                if src in seen:
-                    continue
-                seen.add(src)
-                pages.append(src)
+                self._append_page_image(img, seen, pages)
 
         if pages:
             return pages
 
         for img in soup.select("img.image-thumb"):
-            if str(img.get("data-number") or "").strip().lower() == "notice":
-                continue
             if img.find_parent(class_="notice-page") is not None:
                 continue
-            src = self._normalize_image(
-                img.get("data-src")
-                or img.get("data-original")
-                or img.get("src")
-                or img.get("data-fallback")
-                or ""
-            )
-            if not src or "/thumb/" in src:
-                continue
-            if not src.startswith(("http://", "https://")):
-                continue
-            if src in seen:
-                continue
-            seen.add(src)
-            pages.append(src)
+            self._append_page_image(img, seen, pages)
 
         if pages:
             return pages
@@ -404,7 +395,7 @@ class Bbato:
             pages.append(src)
 
         def _page_index(url: str):
-            match = re.search(r"/(\d+)\.(?:webp|jpg|jpeg|png)(?:\?|$)", url, re.I)
+            match = _PAGE_NUM_RE.search(url)
             if match:
                 try:
                     return int(match.group(1))

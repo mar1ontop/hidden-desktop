@@ -13,6 +13,7 @@ from urllib.parse import parse_qsl, quote_plus, urlencode, urljoin, urlparse, ur
 from .cache import cached
 from ._base import BaseHttpScraper
 from ._cf import is_cloudflare_block
+from ._comments import parse_series_comments
 from ._errors import CloudflareBlockedError
 from ._http import make_soup, response_text
 
@@ -89,6 +90,21 @@ _CHROME_LINE = re.compile(
 )
 _PAGE_QUERY_KEYS = frozenset({"page", "paged", "pg", "p", "chapter_page", "list_page"})
 _PAGE_PATH_PARTS = frozenset({"page", "pages", "catalog", "catalogue"})
+_PAGE_EXT_RE = re.compile(r"\.(html?|php)$")
+_CH_SHORT_RE = re.compile(r"/ch[-_]?\d+")
+_C_NUM_RE = re.compile(r"/c\d{1,5}(?:/|$|\.)")
+_TRAILING_NUM_RE = re.compile(r"/\d{1,5}(?:\.html?)?$")
+_HAS_LETTER_RE = re.compile(r"[a-z]")
+_CHAPTER_SUFFIX_RE = re.compile(r"\s+chapter\s+\d+.*$", re.IGNORECASE)
+_FULL_SUFFIX_RE = re.compile(r"\s+full\s*[-:]\s*\d+\s+chapters?.*$", re.IGNORECASE)
+_STAR_RATE_RE = re.compile(r"\bstar_rate\b", re.IGNORECASE)
+_LEADING_STATUS_RE = re.compile(r"^(ongoing|completed|novel cover)\b[\s|:.-]*", re.IGNORECASE)
+_WS_COLLAPSE_RE = re.compile(r"\s+")
+_SLUG_SEP_RE = re.compile(r"[-_]+")
+_TITLE_SPLIT_RE = re.compile(r"\s+[|\-–—]\s+")
+_PAGE_DASH_RE = re.compile(r"page[-_](\d{1,5})")
+_PAGE_DASH_ANY_RE = re.compile(r"page[-_]\d+")
+_DIGITS_RE = re.compile(r"\d+")
 
 
 def _junk(node) -> bool:
@@ -174,7 +190,7 @@ class HtmlLightNovelScraper(BaseHttpScraper):
         if not parts:
             return ""
         slug = parts[-1].lower()
-        return re.sub(r"\.(html?|php)$", "", slug)
+        return _PAGE_EXT_RE.sub("", slug)
 
     def _is_chapter_path(self, path: str) -> bool:
         low = (path or "").lower()
@@ -182,13 +198,13 @@ class HtmlLightNovelScraper(BaseHttpScraper):
             return False
         if _CHAPTER_TEXT.search(low):
             return True
-        if re.search(r"/ch[-_]?\d+", low):
+        if _CH_SHORT_RE.search(low):
             return True
-        if re.search(r"/c\d{1,5}(?:/|$|\.)", low):
+        if _C_NUM_RE.search(low):
             return True
         if _CHAPTER_FILE.search(low):
             return True
-        return bool(re.search(r"/\d{1,5}(?:\.html?)?$", low) and low.count("/") >= 2)
+        return bool(_TRAILING_NUM_RE.search(low) and low.count("/") >= 2)
 
     def _is_series_path(self, path: str) -> bool:
         low = (path or "").lower()
@@ -205,10 +221,10 @@ class HtmlLightNovelScraper(BaseHttpScraper):
         slug = parts[-1]
         if slug.endswith((".jpg", ".jpeg", ".png", ".webp", ".gif", ".css", ".js", ".xml", ".json", ".ico")):
             return False
-        stem = re.sub(r"\.(html?|php)$", "", slug)
+        stem = _PAGE_EXT_RE.sub("", slug)
         if stem in _LISTING_SLUGS or stem in _DENY_PARTS or stem.isdigit():
             return False
-        if len(stem) < 3 or not re.search(r"[a-z]", stem):
+        if len(stem) < 3 or not _HAS_LETTER_RE.search(stem):
             return False
         return True
 
@@ -219,11 +235,11 @@ class HtmlLightNovelScraper(BaseHttpScraper):
         image = anchor.find("img")
         if len(title) < 2 and image is not None:
             title = self._clean_text(image.get("alt"))
-        title = re.sub(r"\s+chapter\s+\d+.*$", "", title, flags=re.IGNORECASE).strip()
-        title = re.sub(r"\s+full\s*[-:]\s*\d+\s+chapters?.*$", "", title, flags=re.IGNORECASE).strip()
-        title = re.sub(r"\bstar_rate\b", " ", title, flags=re.IGNORECASE)
-        title = re.sub(r"^(ongoing|completed|novel cover)\b[\s|:.-]*", "", title, flags=re.IGNORECASE).strip(" |-")
-        title = re.sub(r"\s+", " ", title).strip()
+        title = _CHAPTER_SUFFIX_RE.sub("", title).strip()
+        title = _FULL_SUFFIX_RE.sub("", title).strip()
+        title = _STAR_RATE_RE.sub(" ", title)
+        title = _LEADING_STATUS_RE.sub("", title).strip(" |-")
+        title = _WS_COLLAPSE_RE.sub(" ", title).strip()
         return title[:180]
 
     def _image_url(self, image) -> str:
@@ -372,7 +388,7 @@ class HtmlLightNovelScraper(BaseHttpScraper):
             title = self._clean_text(heading.get_text(" ")) if heading is not None else ""
         if len(title) < 2:
             title = fallback
-        title = re.split(r"\s+[|\-–—]\s+", title, maxsplit=1)[0].strip()
+        title = _TITLE_SPLIT_RE.split(title, maxsplit=1)[0].strip()
         return title[:180] or fallback[:180]
 
     def _chapter_name(self, node, ident: str) -> str:
@@ -381,8 +397,8 @@ class HtmlLightNovelScraper(BaseHttpScraper):
             name = self._clean_text(node.get("title"))
         if len(name) < 2:
             slug = ident.split("/")[-1].split("?")[0]
-            slug = re.sub(r"\.(html?|php)$", "", slug)
-            name = re.sub(r"[-_]+", " ", slug).strip().title()
+            slug = _PAGE_EXT_RE.sub("", slug)
+            name = _SLUG_SEP_RE.sub(" ", slug).strip().title()
         return (name or "Chapter")[:180]
 
     def _chapters_from_soup(self, soup, series_id: str) -> list[dict]:
@@ -438,7 +454,7 @@ class HtmlLightNovelScraper(BaseHttpScraper):
         query = (parsed.query or "").lower()
         if stem not in path and stem not in query:
             return False
-        parts = [re.sub(r"\.(html?|php)$", "", part) for part in path.split("/") if part]
+        parts = [_PAGE_EXT_RE.sub("", part) for part in path.split("/") if part]
         for part in parts:
             if part in _PAGE_PATH_PARTS:
                 continue
@@ -455,14 +471,14 @@ class HtmlLightNovelScraper(BaseHttpScraper):
                     return number
         parts = [part for part in (parsed.path or "").split("/") if part]
         for index, part in enumerate(parts):
-            bare = re.sub(r"\.(html?|php)$", "", part.lower())
-            match = re.fullmatch(r"page[-_](\d{1,5})", bare)
+            bare = _PAGE_EXT_RE.sub("", part.lower())
+            match = _PAGE_DASH_RE.fullmatch(bare)
             if match:
                 number = int(match.group(1))
                 if 2 <= number <= 5000:
                     return number
             if bare in _PAGE_PATH_PARTS and index + 1 < len(parts):
-                nxt = re.sub(r"\.(html?|php)$", "", parts[index + 1].lower())
+                nxt = _PAGE_EXT_RE.sub("", parts[index + 1].lower())
                 if nxt.isdigit():
                     number = int(nxt)
                     if 2 <= number <= 5000:
@@ -487,13 +503,13 @@ class HtmlLightNovelScraper(BaseHttpScraper):
         if not replaced:
             parts = path.split("/")
             for index, part in enumerate(parts):
-                bare = re.sub(r"\.(html?|php)$", "", part.lower())
-                if re.fullmatch(r"page[-_]\d+", bare):
-                    parts[index] = re.sub(r"\d+", str(page), part, count=1)
+                bare = _PAGE_EXT_RE.sub("", part.lower())
+                if _PAGE_DASH_ANY_RE.fullmatch(bare):
+                    parts[index] = _DIGITS_RE.sub(str(page), part, count=1)
                     replaced = True
                     break
                 if bare in _PAGE_PATH_PARTS and index + 1 < len(parts):
-                    nxt = re.sub(r"\.(html?|php)$", "", parts[index + 1])
+                    nxt = _PAGE_EXT_RE.sub("", parts[index + 1])
                     if nxt.isdigit():
                         suffix = ".html" if parts[index + 1].lower().endswith((".html", ".htm")) else ""
                         if parts[index + 1].lower().endswith(".php"):
@@ -639,8 +655,6 @@ class HtmlLightNovelScraper(BaseHttpScraper):
     def _comments(self, soup, limit: int) -> list[dict]:
         # Reuse the shared parser for WordPress/wpDiscuz lists so top-level
         # comments and replies retain their ids, likes, and bounded ordering.
-        from ._comments import parse_series_comments
-
         parsed = parse_series_comments(soup, offset=0, limit=limit)
         if parsed.get("supported") and parsed.get("comments"):
             return parsed["comments"]

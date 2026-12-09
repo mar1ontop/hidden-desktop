@@ -2,15 +2,41 @@ from __future__ import annotations
 
 import re
 from html import unescape
+from urllib.parse import urlparse
+
+import requests
+
+from ._cf import is_cloudflare_block
+from ._errors import CloudflareBlockedError, reraise_cloudflare
+from ._http import make_soup, response_text
 
 
 _COMMENT_LIST_RE = re.compile(r"(?:^|\s)(?:comment-list|children)(?:\s|$)")
 _LIKE_RE = re.compile(r"\d+")
 _KEY_RE = re.compile(r"(\d{1,40})")
 _KEY_OK_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+_TAG_STRIP_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
+_SAYS_SUFFIX_RE = re.compile(r"\s+says:?$", re.I)
+_REPLY_SUFFIX_RE = re.compile(r"\s+Reply$", re.I)
+_KEY_SANITIZE_RE = re.compile(r"[^A-Za-z0-9_-]")
+_COMMENT_ID_RE = re.compile(r"\d{1,20}\Z")
 _MAX_TEXT = 500
 _MAX_AUTHOR = 80
 _MAX_REPLIES = 5
+
+_AUTHOR_SELECTORS = (
+    ".fn", ".wpd-comment-author", ".tuhaf-author-guest", ".mnc-meta strong",
+    ".comment-author", "cite",
+)
+_TEXT_SELECTORS = (
+    ".comment-content", ".comment-text", ".mnc-content",
+    ".tuhaf-comment-text", ".wpd-comment-text",
+)
+_LIKE_SELECTORS = (
+    ".comment-like-count", ".like-count", ".vote-count",
+    ".wpd-vote-result", "[data-likes]",
+)
 
 
 def comments_from_soup(soup, offset: int = 0, limit: int = 30) -> dict:
@@ -24,7 +50,6 @@ def comments_from_html(html: str, offset: int = 0, limit: int = 30) -> dict:
     if not isinstance(html, str) or not html.strip():
         return {"supported": False, "comments": [], "has_more": False}
     _raise_if_cloudflare(html)
-    from ._http import make_soup
     return parse_series_comments(make_soup(html), offset=offset, limit=limit)
 
 
@@ -59,7 +84,6 @@ _CHALLENGE_HEAD_MARKERS = (
 
 
 def guarded_page_comments(load, offset: int = 0, limit: int = 30, request=None) -> dict:
-    from ._errors import reraise_cloudflare
     try:
         loaded = load()
     except Exception as exc:
@@ -75,8 +99,6 @@ def _markup_is_challenge(markup: str) -> bool:
 
 
 def _raise_if_cloudflare(loaded) -> None:
-    from ._cf import is_cloudflare_block
-    from ._errors import CloudflareBlockedError
     candidates = loaded if isinstance(loaded, tuple) else (loaded,)
     for item in candidates:
         if isinstance(item, str):
@@ -98,7 +120,6 @@ def _raise_if_cloudflare(loaded) -> None:
 
 
 def comments_from_response(response, offset: int = 0, limit: int = 30) -> dict:
-    from ._http import response_text
     try:
         html = response_text(response)
     except Exception:
@@ -133,7 +154,7 @@ def _rendered_comment_feed(soup) -> bool:
     head = soup.select_one("#wpdcom [data-comments-count]")
     if head is None:
         return False
-    match = re.search(r"\d+", str(head.get("data-comments-count") or ""))
+    match = _LIKE_RE.search(str(head.get("data-comments-count") or ""))
     return bool(match) and int(match.group(0)) == 0
 
 
@@ -214,18 +235,15 @@ def _key(node) -> str:
 
 
 def _author(node) -> str:
-    author = _owned(
-        node,
-        ".fn, .wpd-comment-author, .tuhaf-author-guest, .mnc-meta strong, .comment-author, cite",
-    )
+    author = _owned(node, _AUTHOR_SELECTORS)
     text = _clean(author.get_text(" ", strip=True) if author else "")
-    text = re.sub(r"\s+says:?$", "", text, flags=re.I)
-    text = re.sub(r"\s+Reply$", "", text, flags=re.I).strip()
+    text = _SAYS_SUFFIX_RE.sub("", text)
+    text = _REPLY_SUFFIX_RE.sub("", text).strip()
     return (text or "Reader")[:_MAX_AUTHOR]
 
 
 def _text(node) -> str:
-    body = _owned(node, ".comment-content, .comment-text, .mnc-content, .tuhaf-comment-text, .wpd-comment-text")
+    body = _owned(node, _TEXT_SELECTORS)
     if body is not None:
         return _plain(body.get_text(" ", strip=True))
     for paragraph in node.find_all("p"):
@@ -244,7 +262,7 @@ def _text(node) -> str:
 
 def _likes(node) -> int:
     raw_score = node.get("data-score") if hasattr(node, "get") else None
-    like = _owned(node, ".comment-like-count, .like-count, .vote-count, .wpd-vote-result, [data-likes]")
+    like = _owned(node, _LIKE_SELECTORS)
     raw = raw_score or ""
     if like is not None:
         raw = like.get("data-likes") or like.get("title") or like.get_text(" ", strip=True)
@@ -254,8 +272,9 @@ def _likes(node) -> int:
     return min(1_000_000, int(match.group(0)))
 
 
-def _owned(node, selector: str):
-    for part in selector.split(","):
+def _owned(node, selector):
+    parts = selector if isinstance(selector, (tuple, list)) else selector.split(",")
+    for part in parts:
         part = part.strip()
         if not part:
             continue
@@ -305,18 +324,21 @@ def _wpdiscuz_comment(node) -> dict | None:
     }
 
 
+_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff]")
+
+
 def _plain(value: str) -> str:
     """Plain text. Decode entities before stripping so ``&lt;script&gt;`` does not survive."""
     text = str(value or "")
     for _ in range(3):
         text = unescape(text)
-        text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"[\u200b\u200c\u200d\ufeff]", "", text)
-    return re.sub(r"\s+", " ", text).strip()[:_MAX_TEXT]
+        text = _TAG_STRIP_RE.sub(" ", text)
+    text = _ZERO_WIDTH_RE.sub("", text)
+    return _WS_RE.sub(" ", text).strip()[:_MAX_TEXT]
 
 
 def _clean(value: str) -> str:
-    return re.sub(r"\s+", " ", unescape(value or "")).strip()
+    return _WS_RE.sub(" ", unescape(value or "")).strip()
 
 
 def commentable_target_from_soup(soup):
@@ -328,7 +350,7 @@ def commentable_target_from_soup(soup):
         return None
     model = str(node.get("data-model") or "").strip()
     comment_id = str(node.get("data-id") or "").strip()
-    if not model or not re.fullmatch(r"\d{1,20}", comment_id):
+    if not model or not _COMMENT_ID_RE.match(comment_id):
         return None
     return model, comment_id
 
@@ -370,7 +392,7 @@ def parse_commentable_payload(payload, offset: int = 0, limit: int = 30) -> dict
 def _commentable_row(row):
     if not isinstance(row, dict) or row.get("is_hidden") or row.get("deleted_at"):
         return None, ""
-    key = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("id") or ""))[:80]
+    key = _KEY_SANITIZE_RE.sub("", str(row.get("id") or ""))[:80]
     text = _plain(str(row.get("content") or ""))
     if not key or not text:
         return None, ""
@@ -382,7 +404,7 @@ def _commentable_row(row):
         parsed, _parent = _commentable_row(child)
         if parsed:
             replies.append(parsed)
-    parent_id = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("parent_id") or ""))[:80]
+    parent_id = _KEY_SANITIZE_RE.sub("", str(row.get("parent_id") or ""))[:80]
     return {
         "key": key,
         "author": (author or "Reader")[:_MAX_AUTHOR],
@@ -418,7 +440,6 @@ def parse_qq_comment_payload(payload, offset: int = 0, limit: int = 30) -> dict:
     """Map the HTML fragment from GET /api/comments used by the QQ comment widget."""
     if not isinstance(payload, dict) or "html" not in payload:
         return {"supported": False, "comments": [], "has_more": False}
-    from ._http import make_soup
 
     html = payload.get("html") if isinstance(payload.get("html"), str) else ""
     soup = make_soup(html)
@@ -452,7 +473,7 @@ def parse_qq_comment_payload(payload, offset: int = 0, limit: int = 30) -> dict:
 
 
 def _qq_row(node):
-    key = re.sub(r"[^A-Za-z0-9_-]", "", str(node.get("data-comment-id") or ""))[:80]
+    key = _KEY_SANITIZE_RE.sub("", str(node.get("data-comment-id") or ""))[:80]
     body = node.select_one(".comment-des")
     text = _plain(body.decode_contents() if body is not None else "")
     if not key or not text:
@@ -503,7 +524,6 @@ def _comment_json(request, root, path, model, comment_id, headers=None):
     try:
         response = request("GET", f"{root}{path}", **kwargs)
     except Exception as exc:
-        from ._errors import reraise_cloudflare
         reraise_cloudflare(exc)
         raise
     _raise_if_cloudflare(response)
@@ -531,7 +551,6 @@ def series_page_comments(request, loaded, origin, offset: int = 0, limit: int = 
     try:
         return fetch_commentable_comments(request, page_origin, target[0], target[1], offset, limit)
     except Exception as exc:
-        from ._errors import reraise_cloudflare
         reraise_cloudflare(exc)
         return {"supported": False, "comments": [], "has_more": False}
 
@@ -542,7 +561,7 @@ def _wpdiscuz_declared_count(soup) -> int:
     head = soup.select_one("#wpdcom [data-comments-count]")
     if head is None:
         return 0
-    match = re.search(r"\d+", str(head.get("data-comments-count") or ""))
+    match = _LIKE_RE.search(str(head.get("data-comments-count") or ""))
     return int(match.group(0)) if match else 0
 
 
@@ -559,7 +578,6 @@ def _second_wpdiscuz_get(request, loaded):
     try:
         again = request("GET", page_url)
     except Exception as exc:
-        from ._errors import reraise_cloudflare
         reraise_cloudflare(exc)
         return loaded
     _raise_if_cloudflare(again)
@@ -567,8 +585,6 @@ def _second_wpdiscuz_get(request, loaded):
 
 
 def _soup_from_loaded(loaded):
-    from ._http import make_soup, response_text
-
     if isinstance(loaded, tuple):
         soup = next((item for item in loaded if hasattr(item, "select")), None)
         if soup is not None:
@@ -591,8 +607,6 @@ def _soup_from_loaded(loaded):
 
 
 def _origin_of(loaded) -> str:
-    from urllib.parse import urlparse
-
     candidates = loaded if isinstance(loaded, tuple) else (loaded,)
     for item in candidates:
         if not isinstance(item, str):
@@ -629,7 +643,7 @@ def parse_post_ratings(payload, offset: int = 0, limit: int = 30) -> dict:
     for row in rows:
         if not isinstance(row, dict) or row.get("isHidden"):
             continue
-        key = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("id") or ""))[:80]
+        key = _KEY_SANITIZE_RE.sub("", str(row.get("id") or ""))[:80]
         text = _plain(str(row.get("content") or ""))
         if not key or not text:
             continue
@@ -656,13 +670,28 @@ def parse_post_ratings(payload, offset: int = 0, limit: int = 30) -> dict:
 
 # Public key shipped in Disqus embed.js. It only reads threads the page already embeds.
 _DISQUS_KEY = "E8Uh5l5fHZ6gD8U3KycjAIAk46f68Zw7C6eW8WSjZvCLXebZ7p0r1yrYDrLilk2F"
-_DISQUS_FORUM_RE = (
-    r'disqusShortname\\?"\s*:\s*\\?"([A-Za-z0-9_.-]+)',
-    r"disqusShortname['\"]?\s*[:=]\s*['\"]([A-Za-z0-9_.-]+)",
-    r"load_disqus\(\s*['\"]([A-Za-z0-9_.-]+)['\"]",
-    r"https?:(?:\\?/\\?/|//)([A-Za-z0-9_.-]+)\.disqus\.com/(?:embed|count)\.js",
-    r"NEXT_PUBLIC_DISQUS_SHORTNAME\\?\"\s*:\s*\\?\"([A-Za-z0-9_.-]+)",
+_DISQUS_FORUM_RE = tuple(
+    re.compile(pattern, re.I)
+    for pattern in (
+        r'disqusShortname\\?"\s*:\s*\\?"([A-Za-z0-9_.-]+)',
+        r"disqusShortname['\"]?\s*[:=]\s*['\"]([A-Za-z0-9_.-]+)",
+        r"load_disqus\(\s*['\"]([A-Za-z0-9_.-]+)['\"]",
+        r"https?:(?:\\?/\\?/|//)([A-Za-z0-9_.-]+)\.disqus\.com/(?:embed|count)\.js",
+        r"NEXT_PUBLIC_DISQUS_SHORTNAME\\?\"\s*:\s*\\?\"([A-Za-z0-9_.-]+)",
+    )
 )
+
+
+def _disqus_js_pattern(key: str):
+    return re.compile(
+        rf"""{re.escape(key)}\\?["']?\s*[:=]\s*\\?["']((?:\\.|[^"'\\])*)["']"""
+    )
+
+
+_DISQUS_JS_RES = {
+    key: _disqus_js_pattern(key)
+    for key in ("disqusIdentifier", "disqus_identifier", "disqusUrl", "disqus_url")
+}
 
 
 def _with_disqus(request, loaded, parsed, offset: int, limit: int) -> dict:
@@ -680,7 +709,6 @@ def _with_disqus(request, loaded, parsed, offset: int, limit: int) -> dict:
     try:
         fetched = fetch_disqus_comments(request, target, offset=offset, limit=limit)
     except Exception as exc:
-        from ._errors import reraise_cloudflare
         reraise_cloudflare(exc)
         return parsed
     if fetched.get("supported"):
@@ -690,10 +718,10 @@ def _with_disqus(request, loaded, parsed, offset: int, limit: int) -> dict:
 
 def _disqus_js_string(html: str, key: str) -> str:
     """Read a JS string that may contain escaped slashes."""
-    match = re.search(
-        rf"""{re.escape(key)}\\?["']?\s*[:=]\s*\\?["']((?:\\.|[^"'\\])*)["']""",
-        html,
-    )
+    pattern = _DISQUS_JS_RES.get(key)
+    if pattern is None:
+        pattern = _disqus_js_pattern(key)
+    match = pattern.search(html)
     if not match:
         return ""
     return match.group(1).replace("\\/", "/").replace('\\"', '"')
@@ -714,7 +742,7 @@ def disqus_target_from_html(html: str):
         return None
     forum = ""
     for pattern in _DISQUS_FORUM_RE:
-        match = re.search(pattern, html, re.I)
+        match = pattern.search(html)
         if match:
             forum = match.group(1)
             break
@@ -771,7 +799,7 @@ def parse_disqus_payload(payload, offset: int = 0, limit: int = 30) -> dict:
     for post in payload["response"]:
         if not isinstance(post, dict) or post.get("isDeleted") or post.get("isSpam"):
             continue
-        key = re.sub(r"[^A-Za-z0-9_-]", "", str(post.get("id") or ""))[:80]
+        key = _KEY_SANITIZE_RE.sub("", str(post.get("id") or ""))[:80]
         text = _plain(str(post.get("message") or post.get("raw_message") or ""))
         if not key or not text:
             continue
@@ -783,7 +811,7 @@ def parse_disqus_payload(payload, offset: int = 0, limit: int = 30) -> dict:
             "likes": _clamp_likes(post.get("likes")),
             "replies": [],
         }
-        parent = re.sub(r"[^A-Za-z0-9_-]", "", str(post.get("parent") or ""))[:80]
+        parent = _KEY_SANITIZE_RE.sub("", str(post.get("parent") or ""))[:80]
         if parent and parent != key:
             loose.append((parent, item))
         else:
@@ -814,12 +842,10 @@ def _disqus_json(request, forum, thread):
     headers = {"Referer": f"https://disqus.com/embed/comments/?base=default&f={forum}"}
     try:
         if request is None:
-            import requests
             response = requests.get(url, params=params, headers=headers, timeout=8)
         else:
             response = request("GET", url, params=params, headers=headers, timeout=8)
     except Exception as exc:
-        from ._errors import reraise_cloudflare
         reraise_cloudflare(exc)
         raise
     _raise_if_cloudflare(response)
@@ -831,8 +857,6 @@ def _disqus_json(request, forum, thread):
 
 
 def _loaded_text(loaded) -> str:
-    from ._http import response_text
-
     if loaded is None:
         return ""
     if isinstance(loaded, tuple):

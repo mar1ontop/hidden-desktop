@@ -272,9 +272,10 @@ internal static class ProjectPaths
         lock (DataLayoutGate)
         {
             var dataDirectory = ResolveWritableDataDirectory(repoRoot);
-            ResolvedDataDirectories[GetRepoRootKey(repoRoot)] = dataDirectory;
+            var repoKey = GetRepoRootKey(repoRoot);
+            ResolvedDataDirectories[repoKey] = dataDirectory;
 
-            var migrationKey = GetRepoRootKey(repoRoot) + "|" + Path.GetFullPath(dataDirectory);
+            var migrationKey = repoKey + "|" + Path.GetFullPath(dataDirectory);
             if (OperationalMigrationAttempts.Add(migrationKey))
             {
                 TryMigrateLegacyOperationalData(repoRoot, dataDirectory);

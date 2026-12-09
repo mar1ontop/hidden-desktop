@@ -7,6 +7,10 @@ from ._cf import build_sessions, request_with_fallback
 from ._errors import CloudflareBlockedError
 
 
+_WS_RE = re.compile(r"\s+")
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
 class Kitsu:
     SITE_TAG = "kitsu"
     BASE_URL = "https://kitsu.io"
@@ -28,7 +32,7 @@ class Kitsu:
 
     @staticmethod
     def _clean(value):
-        return re.sub(r"\s+", " ", unescape(str(value or ""))).strip()
+        return _WS_RE.sub(" ", unescape(str(value or ""))).strip()
 
     def _cards(self, payload, limit=24):
         cards = []
@@ -109,8 +113,6 @@ class Kitsu:
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from urllib.parse import quote_plus
-        from ._errors import CloudflareBlockedError
         slug = self._clean(manga_id).strip("/")
         if not slug:
             return {"supported": False, "comments": [], "has_more": False}
@@ -140,7 +142,7 @@ class Kitsu:
         comments = []
         for row in rows[:30]:
             attr = row.get("attributes") or {}
-            raw_text = re.sub(r"<[^>]+>", " ", str(attr.get("content") or attr.get("reaction") or ""))
+            raw_text = _TAG_RE.sub(" ", str(attr.get("content") or attr.get("reaction") or ""))
             text = self._clean(raw_text)[:500]
             key = str(row.get("id") or "").strip()
             if not text or not key:

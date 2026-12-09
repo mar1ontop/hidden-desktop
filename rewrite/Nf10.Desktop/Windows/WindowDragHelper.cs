@@ -40,11 +40,7 @@ internal static class WindowDragHelper
             {
                 current = VisualTreeHelper.GetParent(current);
             }
-            catch (InvalidOperationException)
-            {
-                current = LogicalTreeHelper.GetParent(current);
-            }
-            catch (ArgumentException)
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
             {
                 current = LogicalTreeHelper.GetParent(current);
             }

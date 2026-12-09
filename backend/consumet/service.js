@@ -7,15 +7,19 @@ function loadExtractor(name) {
     return require(`@consumet/extensions/dist/extractors/${name}`).default;
 }
 
+let _animeProviders = null;
+
 function loadAnimeProvider(provider) {
-    const { ANIME } = require('@consumet/extensions');
-    const providers = {
-        hianime: ANIME.Hianime,
-        aniwatch: ANIME.Hianime,
-        animekai: ANIME.AnimeKai,
-        animepahe: ANIME.AnimePahe,
-    };
-    const Provider = providers[provider];
+    if (!_animeProviders) {
+        const { ANIME } = require('@consumet/extensions');
+        _animeProviders = {
+            hianime: ANIME.Hianime,
+            aniwatch: ANIME.Hianime,
+            animekai: ANIME.AnimeKai,
+            animepahe: ANIME.AnimePahe,
+        };
+    }
+    const Provider = _animeProviders[provider];
     return Provider ? new Provider() : null;
 }
 
@@ -95,7 +99,8 @@ const EXTRACTORS = [
 
 function formatSubtitles(tracks, mode, useLanguageFallback) {
     if (mode === "none") return [];
-    const list = mode === "filtered" ? (tracks || []).filter(s => s.lang !== "Thumbnails") : (tracks || []);
+    const rows = (tracks || []).filter(s => s && s.url);
+    const list = mode === "filtered" ? rows.filter(s => s.lang !== "Thumbnails") : rows;
     return list.map(s => ({
         url: s.url,
         lang: useLanguageFallback ? (s.lang || s.language || "English") : (s.lang || "English"),
@@ -103,8 +108,9 @@ function formatSubtitles(tracks, mode, useLanguageFallback) {
 }
 
 function pickStreamSource(sources, preferM3U8) {
-    if (preferM3U8) return sources.find(s => s.isM3U8 || s.url.includes(".m3u8")) || sources[0];
-    return sources[0];
+    const usable = (sources || []).filter(s => s && typeof s.url === "string" && s.url);
+    if (preferM3U8) return usable.find(s => s.isM3U8 || s.url.includes(".m3u8")) || usable[0];
+    return usable[0];
 }
 
 async function runExtractor(spec, parsedUrl) {
@@ -113,6 +119,7 @@ async function runExtractor(spec, parsedUrl) {
     const res = await instance.extract(parsedUrl);
     if (!res || !res.sources || res.sources.length === 0) return null;
     const stream = pickStreamSource(res.sources, spec.preferM3U8);
+    if (!stream) return null;
     return {
         stream_url: stream.url,
         subtitles: formatSubtitles(res.subtitles, spec.subtitles, spec.useLanguageFallback),
@@ -161,13 +168,15 @@ async function run() {
                     const sources = await providerInst.fetchEpisodeSources(episode_id);
                     if (sources && sources.sources && sources.sources.length > 0) {
                         const m3u8 = pickStreamSource(sources.sources, true);
-                        console.log(JSON.stringify({
-                            status: "ok",
-                            stream_url: m3u8.url,
-                            subtitles: formatSubtitles(sources.subtitles, "filtered", false),
-                            headers: sources.headers || {}
-                        }));
-                        process.exit(0);
+                        if (m3u8) {
+                            console.log(JSON.stringify({
+                                status: "ok",
+                                stream_url: m3u8.url,
+                                subtitles: formatSubtitles(sources.subtitles, "filtered", false),
+                                headers: sources.headers || {}
+                            }));
+                            process.exit(0);
+                        }
                     }
                 } catch (e) {
 

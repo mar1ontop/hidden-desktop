@@ -446,6 +446,29 @@ internal static partial class DashboardCardFactory
     [GeneratedRegex(@"\s+(\d+\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|d|day|days|w|week|weeks|mo|month|months|y|year|years)\s*ago|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4})$", RegexOptions.IgnoreCase)]
     private static partial Regex PopularChapterMetaAgoRegex();
 
+    private static string FirstNonEmptyLine(string value)
+    {
+        var span = value.AsSpan();
+        while (!span.IsEmpty)
+        {
+            var breakIndex = span.IndexOfAny('\r', '\n');
+            var line = (breakIndex < 0 ? span : span[..breakIndex]).Trim();
+            if (!line.IsEmpty)
+            {
+                return line.ToString();
+            }
+
+            if (breakIndex < 0)
+            {
+                break;
+            }
+
+            span = span[(breakIndex + 1)..];
+        }
+
+        return value.Trim();
+    }
+
     private static (string ChapterLabel, string? UpdateTime) SplitPopularChapterMeta(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -455,10 +478,9 @@ internal static partial class DashboardCardFactory
 
         var trimmed = raw.Trim();
 
-        if (trimmed.Contains('\n') || trimmed.Length > 80)
+        if (trimmed.Contains('\n') || trimmed.Contains('\r') || trimmed.Length > 80)
         {
-            var firstLine = trimmed.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .FirstOrDefault() ?? trimmed;
+            var firstLine = FirstNonEmptyLine(trimmed);
             trimmed = firstLine.Length > 64 ? firstLine[..64].TrimEnd() + "…" : firstLine;
         }
 

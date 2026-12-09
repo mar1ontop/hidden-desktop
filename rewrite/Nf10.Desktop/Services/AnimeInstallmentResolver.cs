@@ -161,11 +161,20 @@ internal static class AnimeInstallmentResolver
         try
         {
             var media = await QueryAsync(Query, new { search = sourceTitle }).ConfigureAwait(false);
-            var normalizedSource = NormalizeTitle(sourceTitle);
+            // Cheap exact pass first: most lookups match modulo case, which skips
+            // the regex normalization below entirely.
             var match = media.FirstOrDefault(candidate =>
-                string.Equals(normalizedSource, NormalizeTitle(candidate.Romaji), StringComparison.Ordinal)
-                || string.Equals(normalizedSource, NormalizeTitle(candidate.English), StringComparison.Ordinal)
-                || string.Equals(normalizedSource, NormalizeTitle(candidate.Native), StringComparison.Ordinal));
+                string.Equals(sourceTitle, candidate.Romaji, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(sourceTitle, candidate.English, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(sourceTitle, candidate.Native, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+            {
+                var normalizedSource = NormalizeTitle(sourceTitle);
+                match = media.FirstOrDefault(candidate =>
+                    string.Equals(normalizedSource, NormalizeTitle(candidate.Romaji), StringComparison.Ordinal)
+                    || string.Equals(normalizedSource, NormalizeTitle(candidate.English), StringComparison.Ordinal)
+                    || string.Equals(normalizedSource, NormalizeTitle(candidate.Native), StringComparison.Ordinal));
+            }
 
 
             if (match is null || !string.Equals(match.Format, "TV", StringComparison.OrdinalIgnoreCase))

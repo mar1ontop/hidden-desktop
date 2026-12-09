@@ -824,12 +824,14 @@ public partial class MainWindow
 
         if (!string.Equals(_bookmarkStatusFilter, "All", StringComparison.OrdinalIgnoreCase))
         {
+            // Hoisted: the previous lambda recomputed UtcNow.AddDays(-7) per row.
+            var recentCutoffUtc = DateTime.UtcNow.AddDays(-7);
             filtered = _bookmarkStatusFilter switch
             {
                 "Unread" => filtered.Where(r => ResolveBookmarkUnreadCount(r) > 0),
                 "Updates" => filtered.Where(r =>
                     ResolveBookmarkUnreadCount(r) > 0 ||
-                    (r.LastCheckedUtc.HasValue && r.LastCheckedUtc.Value > DateTime.UtcNow.AddDays(-7))),
+                    (r.LastCheckedUtc.HasValue && r.LastCheckedUtc.Value > recentCutoffUtc)),
                 _ => filtered,
             };
         }

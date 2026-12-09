@@ -20,6 +20,17 @@ _MANGATOWN_PARENT_RE = re.compile(
     r"""post_comment\(\s*['"]manga['"]\s*,\s*\d+\s*,\s*(\d{1,20})"""
 )
 _MANGATOWN_TOTAL_RE = re.compile(r"Read All\s+([\d,]+)\s+Comments", re.I)
+_WS_RE = re.compile(r"\s+")
+_IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", flags=re.IGNORECASE)
+_TOTAL_PAGES_RE = re.compile(r"total_pages\s*=\s*(\d+)")
+_META_TAG_RE = re.compile(r"<meta\b[^>]*>", re.I)
+_OG_IMAGE_RE = re.compile(r"""property\s*=\s*["']og:image["']""", re.I)
+_META_CONTENT_RE = re.compile(r"""content\s*=\s*["']([^"']+)["']""", re.I)
+_ACTION_TAG_RE = re.compile(r"<(?:a|button)\b[^>]*>", re.I)
+_DATA_ID_RE = re.compile(r"""\bdata-id\s*=\s*["'](\d{1,20})["']""", re.I)
+_CLASS_ATTR_RE = re.compile(r"""\bclass\s*=\s*["']([^"']*)["']""", re.I)
+_ID_ATTR_RE = re.compile(r"""\bid\s*=\s*["']([^"']*)["']""", re.I)
+_NON_SERIES_IDS = frozenset({"manga", "directory"})
 
 
 def _mangatown_series_id(html: str) -> str:
@@ -28,23 +39,23 @@ def _mangatown_series_id(html: str) -> str:
     match = _MANGATOWN_GETFIRST_RE.search(html)
     if match:
         return match.group(1)
-    for meta in re.finditer(r"<meta\b[^>]*>", html, re.I):
+    for meta in _META_TAG_RE.finditer(html):
         tag = meta.group(0)
-        if not re.search(r"""property\s*=\s*["']og:image["']""", tag, re.I):
+        if not _OG_IMAGE_RE.search(tag):
             continue
-        content = re.search(r"""content\s*=\s*["']([^"']+)["']""", tag, re.I)
+        content = _META_CONTENT_RE.search(tag)
         if not content:
             continue
         store = _MANGATOWN_STORE_RE.search(content.group(1))
         if store:
             return store.group(1)
-    for tag in re.finditer(r"<(?:a|button)\b[^>]*>", html, re.I):
+    for tag in _ACTION_TAG_RE.finditer(html):
         raw = tag.group(0)
-        data = re.search(r"""\bdata-id\s*=\s*["'](\d{1,20})["']""", raw, re.I)
+        data = _DATA_ID_RE.search(raw)
         if not data:
             continue
-        classes = re.search(r"""\bclass\s*=\s*["']([^"']*)["']""", raw, re.I)
-        id_attr = re.search(r"""\bid\s*=\s*["']([^"']*)["']""", raw, re.I)
+        classes = _CLASS_ATTR_RE.search(raw)
+        id_attr = _ID_ATTR_RE.search(raw)
         blob = ((classes.group(1) if classes else "") + " " + (id_attr.group(1) if id_attr else "")).lower()
         if "add" in blob.split() or "addbook" in blob.replace("_", ""):
             return data.group(1)
@@ -167,7 +178,7 @@ class MangaTown:
 
     @staticmethod
     def _clean(value):
-        return re.sub(r"\s+", " ", unescape(str(value or ""))).strip()
+        return _WS_RE.sub(" ", unescape(str(value or ""))).strip()
 
     def _cards(self, soup, limit=24):
         cards = []
@@ -181,7 +192,7 @@ class MangaTown:
             if not match:
                 continue
             series_id = match.group(1)
-            if series_id.lower() in {"manga", "directory"} or series_id in seen:
+            if series_id.lower() in _NON_SERIES_IDS or series_id in seen:
                 continue
             title = self._clean(anchor.get("title") or anchor.get_text(" ", strip=True))
             if len(title) < 2:
@@ -245,9 +256,9 @@ class MangaTown:
             return []
         rows = []
         seen = set()
-        for anchor in soup.select("a[href*='/manga/']"):
+        prefix = f"manga/{series_id}/"
+        for anchor in soup.select(f"a[href*='manga/{series_id}/']"):
             path = urlparse(anchor.get("href") or "").path.strip("/")
-            prefix = f"manga/{series_id}/"
             if not path.startswith(prefix):
                 continue
             chapter_id = path[len(prefix):].strip("/")
@@ -272,7 +283,7 @@ class MangaTown:
             return ""
         if any(token in lowered for token in ("static.mangatown.com", "fbshare", "/images/")):
             return ""
-        if not re.search(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", lowered):
+        if not _IMG_EXT_RE.search(lowered):
             return ""
         return src
 
@@ -287,7 +298,14 @@ class MangaTown:
             first = self._reader_image(soup)
             if first:
                 pages.append(first)
-            total_match = re.search(r"total_pages\s*=\s*(\d+)", str(soup))
+            total_match = None
+            for script in soup.find_all("script"):
+                script_text = script.string or script.get_text(" ", strip=True)
+                if not script_text or "total_pages" not in script_text:
+                    continue
+                total_match = _TOTAL_PAGES_RE.search(script_text)
+                if total_match:
+                    break
             total = int(total_match.group(1)) if total_match else 1
             total = max(1, min(total, self._MAX_CHAPTER_PAGES))
             for index in range(2, total + 1):

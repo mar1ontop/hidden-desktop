@@ -12,7 +12,6 @@ internal sealed class FluidAmbientRenderer : IDisposable
 {
     private const double MinimumFrameIntervalMs = (1000.0 / 30.0) - 0.5;
     private const int EffectColorUpdateThrottleMs = 32;
-    private const double FastScrollFreezeVelocity = 220.0;
     private const double ScrollUniformIntervalMs = 50.0;
     internal const double ScrollFluidTimeIntervalMs = 66.0;
     private const double TimeAdvanceRate = 1.2;
@@ -64,7 +63,6 @@ internal sealed class FluidAmbientRenderer : IDisposable
     private double _targetScrollVelocity;
     private DateTime _lastScrollInputUtc = DateTime.MinValue;
     private DateTime _lastScrollUniformPushUtc = DateTime.MinValue;
-    private DateTime _lastFluidTimePushUtc = DateTime.MinValue;
     private double _lastPushedScrollOffset = double.NaN;
     private double _lastPushedScrollVelocity = double.NaN;
 
@@ -747,7 +745,6 @@ internal sealed class FluidAmbientRenderer : IDisposable
             dt);
         AdvanceFluidClock(dt);
 
-        var scrollingFast = Math.Abs(_targetScrollVelocity) >= FastScrollFreezeVelocity;
         var reactsToScroll = UserPreferencesService.Instance.AmbientReactsToScroll;
         var parallaxOffset = reactsToScroll ? _scrollOffset * 0.12 : 0.0;
         var pushedVelocity = reactsToScroll ? _targetScrollVelocity : 0.0;
@@ -767,15 +764,10 @@ internal sealed class FluidAmbientRenderer : IDisposable
         if (_leftCanvas.Background is null)
             EnsureSyntheticBackground(AmbientPalette.Neutral);
 
-        var sinceTimePush = _lastFluidTimePushUtc == DateTime.MinValue
-            ? ScrollFluidTimeIntervalMs
-            : (now - _lastFluidTimePushUtc).TotalMilliseconds;
-        if (ShouldPushFluidTime(sinceTimePush, scrollingFast))
-        {
-            _leftEffect.Time = _time;
-            _rightEffect.Time = _time;
-            _lastFluidTimePushUtc = now;
-        }
+        // ShouldPushFluidTime is pinned to always push (see its tests); write the
+        // clock directly instead of recomputing the dead cadence inputs per frame.
+        _leftEffect.Time = _time;
+        _rightEffect.Time = _time;
 
         if (IsEffectColorUpdateDue(now))
             UpdateEffectColors(_currentPalette);

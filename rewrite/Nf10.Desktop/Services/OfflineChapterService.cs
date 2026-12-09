@@ -136,6 +136,11 @@ public sealed class OfflineChapterService
     {
         ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".avif", ".apng",
     };
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions CaseInsensitiveJsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly Regex ChapterNumberRegex = new("(\\d+(?:\\.\\d+)?)", RegexOptions.Compiled);
+    private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
+    private static readonly HashSet<char> InvalidFileNameCharSet = new(InvalidFileNameChars);
 
 
     private const long MinStoredPageBytes = 200;
@@ -486,16 +491,12 @@ public sealed class OfflineChapterService
         }
 
 
-        List<OfflineChapterEntry> candidates;
         lock (_gate)
         {
-            candidates = _store.Chapters
-                .Where(c => BuildSeriesKey(c.Site, c.MangaId) == seriesKey)
-                .Select(CloneEntry)
-                .ToList();
+            return _store.Chapters.Count(c =>
+                BuildSeriesKey(c.Site, c.MangaId) == seriesKey
+                && ChapterPagesExistOnDisk(c));
         }
-
-        return candidates.Count(ChapterPagesExistOnDisk);
     }
 
     public IReadOnlyList<OfflineChapterEntry> GetChaptersForSeries(string site, string mangaId)
@@ -520,13 +521,27 @@ public sealed class OfflineChapterService
 
     public IReadOnlyList<ChapterItem> GetChapterItemsForSeries(string site, string mangaId)
     {
-        var entries = GetChaptersForSeries(site, mangaId);
-        return entries.Select(entry => new ChapterItem
+        EnsureStoreReady();
+        var seriesKey = BuildSeriesKey(site, mangaId);
+        if (seriesKey is null)
         {
-            Id = entry.ChapterId,
-            Name = string.IsNullOrWhiteSpace(entry.ChapterName) ? entry.ChapterId : entry.ChapterName,
-            IsRead = false,
-        }).ToList();
+            return [];
+        }
+
+        lock (_gate)
+        {
+            return _store.Chapters
+                .Where(c => BuildSeriesKey(c.Site, c.MangaId) == seriesKey)
+                .OrderByDescending(c => ChapterSortValue(c.ChapterId, c.ChapterName))
+                .ThenByDescending(c => c.ChapterId, StringComparer.OrdinalIgnoreCase)
+                .Select(c => new ChapterItem
+                {
+                    Id = c.ChapterId,
+                    Name = string.IsNullOrWhiteSpace(c.ChapterName) ? c.ChapterId : c.ChapterName,
+                    IsRead = false,
+                })
+                .ToList();
+        }
     }
 
     public IReadOnlyList<OfflineSeriesSummary> GetDownloadedSeries()
@@ -1867,7 +1882,7 @@ public sealed class OfflineChapterService
         }
         else if (AtomicFileWriter.TryReadJson<OfflineStore>(
             _path,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true },
+            CaseInsensitiveJsonOptions,
             out var parsed,
             out var recovered,
             MaxIndexFileBytes))
@@ -1966,7 +1981,7 @@ public sealed class OfflineChapterService
                 AtomicFileWriter.WriteJsonAtomic(
                     _path,
                     toWrite.Store,
-                    new JsonSerializerOptions { WriteIndented = true },
+                    IndentedJsonOptions,
                     createBackup: true);
                 _indexWrittenGeneration = toWrite.Generation;
             }
@@ -2066,7 +2081,31 @@ public sealed class OfflineChapterService
     {
         if (string.IsNullOrWhiteSpace(site)) return "unknown";
         var norm = site.Trim().ToLowerInvariant();
-        return Regex.Replace(norm, @"[^a-z0-9]", "_");
+        var span = norm.AsSpan();
+        var needsReplace = false;
+        for (var i = 0; i < span.Length; i++)
+        {
+            var c = span[i];
+            if ((c < 'a' || c > 'z') && (c < '0' || c > '9'))
+            {
+                needsReplace = true;
+                break;
+            }
+        }
+
+        if (!needsReplace)
+        {
+            return norm;
+        }
+
+        return string.Create(span.Length, norm, static (dest, src) =>
+        {
+            for (var i = 0; i < src.Length; i++)
+            {
+                var c = src[i];
+                dest[i] = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ? c : '_';
+            }
+        });
     }
 
     private static readonly Regex DosDeviceNameRegex = new(@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -2075,9 +2114,16 @@ public sealed class OfflineChapterService
     {
         if (string.IsNullOrWhiteSpace(input)) return "unknown";
         var result = input.Trim();
-        foreach (var c in Path.GetInvalidFileNameChars())
+        if (result.AsSpan().IndexOfAny(InvalidFileNameChars) >= 0)
         {
-            result = result.Replace(c, '_');
+            result = string.Create(result.Length, result, static (dest, src) =>
+            {
+                for (var i = 0; i < src.Length; i++)
+                {
+                    var c = src[i];
+                    dest[i] = InvalidFileNameCharSet.Contains(c) ? '_' : c;
+                }
+            });
         }
         result = result.Replace("..", "_");
         result = result.Trim('.', ' ');
@@ -2290,7 +2336,7 @@ public sealed class OfflineChapterService
             return idVal;
         }
 
-        var match = Regex.Match(chapterName ?? string.Empty, "(\\d+(?:\\.\\d+)?)");
+        var match = ChapterNumberRegex.Match(chapterName ?? string.Empty);
         if (match.Success && double.TryParse(match.Groups[1].Value, out var parsed))
         {
             return parsed;

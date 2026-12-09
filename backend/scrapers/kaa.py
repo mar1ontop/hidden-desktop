@@ -39,6 +39,7 @@ class Kaa(BaseHttpScraper):
         r'"src"\s*:\s*\[0,\s*"(https?://[^"]+)"\]',
         re.I,
     )
+    _SERVER_ID_CLEAN_RE = re.compile(r"[^a-z0-9_-]")
 
     def __init__(self):
         super().__init__()
@@ -204,7 +205,11 @@ class Kaa(BaseHttpScraper):
             data = self._get_json(f"/api/show/{slug}")
             title = self._clean_text(data.get("title_en") or data.get("title") or slug)
             description = self._clean_text(data.get("synopsis") or "")
-            genres = [self._clean_text(g) for g in (data.get("genres") or []) if self._clean_text(g)]
+            genres = []
+            for raw_genre in data.get("genres") or []:
+                genre = self._clean_text(raw_genre)
+                if genre:
+                    genres.append(genre)
             if genres:
                 genre_line = f"Genres: {', '.join(genres)}"
                 description = f"{description}\n\n{genre_line}".strip() if description else genre_line
@@ -284,7 +289,7 @@ class Kaa(BaseHttpScraper):
             src = self._safe_external_url(raw.get("src"))
             if not name or not src:
                 continue
-            server_id = re.sub(r"[^a-z0-9_-]", "", name.lower())[:24]
+            server_id = self._SERVER_ID_CLEAN_RE.sub("", name.lower())[:24]
             host = (urlparse(src).hostname or "").lower().rstrip(".")
             if not server_id or server_id in seen or not host:
                 continue
@@ -388,7 +393,7 @@ class Kaa(BaseHttpScraper):
             raw_servers = [s for s in (ep_data.get("servers") or []) if isinstance(s, dict)]
             candidates: list[tuple[str, str]] = []
             for srv in raw_servers:
-                name = re.sub(r"[^a-z0-9_-]", "", str(srv.get("name") or srv.get("shortName") or "").lower())[:24]
+                name = self._SERVER_ID_CLEAN_RE.sub("", str(srv.get("name") or srv.get("shortName") or "").lower())[:24]
                 src = self._safe_external_url(srv.get("src"))
                 if name and src:
                     candidates.append((name, src))

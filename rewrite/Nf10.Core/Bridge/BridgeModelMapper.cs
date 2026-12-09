@@ -20,21 +20,21 @@ public static class BridgeModelMapper
     public static MangaCard ToMangaCard(BridgeMangaCardDto card, string source, string? normalizedImageUrl = null)
     {
         ArgumentNullException.ThrowIfNull(card);
-        var id = LimitText(card.ResolveId(), MaxIdentifierLength);
-        var title = LimitText(card.ResolveTitle(), MaxTitleLength);
-        if (string.IsNullOrWhiteSpace(title))
+        var id = TruncateTrimmed(card.ResolveId(), MaxIdentifierLength);
+        var title = TruncateTrimmed(card.ResolveTitle(), MaxTitleLength);
+        if (title.Length == 0)
         {
-            title = string.IsNullOrWhiteSpace(id) ? "Untitled" : id;
+            title = id.Length == 0 ? "Untitled" : id;
         }
 
-        var latestHint = LimitText(card.ResolveLatestChapterHint(), MaxLatestHintLength);
+        var latestHint = TruncateTrimmed(card.ResolveLatestChapterHint(), MaxLatestHintLength);
         return new MangaCard
         {
             Id = id,
             Title = title,
             ImageUrl = LimitUrl(normalizedImageUrl ?? card.ResolveImage()),
             Source = source,
-            LatestChapterHint = string.IsNullOrWhiteSpace(latestHint) ? null : latestHint,
+            LatestChapterHint = latestHint.Length == 0 ? null : latestHint,
         };
     }
 
@@ -46,20 +46,20 @@ public static class BridgeModelMapper
         }
 
         var id = card.ResolveId();
-        if (string.IsNullOrWhiteSpace(id) || id.Length > MaxIdentifierLength)
+        if (id.Length == 0 || id.Length > MaxIdentifierLength)
         {
             return true;
         }
 
-        var title = LimitText(card.ResolveTitle(), MaxTitleLength);
+        var title = TruncateTrimmed(card.ResolveTitle(), MaxTitleLength);
         var looksLikeChapterTitle = BridgeCardHeuristics.LooksLikeChapterTitle(title);
-        if (id.All(char.IsDigit) && looksLikeChapterTitle)
+        if (looksLikeChapterTitle && IsAllDigits(id))
         {
             return true;
         }
 
         var image = card.ResolveImage();
-        if (looksLikeChapterTitle && string.IsNullOrWhiteSpace(image))
+        if (looksLikeChapterTitle && image.Length == 0)
         {
             return true;
         }
@@ -103,7 +103,7 @@ public static class BridgeModelMapper
         var rawCards = payload?.Cards ?? [];
         var safeRequestedLimit = Math.Clamp(requestedLimit, 1, MaxCardsPerPayload);
         var sourceCardCount = Math.Min(rawCards.Count, safeRequestedLimit);
-        var seen = new HashSet<(string Source, string Id)>(CardKeyComparer.Instance);
+        var seen = new HashSet<(string Source, string Id)>(sourceCardCount, CardKeyComparer.Instance);
         var cards = new List<MangaCard>(sourceCardCount);
         foreach (var card in MapCards(rawCards.Take(sourceCardCount), source, mapCard))
         {
@@ -139,9 +139,9 @@ public static class BridgeModelMapper
         var id = ResolveIdWithFallback(details?.ResolveId(), fallbackMangaId);
 
         var title = details?.ResolveTitle() is { Length: > 0 } resolvedTitle
-            ? LimitText(resolvedTitle, MaxTitleLength)
+            ? TruncateTrimmed(resolvedTitle, MaxTitleLength)
             : id;
-        var description = LimitText(details?.ResolveDescription(), MaxDescriptionLength);
+        var description = TruncateTrimmed(details?.ResolveDescription(), MaxDescriptionLength);
         var resolvedImage = details?.ResolveImage() ?? string.Empty;
         var image = LimitUrl(normalizeImageUrl?.Invoke(resolvedImage) ?? resolvedImage);
 
@@ -158,11 +158,16 @@ public static class BridgeModelMapper
     public static ChapterItem ToChapterItem(BridgeChapterDto chapter)
     {
         ArgumentNullException.ThrowIfNull(chapter);
-        var id = LimitText(chapter.ResolveId(), MaxIdentifierLength);
-        var name = LimitText(chapter.ResolveName(), MaxTitleLength);
-        if (string.IsNullOrWhiteSpace(name))
+        return ToChapterItemCore(chapter.ResolveId(), chapter.ResolveName());
+    }
+
+    private static ChapterItem ToChapterItemCore(string trimmedId, string trimmedName)
+    {
+        var id = TruncateTrimmed(trimmedId, MaxIdentifierLength);
+        var name = TruncateTrimmed(trimmedName, MaxTitleLength);
+        if (name.Length == 0)
         {
-            name = string.IsNullOrWhiteSpace(id) ? "Chapter" : $"Chapter {id}";
+            name = id.Length == 0 ? "Chapter" : $"Chapter {id}";
         }
 
         return new ChapterItem
@@ -191,14 +196,14 @@ public static class BridgeModelMapper
                 continue;
             }
 
-            var rawVariantId = ScraperBridgeJson.TrimOrEmpty(candidate.ResolveId());
+            var rawVariantId = candidate.ResolveId();
             if (rawVariantId.Length > MaxIdentifierLength)
             {
                 continue;
             }
 
             var id = NormalizeEpisodeVariantId(rawVariantId);
-            if (string.IsNullOrWhiteSpace(id) || !seenIds.Add(id))
+            if (id.Length == 0 || !seenIds.Add(id))
             {
                 continue;
             }
@@ -209,11 +214,11 @@ public static class BridgeModelMapper
                 continue;
             }
 
-            var label = LimitText(candidate.ResolveLabel(), MaxTitleLength);
+            var label = TruncateTrimmed(candidate.ResolveLabel(), MaxTitleLength);
             variants.Add(new EpisodeVariant
             {
                 Id = id,
-                Label = string.IsNullOrWhiteSpace(label)
+                Label = label.Length == 0
                     ? (id switch
                     {
                         "dub" => "Dub",
@@ -225,14 +230,21 @@ public static class BridgeModelMapper
             });
         }
 
-        var rawDefaultId = ScraperBridgeJson.TrimOrEmpty(payload.ResolveDefaultVariant());
+        var rawDefaultId = payload.ResolveDefaultVariant();
         var defaultId = rawDefaultId.Length <= MaxIdentifierLength
             ? NormalizeEpisodeVariantId(rawDefaultId)
             : string.Empty;
-        if (!variants.Any(variant => string.Equals(variant.Id, defaultId, StringComparison.OrdinalIgnoreCase)))
+        EpisodeVariant? matchedDefault = null;
+        foreach (var variant in variants)
         {
-            defaultId = variants.FirstOrDefault()?.Id ?? string.Empty;
+            if (string.Equals(variant.Id, defaultId, StringComparison.OrdinalIgnoreCase))
+            {
+                matchedDefault = variant;
+                break;
+            }
         }
+
+        defaultId = matchedDefault?.Id ?? variants.FirstOrDefault()?.Id ?? string.Empty;
 
         return new EpisodeVariantSet
         {
@@ -318,50 +330,45 @@ public static class BridgeModelMapper
         var episodeId = ResolveIdWithFallback(details.ResolveChapterId(fallbackEpisodeId), fallbackEpisodeId);
 
         var pageUrl = LimitUrl(details.ResolveStreamPageUrl());
-        if (string.IsNullOrWhiteSpace(pageUrl) && !string.IsNullOrWhiteSpace(episodeId))
+        if (pageUrl.Length == 0
+            && episodeId.Length > 0
+            && episodeId.StartsWith("http", StringComparison.OrdinalIgnoreCase))
         {
-
-            if (episodeId.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            {
-                pageUrl = LimitUrl(episodeId);
-            }
+            pageUrl = LimitUrl(episodeId);
         }
 
         var embed = LimitUrl(details.ResolveEmbedUrl());
-        if (string.IsNullOrWhiteSpace(embed))
+        if (embed.Length == 0)
         {
             embed = null;
         }
 
         var stream = LimitUrl(details.ResolveStreamUrl());
-        if (string.IsNullOrWhiteSpace(stream))
+        if (stream.Length == 0)
         {
             stream = null;
         }
 
         var streamRef = LimitUrl(details.ResolveStreamReferer());
-        if (string.IsNullOrWhiteSpace(streamRef))
+        if (streamRef.Length == 0)
         {
-            streamRef = !string.IsNullOrWhiteSpace(pageUrl) ? pageUrl : embed;
+            streamRef = pageUrl.Length > 0 ? pageUrl : embed;
         }
 
         var subtitleTracks = details.ResolveSubtitleTracks();
-        var subLang = LimitText(details.ResolveSubtitleLanguage(), MaxSubtitleLanguageLength);
-        if (string.IsNullOrWhiteSpace(subLang))
+        var subLang = TruncateTrimmed(details.ResolveSubtitleLanguage(), MaxSubtitleLanguageLength);
+        if (subLang.Length == 0)
         {
-            subLang = LimitText(
-                subtitleTracks.FirstOrDefault(static track => track.IsDefault && !string.IsNullOrWhiteSpace(track.Language))?.Language
-                    ?? subtitleTracks.FirstOrDefault(static track => !string.IsNullOrWhiteSpace(track.Language))?.Language
-                    ?? subLang,
-                MaxSubtitleLanguageLength);
+            subLang = LimitText(FindPreferredSubtitleLanguage(subtitleTracks), MaxSubtitleLanguageLength);
         }
 
+        var resolvedTitle = LimitText(title, MaxTitleLength);
         return new EpisodePlayInfo
         {
             Site = site,
             SeriesId = seriesId,
             EpisodeId = episodeId,
-            Title = string.IsNullOrWhiteSpace(title) ? episodeId : LimitText(title, MaxTitleLength),
+            Title = resolvedTitle.Length == 0 ? episodeId : resolvedTitle,
             PageUrl = pageUrl,
             EmbedUrl = embed,
             StreamUrl = stream,
@@ -385,7 +392,9 @@ public static class BridgeModelMapper
             return [];
         }
 
-        var results = new List<MangaCard>();
+        var results = cards is ICollection<BridgeMangaCardDto> collection
+            ? new List<MangaCard>(Math.Min(collection.Count, MaxCardsPerPayload))
+            : new List<MangaCard>();
         foreach (var card in cards)
         {
             if (results.Count >= MaxCardsPerPayload)
@@ -408,13 +417,16 @@ public static class BridgeModelMapper
         IEnumerable<BridgeChapterDto>? chapters,
         int maximumCount = MaxChaptersPerPayload)
     {
-        var results = new List<ChapterItem>();
         if (chapters is null || maximumCount <= 0)
         {
-            return results;
+            return new List<ChapterItem>();
         }
 
-        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var capacity = chapters is ICollection<BridgeChapterDto> collection
+            ? Math.Min(collection.Count, Math.Min(maximumCount, MaxChaptersPerPayload))
+            : 0;
+        var results = new List<ChapterItem>(capacity);
+        var seenIds = new HashSet<string>(capacity, StringComparer.OrdinalIgnoreCase);
         foreach (var chapter in chapters)
         {
             if (results.Count >= maximumCount || results.Count >= MaxChaptersPerPayload)
@@ -427,14 +439,14 @@ public static class BridgeModelMapper
                 continue;
             }
 
-            var rawId = ScraperBridgeJson.TrimOrEmpty(chapter.ResolveId());
+            var rawId = chapter.ResolveId();
             if (rawId.Length > MaxIdentifierLength)
             {
                 continue;
             }
 
-            var mapped = ToChapterItem(chapter);
-            if (string.IsNullOrWhiteSpace(mapped.Id) || !seenIds.Add(mapped.Id))
+            var mapped = ToChapterItemCore(rawId, chapter.ResolveName());
+            if (mapped.Id.Length == 0 || !seenIds.Add(mapped.Id))
             {
                 continue;
             }
@@ -447,11 +459,12 @@ public static class BridgeModelMapper
 
     private static IReadOnlyList<string> ResolveBoundedPageUrls(IReadOnlyList<string>? rawPages)
     {
-        var pages = new List<string>();
         if (rawPages is null)
         {
-            return pages;
+            return new List<string>();
         }
+
+        var pages = new List<string>(Math.Min(rawPages.Count, MaxChapterPagesPerPayload));
 
         foreach (var rawPage in rawPages)
         {
@@ -475,7 +488,7 @@ public static class BridgeModelMapper
     public static string LimitUrl(string? value)
     {
         var trimmed = ScraperBridgeJson.TrimOrEmpty(value);
-        if (trimmed.Length > MaxUrlLength || trimmed.Any(char.IsControl))
+        if (trimmed.Length > MaxUrlLength || ScraperBridgeJson.ContainsControlChars(trimmed))
         {
             return string.Empty;
         }
@@ -489,10 +502,50 @@ public static class BridgeModelMapper
         return trimmed.Length <= maximumLength ? trimmed : trimmed[..maximumLength];
     }
 
+    private static string TruncateTrimmed(string? trimmedValue, int maximumLength)
+    {
+        var value = trimmedValue ?? string.Empty;
+        return value.Length <= maximumLength ? value : value[..maximumLength];
+    }
+
+    private static bool IsAllDigits(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (!char.IsDigit(value[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string? FindPreferredSubtitleLanguage(IReadOnlyList<SubtitleTrack> tracks)
+    {
+        string? firstWithLanguage = null;
+        foreach (var track in tracks)
+        {
+            if (track is null || string.IsNullOrWhiteSpace(track.Language))
+            {
+                continue;
+            }
+
+            if (track.IsDefault)
+            {
+                return track.Language;
+            }
+
+            firstWithLanguage ??= track.Language;
+        }
+
+        return firstWithLanguage;
+    }
+
     private static string ResolveIdWithFallback(string? resolvedId, string fallbackId)
     {
-        var id = LimitText(resolvedId, MaxIdentifierLength);
-        return string.IsNullOrWhiteSpace(id) ? LimitText(fallbackId, MaxIdentifierLength) : id;
+        var id = TruncateTrimmed(resolvedId, MaxIdentifierLength);
+        return id.Length == 0 ? LimitText(fallbackId, MaxIdentifierLength) : id;
     }
 
     private static int AdvanceOffset(int offset, int amount)

@@ -87,11 +87,6 @@ public class DarkInputDialog : Window
                 OnOk();
                 e.Handled = true;
             }
-            else if (e.Key == Key.Escape)
-            {
-                OnCancel();
-                e.Handled = true;
-            }
         };
         stack.Children.Add(_inputTextBox);
 

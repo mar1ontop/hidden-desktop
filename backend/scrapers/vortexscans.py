@@ -6,6 +6,11 @@ from ._base import BaseHttpScraper
 from ._errors import CloudflareBlockedError
 from ._http import make_soup, response_text
 
+_WS_RE = re.compile(r"\s+")
+_SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+_SERIES_SLUG_RE = re.compile(r"/series/([a-z0-9][a-z0-9'-]{2,90})", re.I)
+_IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)")
+
 
 def _json_object(response):
     from ._comments import _raise_if_cloudflare
@@ -27,7 +32,7 @@ class VortexScans(BaseHttpScraper):
 
     def _title_from_slug(self, slug):
         text = slug.replace("-", " ").replace("_", " ").strip()
-        return re.sub(r"\s+", " ", text).title()
+        return _WS_RE.sub(" ", text).title()
 
     def _cards(self, soup):
         cards = []
@@ -40,7 +45,7 @@ class VortexScans(BaseHttpScraper):
             slug = match.group(1).strip()
             if not slug or slug in seen or slug.lower() in {"series"}:
                 continue
-            title = re.sub(r"\s+", " ", anchor.get_text(" ", strip=True) or "").strip()
+            title = _WS_RE.sub(" ", anchor.get_text(" ", strip=True) or "").strip()
             if (
                 not title
                 or len(title) < 4
@@ -97,7 +102,7 @@ class VortexScans(BaseHttpScraper):
                 cards.append(card)
         except Exception:
             pass
-        for slug in re.findall(r"/series/([a-z0-9][a-z0-9'-]{2,90})", html or "", flags=re.I):
+        for slug in _SERIES_SLUG_RE.findall(html or ""):
             if slug.lower() in self._SKIP_SLUGS or slug in seen:
                 continue
             if slug.lower().startswith("chapter"):
@@ -122,11 +127,12 @@ class VortexScans(BaseHttpScraper):
             cards = self._cards_from_html(resp.text or "")
         except Exception:
             return []
-        tokens = [part for part in re.sub(r"[^a-z0-9]+", " ", q.lower()).split() if part]
-        ranked = [
-            card for card in cards
-            if any(token in f"{card['title']} {card['id']}".lower() for token in tokens)
-        ]
+        tokens = [part for part in _SEARCH_NORM_RE.sub(" ", q.lower()).split() if part]
+        ranked = []
+        for card in cards:
+            haystack = f"{card['title']} {card['id']}".lower()
+            if any(token in haystack for token in tokens):
+                ranked.append(card)
         return (ranked or cards)[:30]
 
     def get_manga_details(self, manga_id):
@@ -174,6 +180,7 @@ class VortexScans(BaseHttpScraper):
         slug = (manga_id or "").strip().strip("/")
         chapter = (chapter_id or "").strip().strip("/")
         pages = []
+        seen_pages = set()
         try:
             soup = self._get_soup(f"/series/{slug}/{chapter}")
             for img in soup.select("img"):
@@ -183,10 +190,11 @@ class VortexScans(BaseHttpScraper):
                     continue
                 if "/upload/series/featured/" in low:
                     continue
-                if not re.search(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", low):
+                if not _IMG_EXT_RE.search(low):
                     continue
                 full = self._absolutize(src)
-                if full and full not in pages:
+                if full and full not in seen_pages:
+                    seen_pages.add(full)
                     pages.append(full)
         except Exception:
             pass

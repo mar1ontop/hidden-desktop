@@ -25,6 +25,10 @@ class AnimeHeaven(BaseHttpScraper):
         re.I,
     )
     _GATEA_RE = re.compile(r'gatea\(\s*["\']([a-f0-9]{16,64})["\']\s*\)', re.I)
+    _SERIES_HREF_RE = re.compile(r"anime\.php\?([A-Za-z0-9_-]{2,40})", re.I)
+    _NUM_RE = re.compile(r"(\d+(?:\.\d+)?)")
+    _SERVER_CLEAN_RE = re.compile(r"[^a-z0-9_-]")
+    _HEX_HASH_RE = re.compile(r"[a-f0-9]{16,64}")
 
     def __init__(self):
         super().__init__()
@@ -71,7 +75,7 @@ class AnimeHeaven(BaseHttpScraper):
     @classmethod
     def _series_id_from_href(cls, href: object) -> str:
         raw = str(href or "").strip()
-        m = re.search(r"anime\.php\?([A-Za-z0-9_-]{2,40})", raw, re.I)
+        m = cls._SERIES_HREF_RE.search(raw)
         if m and cls._SERIES_ID_RE.fullmatch(m.group(1)):
             return m.group(1)
         return ""
@@ -102,7 +106,7 @@ class AnimeHeaven(BaseHttpScraper):
             ep_text = self._clean_text(ep_el.get_text(" ", strip=True) if ep_el else "")
             latest = ""
             if ep_text:
-                m = re.match(r"(\d+(?:\.\d+)?)", ep_text)
+                m = self._NUM_RE.match(ep_text)
                 latest = f"Episode {m.group(1)}" if m else ep_text
             seen.add(sid)
             cards.append({
@@ -186,11 +190,11 @@ class AnimeHeaven(BaseHttpScraper):
             )
             desc_el = soup.select_one(".infodes")
             description = self._clean_text(desc_el.get_text(" ", strip=True) if desc_el else "")
-            tags = [
-                self._clean_text(el.get_text(" ", strip=True))
-                for el in soup.select(".infotags a")
-                if self._clean_text(el.get_text(" ", strip=True))
-            ]
+            tags = []
+            for el in soup.select(".infotags a"):
+                value = self._clean_text(el.get_text(" ", strip=True))
+                if value:
+                    tags.append(value)
             if tags:
                 tag_line = f"Genres: {', '.join(dict.fromkeys(tags))}"
                 description = f"{description}\n\n{tag_line}".strip() if description else tag_line
@@ -231,7 +235,7 @@ class AnimeHeaven(BaseHttpScraper):
                 continue
             seen_urls.add(media_url)
             host = (parsed.hostname or "").lower()
-            prefix = re.sub(r"[^a-z0-9_-]", "", host.split(".")[0])[:24] or "cdn"
+            prefix = self._SERVER_CLEAN_RE.sub("", host.split(".")[0])[:24] or "cdn"
             sources.append((prefix, media_url))
         return sources
 
@@ -247,7 +251,7 @@ class AnimeHeaven(BaseHttpScraper):
                 onclick = str(anchor.get("onclick") or "")
                 match = self._GATEA_RE.search(onclick)
                 ep_hash = (match.group(1) if match else str(anchor.get("id") or "")).strip().lower()
-                if not re.fullmatch(r"[a-f0-9]{16,64}", ep_hash):
+                if not self._HEX_HASH_RE.fullmatch(ep_hash):
                     continue
                 ep_id = f"{sid}__{ep_hash}#sub"
                 if ep_id in seen:
@@ -256,7 +260,7 @@ class AnimeHeaven(BaseHttpScraper):
                 num_el = anchor.select_one(".watch2")
                 num_text = self._clean_text(num_el.get_text(" ", strip=True) if num_el else "")
                 if not num_text:
-                    m = re.search(r"(\d+(?:\.\d+)?)", self._clean_text(anchor.get_text(" ", strip=True)))
+                    m = self._NUM_RE.search(self._clean_text(anchor.get_text(" ", strip=True)))
                     num_text = m.group(1) if m else ""
                 name = f"Episode {num_text}" if num_text else f"Episode {len(episodes) + 1}"
                 episodes.append({"id": ep_id, "name": name})

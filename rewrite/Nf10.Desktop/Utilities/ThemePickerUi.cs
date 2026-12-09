@@ -51,10 +51,16 @@ internal static class ThemePickerUi
         };
         clipHost.SizeChanged += (_, _) =>
         {
-            clipHost.Clip = new RectangleGeometry(
+            var clip = new RectangleGeometry(
                 new Rect(0, 0, clipHost.ActualWidth, clipHost.ActualHeight),
                 8,
                 8);
+            if (clip.CanFreeze)
+            {
+                clip.Freeze();
+            }
+
+            clipHost.Clip = clip;
         };
 
         var check = new TextBlock

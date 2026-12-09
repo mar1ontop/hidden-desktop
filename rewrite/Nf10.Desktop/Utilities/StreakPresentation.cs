@@ -28,14 +28,15 @@ internal static class StreakPresentation
     public static Tier Resolve(int currentStreakDays)
     {
         var days = Math.Max(0, currentStreakDays);
-        var tier = Tiers[0];
-        foreach (var t in Tiers)
+        for (var i = Tiers.Length - 1; i >= 0; i--)
         {
-            if (days >= t.MinDays)
-                tier = t;
+            if (days >= Tiers[i].MinDays)
+            {
+                return Tiers[i];
+            }
         }
 
-        return tier;
+        return Tiers[0];
     }
 
     // theme-audit: Frozen copy of the streak token so the shared resource brush is not mutated.

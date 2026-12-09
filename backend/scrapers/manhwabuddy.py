@@ -5,6 +5,8 @@ from .cache import cached
 from ._madara_site import MadaraSiteScraper
 from ._time_utils import append_release_label
 
+_CHAPTER_LEAD_RE = re.compile(r"(Chapter\s+[\d.]+)", re.IGNORECASE)
+
 
 class ManhwaBuddy(MadaraSiteScraper):
 
@@ -40,6 +42,7 @@ class ManhwaBuddy(MadaraSiteScraper):
             if len(parts) < 2 or parts[0] != "manhwa":
                 continue
             slug = parts[1]
+            fallback_title = slug.replace("-", " ").title()
             title = anchor.get_text(" ", strip=True)
             img = anchor.select_one("img")
             image = ""
@@ -52,7 +55,7 @@ class ManhwaBuddy(MadaraSiteScraper):
                 cards_by_id[slug] = {
                     "id": slug,
                     "mangaId": slug,
-                    "title": title or slug.replace("-", " ").title(),
+                    "title": title or fallback_title,
                     "image": image,
                 }
                 order.append(slug)
@@ -61,7 +64,7 @@ class ManhwaBuddy(MadaraSiteScraper):
                 continue
             if title and (
                 not existing["title"]
-                or existing["title"] == slug.replace("-", " ").title()
+                or existing["title"] == fallback_title
             ):
                 existing["title"] = title
             if image and not existing["image"]:
@@ -156,7 +159,7 @@ class ManhwaBuddy(MadaraSiteScraper):
                         continue
                     seen.add(chapter_id)
                     text = anchor.get_text(" ", strip=True)
-                    match = re.match(r"(Chapter\s+[\d.]+)", text, re.IGNORECASE)
+                    match = _CHAPTER_LEAD_RE.match(text)
                     name = match.group(1) if match else (text or chapter_id)
                     row = anchor.find_parent(["li", "div"])
                     hint = " ".join(row.stripped_strings) if row else text
@@ -182,6 +185,7 @@ class ManhwaBuddy(MadaraSiteScraper):
                     "GET", f"{self.domain}/manhwa/{slug}/{chapter}/"
                 )
                 soup = self._soup(self._body(resp))
+                seen_pages = set()
                 for img in soup.select(
                     'img.loading[src*="/chapters/"], img[src*="/chapters/"]'
                 ):
@@ -189,7 +193,8 @@ class ManhwaBuddy(MadaraSiteScraper):
                     if not src or src.startswith("data:"):
                         continue
                     full = urljoin(f"{self.domain}/", src)
-                    if full not in pages:
+                    if full not in seen_pages:
+                        seen_pages.add(full)
                         pages.append(full)
             except Exception as ex:
                 if self._is_protection_error(ex):

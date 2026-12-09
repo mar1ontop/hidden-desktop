@@ -16,18 +16,35 @@ public sealed class EpisodeVariantSet
     public EpisodeVariant? ResolveDefault()
     {
         var requested = DefaultVariantId?.Trim() ?? string.Empty;
-        if (!string.IsNullOrWhiteSpace(requested))
+        if (requested.Length == 0)
         {
-            var matched = Variants.FirstOrDefault(variant =>
-                string.Equals(variant.Id, requested, StringComparison.OrdinalIgnoreCase)
-                && variant.Episodes.Count > 0);
-            if (matched is not null)
+            foreach (var variant in Variants)
             {
-                return matched;
+                if (variant.Episodes.Count > 0)
+                {
+                    return variant;
+                }
+            }
+
+            return null;
+        }
+
+        EpisodeVariant? firstWithEpisodes = null;
+        foreach (var variant in Variants)
+        {
+            if (variant.Episodes.Count == 0)
+            {
+                continue;
+            }
+
+            firstWithEpisodes ??= variant;
+            if (string.Equals(variant.Id, requested, StringComparison.OrdinalIgnoreCase))
+            {
+                return variant;
             }
         }
 
-        return Variants.FirstOrDefault(static variant => variant.Episodes.Count > 0);
+        return firstWithEpisodes;
     }
 }
 

@@ -18,6 +18,8 @@ internal static class LightNovelLeaveOff
     private const int MaxSentence = 2_000_000;
 
     private static readonly JsonSerializerOptions MarkJson = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions MarkReadJson = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions MarkWriteJson = new() { WriteIndented = false };
 
     internal static int? SentenceToMark(bool narratorOn, string? prose, int charIndex)
     {
@@ -146,13 +148,15 @@ internal static class LightNovelLeaveOff
 
     private static Dictionary<string, int> Trim(Dictionary<string, int> ordered)
     {
-        while (ordered.Count > MaxEntries || MarkBytes(ordered) > MaxMarkUtf8Bytes)
+        // Count first without serializing: MarkBytes re-serializes the whole map,
+        // so the old combined condition paid O(n) serializations per trim.
+        while (ordered.Count > MaxEntries)
         {
-            if (ordered.Count == 0)
-            {
-                break;
-            }
+            ordered.Remove(ordered.Keys.First());
+        }
 
+        while (ordered.Count > 0 && MarkBytes(ordered) > MaxMarkUtf8Bytes)
+        {
             ordered.Remove(ordered.Keys.First());
         }
 
@@ -217,7 +221,7 @@ internal static class LightNovelLeaveOff
         {
             if (AtomicFileWriter.TryReadJson(
                     StorePath(),
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true },
+                    MarkReadJson,
                     out Dictionary<string, int>? map,
                     out _)
                 && map != null)
@@ -244,7 +248,7 @@ internal static class LightNovelLeaveOff
                 Directory.CreateDirectory(directory);
             }
 
-            AtomicFileWriter.WriteJsonAtomic(path, map, new JsonSerializerOptions { WriteIndented = false }, createBackup: false);
+            AtomicFileWriter.WriteJsonAtomic(path, map, MarkWriteJson, createBackup: false);
         }
         catch (Exception ex)
         {

@@ -219,9 +219,10 @@ class WeebCentral:
 
         for anchor in soup.select('a[href*="/series/"]'):
             href = self._full_url(anchor.get("href") or "")
-            if "/series/random" in href.lower():
+            href_low = href.lower()
+            if "/series/random" in href_low:
                 continue
-            if "/chapters/" in href.lower():
+            if "/chapters/" in href_low:
                 continue
 
             manga_id = self._extract_series_id(href)
@@ -267,10 +268,12 @@ class WeebCentral:
     @staticmethod
     def _clean_chapter_name(text, chapter_id):
         name = html.unescape(text or "")
-        name = _STYLE_BLOCK_RE.sub(" ", name)
-        name = _SVG_BLOCK_RE.sub(" ", name)
-        name = _HTML_TAG_RE.sub(" ", name)
-        name = _BRACE_BLOCK_RE.sub(" ", name)
+        if "<" in name:
+            name = _STYLE_BLOCK_RE.sub(" ", name)
+            name = _SVG_BLOCK_RE.sub(" ", name)
+            name = _HTML_TAG_RE.sub(" ", name)
+        if "{" in name:
+            name = _BRACE_BLOCK_RE.sub(" ", name)
         name = _ST_CLASS_RE.sub(" ", name)
         name = _LAST_READ_RE.sub("", name)
         name = _ISO_TS_RE.sub("", name)

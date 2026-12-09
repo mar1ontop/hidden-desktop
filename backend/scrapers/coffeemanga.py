@@ -14,8 +14,21 @@ class CoffeeManga(MadaraScraper):
             site_tag="coffeemanga",
         )
 
+    _PAGE_IMG_SELECTOR = "div.page-break img, .reading-content img, img.wp-manga-chapter-img, #readerarea img"
+
     def _ajax_search_manga(self, query):
         return []
+
+    @staticmethod
+    def _src_from_srcset(img) -> str:
+        for item in str(img.get("srcset") or "").split(","):
+            pieces = item.strip().split()
+            if not pieces:
+                continue
+            candidate = pieces[0].strip()
+            if candidate and not candidate.startswith("data:image"):
+                return candidate
+        return ""
 
     @cached("coffeemanga_home_v2", ttl_seconds=7200)
     def get_home_page_sections(self):
@@ -42,25 +55,10 @@ class CoffeeManga(MadaraScraper):
             soup = self._get_soup(url)
             pages = []
             seen = set()
-            for img in soup.select(
-                "div.page-break img, .reading-content img, img.wp-manga-chapter-img, #readerarea img"
-            ):
-                src = self._get_image(img)
-                if not src:
-                    if img.get("srcset"):
-                        try:
-                            for item in str(img.get("srcset")).split(","):
-                                token = item.strip()
-                                if not token:
-                                    continue
-                                pieces = token.split()
-                                src = pieces[0].strip()
-                                if src and not src.startswith("data:image"):
-                                    break
-                        except Exception:
-                            pass
-                    if not src:
-                        continue
+            for img in soup.select(self._PAGE_IMG_SELECTOR):
+                src = self._get_image(img) or self._src_from_srcset(img)
+                if not src or src.startswith("data:image"):
+                    continue
                 if src in seen:
                     continue
                 low = src.lower()

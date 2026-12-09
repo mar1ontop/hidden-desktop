@@ -4,7 +4,10 @@ from urllib.parse import urlparse
 
 from .cache import cached
 from ._cf import build_sessions, download_image_with_sessions, request_with_fallback
+from ._comments import guarded_page_comments
 from ._http import NON_CONTENT_IMAGE_SKIP, make_soup
+
+_CHAPTER_IMAGES_RE = re.compile(r"const\s+chapterImages\s*=\s*JSON\.parse\(`([^`]+)`\)")
 
 
 class Mangaball:
@@ -29,6 +32,19 @@ class Mangaball:
         kwargs.setdefault("timeout", self.timeout)
         kwargs.setdefault("_site_hint", self.SITE_TAG)
         return request_with_fallback(self._sessions, method, url, **kwargs)
+
+    # --- Site-specific hooks provided by the concrete subclass ---
+    def _search_api(self, sort="updated_chapters_desc", page=1, query=""):
+        raise NotImplementedError
+
+    def _smart_search(self, query):
+        raise NotImplementedError
+
+    def _update_csrf(self, html_text=""):
+        raise NotImplementedError
+
+    def _api_headers(self):
+        raise NotImplementedError
 
     def _title_id_from_slug(self, slug):
         value = str(slug or "").strip().strip("/")
@@ -161,7 +177,13 @@ class Mangaball:
                     if not chapter_key:
                         continue
                     name = str(translation.get("name") or "").strip()
-                    number_text = str(number).rstrip("0").rstrip(".") if number not in (None, "") else ""
+                    if isinstance(number, float):
+                        # 10.0 -> "10" but 10.5 keeps its fraction.
+                        number_text = str(number).rstrip("0").rstrip(".")
+                    elif number in (None, ""):
+                        number_text = ""
+                    else:
+                        number_text = str(number).strip()
                     if name and number_text and number_text not in name:
                         label = f"Ch. {number_text} {name}".strip()
                     elif name:
@@ -185,12 +207,14 @@ class Mangaball:
         try:
             resp = self._request("GET", f"{self.domain}/chapter-detail/{chapter_key}/")
             self._update_csrf(resp.text)
-            match = re.search(r"const\s+chapterImages\s*=\s*JSON\.parse\(`([^`]+)`\)", resp.text)
+            seen = set()
+            match = _CHAPTER_IMAGES_RE.search(resp.text or "")
             if match:
                 images = json.loads(match.group(1))
                 for url in images:
                     value = str(url or "").strip()
-                    if value and value not in pages:
+                    if value and value not in seen:
+                        seen.add(value)
                         pages.append(value)
 
             if not pages:
@@ -202,8 +226,10 @@ class Mangaball:
                     low = src.lower()
                     if any(skip in low for skip in NON_CONTENT_IMAGE_SKIP):
                         continue
-                    if src not in pages:
-                        pages.append(src)
+                    if src in seen:
+                        continue
+                    seen.add(src)
+                    pages.append(src)
         except Exception:
             pass
 
@@ -221,7 +247,6 @@ class Mangaball:
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._comments import guarded_page_comments
         slug = str(manga_id or "").strip().strip("/")
         if not slug:
             return {"supported": False, "comments": [], "has_more": False}

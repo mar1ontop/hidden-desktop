@@ -378,9 +378,7 @@ internal static class PanelColorExtractor
             return 0;
 
         var rgb = Color.FromRgb(color.Red, color.Green, color.Blue);
-        var hsl = AmbientColorEngine.RgbToHsl(rgb);
-        var lum = hsl.L;
-        var sat = hsl.S;
+        var (sat, lum) = AmbientColorEngine.RgbToSaturationLightness(rgb);
 
         // Area decides the colour. Chroma is a bonus, not a reason to ignore the panel.
         var paper = lum > 0.90 && sat < 0.08;

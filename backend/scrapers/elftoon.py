@@ -10,9 +10,13 @@ class Elftoon(BaseHttpScraper):
     SITE_TAG = "elftoon"
     BASE_URL = "https://elftoon.net"
     _SERIES_RE = re.compile(r"^/series/comic/([a-z0-9-]+)/?$")
+    _WS_RE = re.compile(r"\s+")
+    _IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)")
+    _SLUG_FALLBACK_RE = re.compile(r"/series/comic/([a-z0-9-]{3,})")
+    _GENERIC_TITLES = frozenset({"manhua", "manhwa", "manga", "comic", "comics", "hot", "new", "series"})
 
     def _title_from_slug(self, slug):
-        return re.sub(r"\s+", " ", slug.replace("-", " ")).strip().title()
+        return self._WS_RE.sub(" ", slug.replace("-", " ")).strip().title()
 
     def _cards(self, soup):
         cards = []
@@ -25,8 +29,8 @@ class Elftoon(BaseHttpScraper):
             slug = match.group(1)
             if slug in seen:
                 continue
-            title = re.sub(r"\s+", " ", anchor.get_text(" ", strip=True) or "").strip()
-            if not title or len(title) < 4 or title.lower() in {"manhua", "manhwa", "manga", "comic", "comics", "hot", "new", "series"}:
+            title = self._WS_RE.sub(" ", anchor.get_text(" ", strip=True) or "").strip()
+            if not title or len(title) < 4 or title.lower() in self._GENERIC_TITLES:
                 title = self._title_from_slug(slug)
             seen.add(slug)
             img = anchor.select_one("img")
@@ -65,7 +69,7 @@ class Elftoon(BaseHttpScraper):
         except Exception:
             cards = []
             seen = set()
-        for slug in re.findall(r"/series/comic/([a-z0-9-]{3,})", html or ""):
+        for slug in self._SLUG_FALLBACK_RE.findall(html or ""):
             if slug in seen:
                 continue
             seen.add(slug)
@@ -102,9 +106,10 @@ class Elftoon(BaseHttpScraper):
         else:
             cards = []
         tokens = [part for part in re.sub(r"[^a-z0-9]+", " ", q.lower()).split() if part]
+        haystacks = [f"{card['title']} {card['id']}".lower() for card in cards]
         matched = [
-            card for card in cards
-            if any(token in f"{card['title']} {card['id']}".lower() for token in tokens)
+            card for card, hay in zip(cards, haystacks)
+            if any(token in hay for token in tokens)
         ]
         return (matched or cards)[:30]
 
@@ -160,7 +165,7 @@ class Elftoon(BaseHttpScraper):
                 low = src.lower()
                 if not src or "logo" in low or low.endswith(".svg") or "favicon" in low:
                     continue
-                if not re.search(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", low):
+                if not self._IMG_EXT_RE.search(low):
                     continue
                 full = self._absolutize(src)
                 if full and full not in pages:

@@ -15,6 +15,12 @@ from ._http import NON_CONTENT_IMAGE_SKIP, is_supported_image_payload, make_soup
 from ._time_utils import append_release_label
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 
+_SRCSET_WIDTH_RE = re.compile(r"(\d+)w")
+_SRCSET_DENSITY_RE = re.compile(r"([\d.]+)x")
+_SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+_TRAILING_DIGIT_RE = re.compile(r"\d$")
+_BAD_TITLE_SELECTOR = ".chapter, .vol, .font-meta, .latest-chap"
+
 
 class ManhwaTop:
     SITE_TAG = "manhwatop"
@@ -84,11 +90,11 @@ class ManhwaTop:
                     width = 0
                     density = 0.0
 
-                    width_match = re.search(r"(\d+)w", desc)
+                    width_match = _SRCSET_WIDTH_RE.search(desc)
                     if width_match:
                         width = int(width_match.group(1))
                     else:
-                        density_match = re.search(r"([\d.]+)x", desc)
+                        density_match = _SRCSET_DENSITY_RE.search(desc)
                         if density_match:
                             density = float(density_match.group(1))
 
@@ -117,8 +123,10 @@ class ManhwaTop:
     def _extract_title_text(self, node):
         if node is None:
             return ""
+        if node.select_one(_BAD_TITLE_SELECTOR) is None:
+            return node.get_text(" ", strip=True)
         snapshot = make_soup(str(node))
-        for bad in snapshot.select(".chapter, .vol, .font-meta, .latest-chap"):
+        for bad in snapshot.select(_BAD_TITLE_SELECTOR):
             bad.decompose()
         return snapshot.get_text(" ", strip=True)
 
@@ -133,7 +141,7 @@ class ManhwaTop:
             score = 1
             if "chapter" not in title.lower():
                 score += 2
-            if not re.search(r"\d$", title):
+            if not _TRAILING_DIGIT_RE.search(title):
                 score += 1
             return score
 
@@ -749,6 +757,7 @@ class ManhwaTop:
             resp = self._request("GET", f"{self.domain}/manga/{manga_id}/{chapter_id}/")
             soup = make_soup(response_text(resp))
 
+            seen_pages = set()
             for img in soup.select("#readerarea img, .reading-content img, .wp-manga-chapter-img"):
                 url = self._best_image_url(img)
                 if not url and img.get("srcset"):
@@ -771,7 +780,8 @@ class ManhwaTop:
                 clean = url.strip()
                 if clean.startswith("/"):
                     clean = self._full_url(clean)
-                if clean not in pages:
+                if clean not in seen_pages:
+                    seen_pages.add(clean)
                     pages.append(clean)
 
             if not pages:
@@ -863,7 +873,7 @@ class ManhwaTop:
             return []
 
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+            return _SEARCH_NORM_RE.sub(" ", (value or "").lower()).strip()
 
         q_norm = _norm(q_raw)
         q_compact = q_norm.replace(" ", "")

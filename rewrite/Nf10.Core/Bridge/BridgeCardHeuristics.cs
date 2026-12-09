@@ -1,16 +1,29 @@
-using System.Text.RegularExpressions;
-
 namespace Nf10.Core.Bridge;
 
 
-public static partial class BridgeCardHeuristics
+public static class BridgeCardHeuristics
 {
-    [GeneratedRegex("^chapter\\s+\\d", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
-    private static partial Regex ChapterTitleRegex();
-
     public static bool LooksLikeChapterTitle(string? title)
     {
         var trimmed = ScraperBridgeJson.TrimOrEmpty(title);
-        return trimmed.Length > 0 && ChapterTitleRegex().IsMatch(trimmed);
+        // Equivalent to ^chapter\s+\d (case-insensitive) without regex overhead.
+        if (trimmed.Length < 9 || !trimmed.StartsWith("chapter", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var i = "chapter".Length;
+        if (!char.IsWhiteSpace(trimmed[i]))
+        {
+            return false;
+        }
+
+        i++;
+        while (i < trimmed.Length && char.IsWhiteSpace(trimmed[i]))
+        {
+            i++;
+        }
+
+        return i < trimmed.Length && char.IsDigit(trimmed[i]);
     }
 }

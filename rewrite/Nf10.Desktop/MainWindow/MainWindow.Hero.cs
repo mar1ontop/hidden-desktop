@@ -1173,9 +1173,8 @@ private void StopHeroAutoScroll()
         };
     }
 
-    private static readonly Regex ChapterLabelInTitleRegex = new(
-        @"(?:^|[\s|\-–—])(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?(?:\s*(?:v|vol\.?)\s*\d+)?[^\|]*)$",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    [GeneratedRegex(@"(?:^|[\s|\-–—])(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?(?:\s*(?:v|vol\.?)\s*\d+)?[^\|]*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex ChapterLabelInTitleRegex();
 
     private void OnHeroRailMouseEnter(object sender, MouseEventArgs e)
     {

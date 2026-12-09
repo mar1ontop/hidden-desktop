@@ -505,6 +505,8 @@ public sealed class ReaderZoomController : IDisposable
 
         try
         {
+            var pageBackground = Application.Current?.TryFindResource("ThemeSurface111111Brush") as System.Windows.Media.Brush
+                ?? System.Windows.Media.Brushes.Transparent;
             foreach (var child in _host.PagesPanel.Items.OfType<Border>())
             {
                 if (child.Tag is string tag && (tag == "PullDownIndicator" || tag == "ChapterSeparator" || tag == "NextChapterCtaCard" || tag == ReaderPageVirtualizer.TopSpacerTag || tag == ReaderPageVirtualizer.BottomSpacerTag))
@@ -531,8 +533,7 @@ public sealed class ReaderZoomController : IDisposable
                         image.VerticalAlignment = VerticalAlignment.Top;
                         child.Height = image.Height;
                         child.ClipToBounds = true;
-                        child.Background = Application.Current?.TryFindResource("ThemeSurface111111Brush") as System.Windows.Media.Brush
-                                           ?? System.Windows.Media.Brushes.Transparent;
+                        child.Background = pageBackground;
                         child.BorderThickness = new Thickness(0);
                     }
                     else

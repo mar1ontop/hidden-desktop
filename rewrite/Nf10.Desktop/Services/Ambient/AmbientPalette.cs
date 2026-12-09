@@ -121,6 +121,17 @@ internal readonly struct AmbientPalette : IEquatable<AmbientPalette>
         if (entries.Count == 0) return Neutral;
         if (entries.Count == 1) return entries[0].Palette;
 
+        // Blends carry a handful of visible panels; keep those on the stack and
+        // only rent from the pool for unexpectedly large callers.
+        const int StackLimit = 32;
+        if (entries.Count <= StackLimit)
+        {
+            Span<(AmbientPalette Palette, double Weight)> span = stackalloc (AmbientPalette Palette, double Weight)[entries.Count];
+            for (var i = 0; i < entries.Count; i++)
+                span[i] = entries[i];
+            return BlendWeighted(span);
+        }
+
         var rented = ArrayPool<(AmbientPalette Palette, double Weight)>.Shared.Rent(entries.Count);
         try
         {

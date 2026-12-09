@@ -57,6 +57,7 @@ class Likemanga(MadaraSiteScraper):
             resp = self._request("GET", f"{self.domain}/manga/{slug}/")
             soup = make_soup(resp.text)
 
+            needle = f"/manga/{slug}/"
             selectors = [
                 ".chapter-item a[href*='/chapter-']",
                 ".chapter-list a[href*='/chapter-']",
@@ -69,10 +70,12 @@ class Likemanga(MadaraSiteScraper):
                     if not href:
                         continue
                     path = (urlparse(self._full_url(href)).path or "").lower()
-                    if f"/manga/{slug}/" not in path or "/chapter-" not in path:
+                    if needle not in path or "/chapter-" not in path:
                         continue
                     chapter_id = path.rstrip("/").split("/")[-1]
                     if not chapter_id.startswith("chapter-"):
+                        continue
+                    if chapter_id in seen:
                         continue
                     name = anchor.get_text(" ", strip=True) or chapter_id
                     parent = anchor.find_parent(["li", "article", "div"])
@@ -121,10 +124,13 @@ class Likemanga(MadaraSiteScraper):
 
             genre_nodes = soup.select("a[href*='/genre/'], a[href*='/genres/']")
             tags = []
+            tags_seen = set()
             for a in genre_nodes:
                 t = a.get_text(strip=True)
-                if t and t.lower() not in {"all", "manga", "manhua", "manhwa"} and t not in tags:
-                    tags.append(t)
+                if not t or t in tags_seen or t.lower() in {"all", "manga", "manhua", "manhwa"}:
+                    continue
+                tags_seen.add(t)
+                tags.append(t)
             if tags:
                 tag_text = ", ".join(tags)
                 if desc:

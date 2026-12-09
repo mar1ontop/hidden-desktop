@@ -6,6 +6,7 @@ from ._errors import CloudflareBlockedError
 from ._http import make_soup
 
 _SD_COVER_RE = re.compile(r"-[0-9]+x[0-9]+(\.\w+)$")
+_SEARCH_CLEAN_RE = re.compile(r"[^a-z0-9]+", re.IGNORECASE)
 
 
 def parse_toonily_comments(payload, offset=0, limit=30):
@@ -137,7 +138,7 @@ class Toonily(MadaraScraper):
         return sections
 
     def search_manga(self, query):
-        cleaned = re.sub(r"[^a-z0-9]+", " ", (query or ""), flags=re.IGNORECASE).strip()
+        cleaned = _SEARCH_CLEAN_RE.sub(" ", (query or "")).strip()
         if len(cleaned) < 2:
             return []
         return super().search_manga(cleaned)

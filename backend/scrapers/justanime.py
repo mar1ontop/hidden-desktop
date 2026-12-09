@@ -24,6 +24,8 @@ _EPISODE_RE = re.compile(
     re.I,
 )
 _QUALITY_RE = re.compile(r"(\d{3,4})")
+_TAG_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
 
 
 def _title(value) -> str:
@@ -41,8 +43,8 @@ def _cover(row: dict) -> str:
 
 
 def _plain(value: object) -> str:
-    text = re.sub(r"<[^>]+>", " ", str(value or ""))
-    return re.sub(r"\s+", " ", text).strip()
+    text = _TAG_RE.sub(" ", str(value or ""))
+    return _WS_RE.sub(" ", text).strip()
 
 
 def _best_url(sources) -> str:
@@ -78,6 +80,7 @@ class JustAnime(BaseHttpScraper):
         super().__init__()
         self._episodes: dict[str, list[dict]] = {}
         self._servers: dict[str, dict] = {}
+        self._provider_payloads: dict[str, dict] = {}
 
     def _api(self, path: str, params: dict | None = None) -> dict:
         response = self._get(
@@ -206,8 +209,15 @@ class JustAnime(BaseHttpScraper):
         return servers
 
     def _provider_payload(self, series_id: str, number: str, provider: str) -> dict:
+        key = f"{series_id}:{number}:{provider}"
+        cached = self._provider_payloads.get(key)
+        if cached is not None:
+            return cached
         payload = self._api(f"/watch/{series_id}/episode/{number}/{provider}")
-        return payload if isinstance(payload, dict) else {}
+        if not isinstance(payload, dict):
+            return {}
+        self._provider_payloads[key] = payload
+        return payload
 
     def _provider_host(self, series_id: str, number: str, provider: str) -> str:
         payload = self._provider_payload(series_id, number, provider)
@@ -262,7 +272,7 @@ class JustAnime(BaseHttpScraper):
                     "host": host,
                 })
             return {
-                "defaultVariant": "sub" if variants[0]["id"] == "sub" else variants[0]["id"],
+                "defaultVariant": variants[0]["id"],
                 "variants": variants,
                 "servers": servers,
             }

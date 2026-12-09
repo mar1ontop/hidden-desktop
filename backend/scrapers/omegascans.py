@@ -8,6 +8,10 @@ from ._cf import build_sessions, request_with_fallback
 from ._http import NON_CONTENT_IMAGE_SKIP, node_text_or_meta_content, make_soup
 from ._genres import append_marker, first_nonempty, from_api_items, from_labeled_rows, from_ld_json, from_link_selectors
 
+_SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+_THUMB_SIZE_RE = re.compile(r"-\d{2,4}x\d{2,4}\.(?:webp|png|jpg|jpeg)$")
+_MEDIA_URL_RE = re.compile(r"https://media\.omegascans\.org/[^\s\"'<>\\,]+")
+
 
 def _omega_series_comments(html: str, offset: int = 0, limit: int = 30):
     """The series page renders its own list inside section#disqus_thread.
@@ -218,7 +222,7 @@ class OmegaScans:
                     links = h2.parent.parent
                 if links is None:
                     continue
-                a_tags = links.select('a[href*="/comics/"]') + links.select('a[href*="/series/"]')
+                a_tags = links.select('a[href*="/comics/"], a[href*="/series/"]')
                 
                 seen = set()
                 cards = []
@@ -450,9 +454,11 @@ class OmegaScans:
                     if isinstance(chapter_data, dict):
                         images = chapter_data.get("images") or []
                         if isinstance(images, list):
+                            seen_api = set()
                             for raw in images:
                                 full = self._absolutize_image(raw)
-                                if full and full not in pages:
+                                if full and full not in seen_api:
+                                    seen_api.add(full)
                                     pages.append(full)
         except Exception:
             pass
@@ -475,16 +481,18 @@ class OmegaScans:
                 response = self._request("GET", url, headers=headers)
 
             html_text = response.text
-            urls = re.findall(r"https://media\.omegascans\.org/[^\s\"'<>\\,]+", html_text)
+            urls = _MEDIA_URL_RE.findall(html_text)
+            seen_pages = set(pages)
             for raw in urls:
                 full = self._absolutize_image(raw)
                 low = full.lower()
                 if any(skip in low for skip in NON_CONTENT_IMAGE_SKIP):
                     if "/uploads/series/" not in low:
                         continue
-                if re.search(r"-\d{2,4}x\d{2,4}\.(?:webp|png|jpg|jpeg)$", low):
+                if _THUMB_SIZE_RE.search(low):
                     continue
-                if full not in pages:
+                if full not in seen_pages:
+                    seen_pages.add(full)
                     pages.append(full)
 
             return {
@@ -520,7 +528,7 @@ class OmegaScans:
             return []
 
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+            return _SEARCH_NORM_RE.sub(" ", (value or "").lower()).strip()
 
         q_norm = _norm(q_raw)
         q_compact = q_norm.replace(" ", "")

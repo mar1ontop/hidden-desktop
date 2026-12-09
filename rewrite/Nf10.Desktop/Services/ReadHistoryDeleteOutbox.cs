@@ -213,11 +213,12 @@ public static class ReadHistoryDeleteOutbox
             lock (Gate)
             {
                 var tombstone = ReadTombstoneLocked();
-                var missing = ids.Count(id => !tombstone.Chapters.Any(entry =>
-                    string.Equals(entry.OwnerUserId, owner, StringComparison.Ordinal)
-                    && string.Equals(entry.Site, normalizedSite, StringComparison.Ordinal)
-                    && string.Equals(entry.MangaId, normalizedManga, StringComparison.Ordinal)
-                    && string.Equals(entry.ChapterId, id, StringComparison.Ordinal)));
+                var existingByKey = new Dictionary<(string? Owner, string Site, string Manga, string Chapter), ChapterDeleteEntry>(tombstone.Chapters.Count);
+                foreach (var entry in tombstone.Chapters)
+                {
+                    existingByKey.TryAdd((entry.OwnerUserId, entry.Site, entry.MangaId, entry.ChapterId), entry);
+                }
+                var missing = ids.Count(id => !existingByKey.ContainsKey((owner, normalizedSite, normalizedManga, id)));
                 if (tombstone.Chapters.Count + missing > MaxChapterEntries)
                 {
                     AppLogger.Error("history.outbox", $"Chapter-delete outbox is full ({MaxChapterEntries} entries); unread action was not durably queued.");
@@ -225,21 +226,18 @@ public static class ReadHistoryDeleteOutbox
                 }
                 foreach (var id in ids)
                 {
-                    var existing = tombstone.Chapters.FirstOrDefault(entry =>
-                        string.Equals(entry.OwnerUserId, owner, StringComparison.Ordinal)
-                        && string.Equals(entry.Site, normalizedSite, StringComparison.Ordinal)
-                        && string.Equals(entry.MangaId, normalizedManga, StringComparison.Ordinal)
-                        && string.Equals(entry.ChapterId, id, StringComparison.Ordinal));
-                    if (existing is not null)
+                    if (existingByKey.TryGetValue((owner, normalizedSite, normalizedManga, id), out var existing))
                     {
                         if (clearedAtUtc > existing.RecordedUtc) existing.RecordedUtc = clearedAtUtc;
                         continue;
                     }
-                    tombstone.Chapters.Add(new ChapterDeleteEntry
+                    var added = new ChapterDeleteEntry
                     {
                         Site = normalizedSite, MangaId = normalizedManga, ChapterId = id,
                         RecordedUtc = clearedAtUtc, OwnerUserId = owner,
-                    });
+                    };
+                    tombstone.Chapters.Add(added);
+                    existingByKey[(owner, normalizedSite, normalizedManga, id)] = added;
                 }
                 persisted = WriteTombstoneLocked(tombstone);
             }

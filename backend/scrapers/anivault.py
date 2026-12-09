@@ -24,6 +24,12 @@ _EPISODE_RE = re.compile(
     re.I,
 )
 _SERVER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
+_TAG_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
+_EP_NUM_IN_ID_RE = re.compile(r"__(\d+)#")
+_EP_TITLE_RE = re.compile(r'\{number:(\d+),title:"((?:\\.|[^"\\])*)"')
+_NONALNUM_RE = re.compile(r"[^a-z0-9]+")
+_PATTERN_CACHE: dict[str, re.Pattern] = {}
 
 
 def _unquote(value: str) -> str:
@@ -31,26 +37,32 @@ def _unquote(value: str) -> str:
 
 
 def _plain(value: object) -> str:
-    text = re.sub(r"<[^>]+>", " ", str(value or ""))
-    return re.sub(r"\s+", " ", text).strip()
+    text = _TAG_RE.sub(" ", str(value or ""))
+    return _WS_RE.sub(" ", text).strip()
 
 
 def _last(window: str, pattern: str) -> str:
-    matches = list(re.finditer(pattern, window))
-    return matches[-1].group(1) if matches else ""
+    rx = _PATTERN_CACHE.get(pattern)
+    if rx is None:
+        rx = re.compile(pattern)
+        _PATTERN_CACHE[pattern] = rx
+    found = ""
+    for match in rx.finditer(window or ""):
+        found = match.group(1)
+    return found
 
 
 def _server(url: str) -> tuple[str, str]:
     host = (urlparse(url).hostname or "").lower().rstrip(".")
     labels = [part for part in host.split(".") if part]
-    name = re.sub(r"[^a-z0-9]+", "", labels[-2] if len(labels) >= 2 else (labels[0] if labels else ""))[:24]
+    name = _NONALNUM_RE.sub("", labels[-2] if len(labels) >= 2 else (labels[0] if labels else ""))[:24]
     if _SERVER_RE.fullmatch(name):
         return name, host
     return "", host
 
 
 def _episode_number(item: dict) -> int:
-    match = re.search(r"__(\d+)#", str(item.get("id") or ""))
+    match = _EP_NUM_IN_ID_RE.search(str(item.get("id") or ""))
     try:
         return int(match.group(1)) if match else 0
     except (TypeError, ValueError):
@@ -151,7 +163,9 @@ class AniVault(BaseHttpScraper):
             if match.group(2) == series_id:
                 title_id = match.group(1)
                 break
-        window = html[max(0, html.rfind(f'watchCode:"{series_id}"') - 2500):html.find(f'watchCode:"{series_id}"') + 1]
+        marker = f'watchCode:"{series_id}"'
+        at = html.find(marker)
+        window = html[max(0, at - 2500):at + 1] if at >= 0 else ""
         sub_count = int(_last(window, r"(?:\.subCount=|subCount:)(\d+)") or "0")
         dub_count = int(_last(window, r"(?:\.dubCount=|dubCount:)(\d+)") or "0")
         return title_id, sub_count, dub_count
@@ -161,7 +175,7 @@ class AniVault(BaseHttpScraper):
         chunk = html[at:at + 200000] if at >= 0 else ""
         rows = []
         seen = set()
-        for number, title in re.findall(r'\{number:(\d+),title:"((?:\\.|[^"\\])*)"', chunk):
+        for number, title in _EP_TITLE_RE.findall(chunk):
             episode = int(number)
             if episode < 1 or episode > 10000 or episode in seen:
                 continue

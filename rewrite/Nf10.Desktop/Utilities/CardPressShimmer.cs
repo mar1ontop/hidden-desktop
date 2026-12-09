@@ -9,6 +9,21 @@ namespace Nf10.Desktop.Utilities;
 
 internal static class CardPressShimmer
 {
+    private static readonly TimeSpan SweepDuration = TimeSpan.FromMilliseconds(240);
+    private static readonly TimeSpan FadeInAt = TimeSpan.FromMilliseconds(40);
+    private static readonly CubicEase SweepEase = CreateSweepEase();
+
+    private static CubicEase CreateSweepEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        if (ease.CanFreeze)
+        {
+            ease.Freeze();
+        }
+
+        return ease;
+    }
+
     public static Border Create(CornerRadius radius)
     {
         var band = new Border
@@ -89,19 +104,19 @@ internal static class CardPressShimmer
             }
             translate.X = -band.Width;
             translate.BeginAnimation(TranslateTransform.XProperty,
-                new DoubleAnimation(-band.Width, width, TimeSpan.FromMilliseconds(240))
+                new DoubleAnimation(-band.Width, width, SweepDuration)
                 {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    EasingFunction = SweepEase,
                     FillBehavior = FillBehavior.Stop,
                 });
             var fade = new DoubleAnimationUsingKeyFrames
             {
-                Duration = TimeSpan.FromMilliseconds(240),
+                Duration = SweepDuration,
                 FillBehavior = FillBehavior.Stop,
             };
             fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            fade.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(40)), new CubicEase { EasingMode = EasingMode.EaseOut }));
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(240))));
+            fade.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(FadeInAt), SweepEase));
+            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(SweepDuration)));
             fade.Completed += (_, _) =>
             {
                 if (generation == currentGeneration) ClearAnimation();

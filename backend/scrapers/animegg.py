@@ -21,6 +21,12 @@ class AnimeGg(BaseHttpScraper):
 
     _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,160}$", re.I)
     _QUALITY_RE = re.compile(r"(\d{3,4})p", re.I)
+    _SERIES_PATH_RE = re.compile(r"/?series/([^/]+)/?", re.I)
+    _EP_NUM_RE = re.compile(r"\b(?:Episode|Ep)\.?\s*(\d+)\b", re.I)
+    _EP_WORD_NUM_RE = re.compile(r"\bEpisode\s*(\d+)\b", re.I)
+    _JSON_BLOCK_RE = re.compile(r"\{[^{}]*\}", re.I | re.S)
+    _FILE_ATTR_RE = re.compile(r"file\s*:\s*['\"]([^'\"]+)['\"]", re.I)
+    _LABEL_ATTR_RE = re.compile(r"label\s*:\s*['\"]([^'\"]*)['\"]", re.I)
     _AUDIO_VARIANT_BY_FRAGMENT = {
         "sub": "sub",
         "subbed": "sub",
@@ -53,9 +59,13 @@ class AnimeGg(BaseHttpScraper):
         return unavailable_playback(reason)
 
     def _source_hosts(self) -> set[str]:
-        host = (urlparse(self.domain).hostname or "").lower().rstrip(".")
-        canonical = host[4:] if host.startswith("www.") else host
-        return {canonical, f"www.{canonical}"} if canonical else set()
+        cached = getattr(self, "_hosts", None)
+        if cached is None:
+            host = (urlparse(self.domain).hostname or "").lower().rstrip(".")
+            canonical = host[4:] if host.startswith("www.") else host
+            cached = {canonical, f"www.{canonical}"} if canonical else set()
+            self._hosts = cached
+        return cached
 
     def _same_source_url(self, value: object) -> str:
         raw = str(value or "").strip()
@@ -88,7 +98,7 @@ class AnimeGg(BaseHttpScraper):
     def _slug_from_series_href(cls, href: object) -> str:
         raw = str(href or "").strip()
         path = urlparse(raw).path if "://" in raw else raw.split("?", 1)[0].split("#", 1)[0]
-        match = re.fullmatch(r"/?series/([^/]+)/?", path or "", re.I)
+        match = cls._SERIES_PATH_RE.fullmatch(path or "")
         slug = match.group(1).strip() if match else ""
         return slug if cls._SLUG_RE.fullmatch(slug) else ""
 
@@ -220,7 +230,7 @@ class AnimeGg(BaseHttpScraper):
                 )
 
             nearby = self._clean(node.get_text(" ", strip=True) if node is not None else "")
-            episode_match = re.search(r"\b(?:Episode|Ep)\.?\s*(\d+)\b", nearby, re.I)
+            episode_match = self._EP_NUM_RE.search(nearby)
             latest = f"Episode {episode_match.group(1)}" if episode_match else ""
 
             seen.add(slug)
@@ -347,7 +357,7 @@ class AnimeGg(BaseHttpScraper):
                 continue
 
             text = self._clean(link.get_text(" ", strip=True))
-            match = re.search(r"\bEpisode\s*(\d+)\b", f"{text} {slug.replace('-', ' ')}", re.I)
+            match = self._EP_WORD_NUM_RE.search(f"{text} {slug.replace('-', ' ')}")
             if not match:
                 continue
 
@@ -427,10 +437,10 @@ class AnimeGg(BaseHttpScraper):
     def _extract_direct_sources(self, html: str) -> list[tuple[int, str]]:
         candidates: list[tuple[int, str]] = []
         seen: set[str] = set()
-        for block in re.finditer(r"\{[^{}]*\}", html or "", re.I | re.S):
+        for block in self._JSON_BLOCK_RE.finditer(html or ""):
             text = block.group(0)
-            file_m = re.search(r"file\s*:\s*['\"]([^'\"]+)['\"]", text, re.I)
-            label_m = re.search(r"label\s*:\s*['\"]([^'\"]*)['\"]", text, re.I)
+            file_m = self._FILE_ATTR_RE.search(text)
+            label_m = self._LABEL_ATTR_RE.search(text)
             if not file_m or not label_m:
                 continue
             media = self._same_source_url(file_m.group(1))

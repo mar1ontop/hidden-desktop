@@ -19,6 +19,11 @@ from ._time_utils import append_release_label, relative_time_label
 
 _MAX_REN_JS_STATEMENTS = 500
 _MAX_REN_VALUE_CHARS = 65536
+_WS_RE = re.compile(r"\s+")
+_DASH_RE = re.compile(r"[-_]+")
+_NORM_RE = re.compile(r"[^a-z0-9]+")
+_REN_SKIP_TOKENS = frozenset({"jQuery", "document", "getContext", "toDataURL", "getImageData", "width", "height"})
+_LINE_COMMENT_RE = re.compile(r"//.*$")
 
 
 class MangaGo:
@@ -50,11 +55,11 @@ class MangaGo:
     @staticmethod
     def _clean_text(value):
         text = unescape(str(value or ""))
-        return re.sub(r"\s+", " ", text).strip()
+        return _WS_RE.sub(" ", text).strip()
 
     @staticmethod
     def _humanize_slug(value):
-        text = re.sub(r"[-_]+", " ", str(value or "")).strip()
+        text = _DASH_RE.sub(" ", str(value or "")).strip()
         if not text:
             return "Untitled"
         return " ".join(part.capitalize() for part in text.split())
@@ -220,13 +225,12 @@ class MangaGo:
 
     @staticmethod
     def _unscramble_string(value, keys):
-        s = value
+        chars = list(value)
         for step in reversed(keys):
-            for i in range(len(s) - 1, step - 1, -1):
+            for i in range(len(chars) - 1, step - 1, -1):
                 if i % 2 != 0:
-                    temp = s[i - step]
-                    s = s[: i - step] + s[i] + s[i - step + 1 : i] + temp + s[i + 1 :]
-        return s
+                    chars[i - step], chars[i] = chars[i], chars[i - step]
+        return "".join(chars)
 
     def _unscramble_image_list(self, image_list, js):
         img_list = image_list
@@ -250,10 +254,7 @@ class MangaGo:
         body = block[1].split("key = key.split(", 1)[0]
         lines = []
         for line in body.split("\n"):
-            if any(
-                token in line
-                for token in ("jQuery", "document", "getContext", "toDataURL", "getImageData", "width", "height")
-            ):
+            if any(token in line for token in _REN_SKIP_TOKENS):
                 continue
             lines.append(line.replace("img.src", "url"))
         return "\n".join(lines)
@@ -318,7 +319,7 @@ class MangaGo:
 
         stmts = []
         for line in ren_js.split("\n"):
-            line = re.sub(r"//.*$", "", line).strip()
+            line = _LINE_COMMENT_RE.sub("", line).strip()
             if not line:
                 continue
             line = re.sub(r"\b(var|let|const)\s+", "", line).rstrip(";")
@@ -744,7 +745,7 @@ class MangaGo:
             return []
 
         def norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", self._clean_text(value).lower()).strip()
+            return _NORM_RE.sub(" ", self._clean_text(value).lower()).strip()
 
         query_norm = norm(raw_query)
         tokens = [token for token in query_norm.split(" ") if token]

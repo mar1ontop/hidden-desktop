@@ -13,12 +13,16 @@ class Portalyaoi(MadaraSiteScraper):
 
     @staticmethod
     def _decrypt_content_node(obf, key):
-        try:
-            raw = base64.b64decode((obf or "")[::-1])
-        except Exception:
+        if not obf or not key:
             return ""
         try:
-            text = bytes(b ^ ord(key[i % len(key)]) for i, b in enumerate(raw)).decode("utf-8")
+            raw = base64.b64decode(obf[::-1])
+        except Exception:
+            return ""
+        key_bytes = key.encode("utf-8")
+        key_len = len(key_bytes)
+        try:
+            text = bytes(b ^ key_bytes[i % key_len] for i, b in enumerate(raw)).decode("utf-8")
         except Exception:
             return ""
         cleaned = text.strip()

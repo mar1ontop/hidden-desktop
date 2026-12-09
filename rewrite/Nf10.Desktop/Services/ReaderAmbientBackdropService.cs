@@ -1288,16 +1288,17 @@ public sealed class ReaderAmbientBackdropService : IDisposable
             var hasActiveUnpausedSettleTransition = _ambientDirty
                 && !_paletteTransitionPausedByGesture
                 && !IsAmbientGestureActive();
-            if (hasCurrentPalette
-                && !hasActiveUnpausedSettleTransition
-                && AmbientColorEngine.OklabPaletteDistance(_displayedPalette, current) >= 0.4)
+            var scrollBlendDistance = hasCurrentPalette && !hasActiveUnpausedSettleTransition
+                ? AmbientColorEngine.OklabPaletteDistance(_displayedPalette, current)
+                : 0;
+            if (scrollBlendDistance >= 0.4)
             {
                 var elapsedSeconds = _lastScrollBlendUtc == DateTime.MinValue
                     ? 0.08
                     : (DateTime.UtcNow - _lastScrollBlendUtc).TotalSeconds;
                 var pull = AmbientColorEngine.CappedGlidePull(
                     elapsedSeconds,
-                    AmbientColorEngine.OklabPaletteDistance(_displayedPalette, current));
+                    scrollBlendDistance);
                 _displayedPalette = AmbientPalette.MakeSymmetric(
                     AmbientColorEngine.InterpolatePaletteOklab(_displayedPalette, current, pull));
                 RenderPaletteContinuous(_displayedPalette, blendMs: 0, pageUrl: tracking.CurrentUrl);

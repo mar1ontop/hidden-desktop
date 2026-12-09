@@ -169,11 +169,35 @@ public partial class MainWindow
         }
 
 
+        // Single pass over the library: status counts plus per-section and
+        // per-site tallies. Previously this scanned the rows 3+ times here and
+        // once more per sidebar folder and per source below, and recomputed
+        // DateTime.UtcNow.AddDays(-7) for every row.
         int allCount = safeRows.Count;
-        int unreadCount = safeRows.Count(r => ResolveBookmarkUnreadCount(r) > 0);
-        int updatesCount = safeRows.Count(r =>
-            ResolveBookmarkUnreadCount(r) > 0 ||
-            (r.LastCheckedUtc.HasValue && r.LastCheckedUtc.Value > DateTime.UtcNow.AddDays(-7)));
+        int unreadCount = 0;
+        int updatesCount = 0;
+        var oneWeekAgoUtc = DateTime.UtcNow.AddDays(-7);
+        var sectionCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var siteCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in safeRows)
+        {
+            var unread = ResolveBookmarkUnreadCount(row);
+            if (unread > 0)
+            {
+                unreadCount++;
+                updatesCount++;
+            }
+            else if (row.LastCheckedUtc.HasValue && row.LastCheckedUtc.Value > oneWeekAgoUtc)
+            {
+                updatesCount++;
+            }
+
+            var section = GetBookmarkSection(row);
+            sectionCounts[section] = sectionCounts.TryGetValue(section, out var sectionCount) ? sectionCount + 1 : 1;
+
+            var site = string.IsNullOrWhiteSpace(row.Site) ? "Unknown" : row.Site;
+            siteCounts[site] = siteCounts.TryGetValue(site, out var siteCount) ? siteCount + 1 : 1;
+        }
 
 
         BookmarkSidebarAll.Content = BuildSidebarItemContent("LucideBookmarkIconGeometry", "All Bookmarks", allCount, _bookmarkSectionFilter == "All" && _bookmarkStatusFilter == "All" && _bookmarkSiteFilter == "All");
@@ -192,7 +216,7 @@ public partial class MainWindow
         foreach (var section in sections)
         {
             var folderName = section;
-            var folderCount = safeRows.Count(r => string.Equals(GetBookmarkSection(r), folderName, StringComparison.OrdinalIgnoreCase));
+            var folderCount = sectionCounts.TryGetValue(folderName, out var counted) ? counted : 0;
             bool isCurrentActive = _bookmarkSectionFilter == folderName && _bookmarkStatusFilter == "All" && _bookmarkSiteFilter == "All";
             
             var folderBtn = new Button
@@ -236,16 +260,14 @@ public partial class MainWindow
 
 
         BookmarkSidebarSourcesPanel.Children.Clear();
-        var sites = safeRows
-            .Select(r => string.IsNullOrWhiteSpace(r.Site) ? "Unknown" : r.Site)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        var sites = siteCounts.Keys
             .OrderBy(s => s)
             .ToList();
 
         foreach (var site in sites)
         {
             var siteName = site;
-            var siteCount = safeRows.Count(r => string.Equals(string.IsNullOrWhiteSpace(r.Site) ? "Unknown" : r.Site, siteName, StringComparison.OrdinalIgnoreCase));
+            var siteCount = siteCounts.TryGetValue(siteName, out var counted) ? counted : 0;
             bool isCurrentActive = _bookmarkSiteFilter == siteName;
             
             var siteBtn = new Button

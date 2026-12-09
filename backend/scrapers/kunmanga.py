@@ -8,6 +8,10 @@ from ._http import make_soup
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 
 
+_MANGA_SLUG_RE = re.compile(r"/manga/([^/?#]+)/?")
+_IMG_URL_RE = re.compile(r"https://[^\"'\s>]+\.(?:webp|png|jpe?g|avif)", re.IGNORECASE)
+
+
 class KunManga:
 
     SITE_TAG = "kunmanga"
@@ -47,7 +51,7 @@ class KunManga:
         if not a:
             return None
         href = (a.get("href") or "").strip()
-        match = re.search(r"/manga/([^/?#]+)/?", href)
+        match = _MANGA_SLUG_RE.search(href)
         if not match:
             return None
         mid = match.group(1)
@@ -180,21 +184,18 @@ class KunManga:
                 src = self._normalize_image(
                     img.get("data-src") or img.get("data-backup") or img.get("src") or ""
                 )
-                if not src:
+                if not src or src in seen:
                     continue
-                if "/thumb/" in src.lower() or "/logo" in src.lower() or src in seen:
+                low = src.lower()
+                if "/thumb/" in low or "/logo" in low:
                     continue
-                if not any(ext in src.lower() for ext in (".webp", ".png", ".jpg", ".jpeg", ".avif")):
+                if not any(ext in low for ext in (".webp", ".png", ".jpg", ".jpeg", ".avif")):
                     continue
                 seen.add(src)
                 pages.append(src)
 
             if not pages:
-                found = re.findall(
-                    r"https://[^\"'\s>]+\.(?:webp|png|jpe?g|avif)",
-                    str(soup),
-                    flags=re.IGNORECASE,
-                )
+                found = _IMG_URL_RE.findall(str(soup))
                 for src in found:
                     if "/thumb/" in src.lower() or "/logo" in src.lower() or src in seen:
                         continue

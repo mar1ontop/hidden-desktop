@@ -1196,11 +1196,9 @@ public static class SmoothScroll
                 _verticalAnimator.AdjustForExtentGrowth(0, Math.Max(currentMax, _lastKnownMaxVertical));
             }
 
-            _lastKnownMaxVertical = Math.Max(currentMax, _lastKnownMaxVertical);
-            if (!extentShrunk)
-            {
-                _lastKnownMaxVertical = currentMax;
-            }
+            _lastKnownMaxVertical = extentShrunk
+                ? Math.Max(currentMax, _lastKnownMaxVertical)
+                : currentMax;
         }
 
         private void ResyncHorizontalIfUserDragged()
@@ -1479,17 +1477,29 @@ public static class SmoothScroll
         var result = new List<T>();
         if (root == null) return result;
 
-        var childrenCount = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < childrenCount; i++)
+        var stack = new Stack<DependencyObject>();
+        PushChildrenReversed(stack, root);
+        while (stack.Count > 0)
         {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T match)
+            var current = stack.Pop();
+            if (current is T match)
             {
                 result.Add(match);
             }
-            result.AddRange(FindDescendants<T>(child));
+
+            PushChildrenReversed(stack, current);
         }
+
         return result;
+    }
+
+    private static void PushChildrenReversed(Stack<DependencyObject> stack, DependencyObject parent)
+    {
+        var childrenCount = VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = childrenCount - 1; i >= 0; i--)
+        {
+            stack.Push(VisualTreeHelper.GetChild(parent, i));
+        }
     }
 
     internal static T? FindDescendant<T>(DependencyObject? root)

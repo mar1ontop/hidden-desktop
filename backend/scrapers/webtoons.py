@@ -66,9 +66,9 @@ class Webtoons(BaseHttpScraper):
         match = _TITLE_NO_RE.search(href)
         if match:
             return match.group(1)
-        parsed = urlparse(href)
+        query = parse_qs(urlparse(href).query)
         for key in ("title_no", "titleNo"):
-            values = parse_qs(parsed.query).get(key) or []
+            values = query.get(key) or []
             if values and str(values[0]).isdigit():
                 return str(values[0])
         return ""

@@ -289,7 +289,7 @@ public sealed class SessionResumeService
         }
     }
 
-    private static List<string> GetAtomicStagingFiles(string path)
+    internal static List<string> GetAtomicStagingFiles(string path)
     {
         try
         {

@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace Nf10.Core.Bridge;
@@ -28,7 +25,7 @@ public sealed class BridgeSourceListPayloadDto
         }
 
         var resolved = new List<string>(Math.Min(_sources.Count, MaxSourceCount));
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(Math.Min(_sources.Count, MaxSourceCount), StringComparer.OrdinalIgnoreCase);
         foreach (var raw in _sources)
         {
             if (resolved.Count >= MaxSourceCount)
@@ -39,7 +36,7 @@ public sealed class BridgeSourceListPayloadDto
             var source = ScraperBridgeJson.TrimOrEmpty(raw);
             if (source.Length == 0
                 || source.Length > MaxSourceLength
-                || source.Any(char.IsControl)
+                || ScraperBridgeJson.ContainsControlChars(source)
                 || !seen.Add(source))
             {
                 continue;

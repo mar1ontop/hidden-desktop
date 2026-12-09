@@ -31,7 +31,7 @@ class ManhuaFast(MadaraSiteScraper):
             except Exception:
                 continue
         if sections["updated"]:
-            sections["popular"] = sections["updated"][: min(15, len(sections["updated"]))]
+            sections["popular"] = sections["updated"][:15]
         return sections
 
 

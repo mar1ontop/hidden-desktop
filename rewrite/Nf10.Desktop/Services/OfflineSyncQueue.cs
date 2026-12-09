@@ -41,6 +41,8 @@ public sealed class OfflineSyncQueue
     private const int MaxChapterIdUtf8Bytes = 512;
     private const int MaxChapterNameUtf8Bytes = 384;
     private const int MaxOwnerUserIdUtf8Bytes = 128;
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions CaseInsensitiveJsonOptions = new() { PropertyNameCaseInsensitive = true };
 
 
     public event Action? QueueChanged;
@@ -635,23 +637,109 @@ public sealed class OfflineSyncQueue
             }
 
             var locallyRead = ReadLocalChapterIds(site, mangaId);
-            foreach (var (chapterId, chapterName) in chapters)
+            var changed = false;
+            var dropped = 0;
+            await _lock.WaitAsync().ConfigureAwait(false);
+            try
             {
-                if (!locallyRead.Contains(chapterId))
+                if (!SupabaseApiService.Instance.IsReadHistoryWorkOwnerCurrent(expectedOwner))
                 {
-                    continue;
+                    return;
                 }
 
-                await EnqueueReadHistoryCoreAsync(
-                    site,
-                    mangaId,
-                    chapterId,
-                    chapterName,
-                    expectedOwner,
-                    readPercent,
-                    progressPageIndex: null,
-                    progressPageCount: null,
-                    progressPageFraction: null).ConfigureAwait(false);
+                var path = GetQueueFilePath();
+                var items = ReadQueueItems(path);
+                var ownedCount = items.Count(item => IsOwnedBy(item, expectedOwner.UserId));
+                foreach (var (chapterId, chapterName) in chapters)
+                {
+                    if (!locallyRead.Contains(chapterId))
+                    {
+                        continue;
+                    }
+
+                    if (!SupabaseApiService.Instance.IsReadHistoryWorkOwnerCurrent(expectedOwner))
+                    {
+                        break;
+                    }
+
+                    try
+                    {
+                        if (!TryCreateSafeItem(
+                                site,
+                                mangaId,
+                                chapterId,
+                                chapterName,
+                                DateTime.UtcNow,
+                                expectedOwner.UserId,
+                                out var newItem,
+                                readPercent,
+                                progressPageIndex: null,
+                                progressPageCount: null,
+                                progressPageFraction: null))
+                        {
+                            continue;
+                        }
+
+                        var existingIndex = items.FindIndex(item =>
+                            string.Equals(item.Site, newItem.Site, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(item.MangaId, newItem.MangaId, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(item.ChapterId, newItem.ChapterId, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(item.OwnerUserId, newItem.OwnerUserId, StringComparison.Ordinal));
+
+                        if (existingIndex >= 0)
+                        {
+                            items[existingIndex] = newItem;
+                        }
+                        else
+                        {
+                            if (ownedCount >= MaxQueuedItemsPerOwner)
+                            {
+                                dropped++;
+                                continue;
+                            }
+
+                            items.Add(newItem);
+                            ownedCount++;
+                        }
+
+                        changed = true;
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.Error("sync", "Failed to enqueue offline read history.", ex);
+                    }
+                }
+
+                if (changed)
+                {
+                    items = NormalizeQueueItems(items);
+                    WriteQueueItemsAtomic(path, items);
+                    UpdateCurrentUserPendingCount(items);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("sync", "Failed to enqueue offline read history.", ex);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+
+            if (changed)
+            {
+                RaiseQueueChanged();
+            }
+
+            if (dropped > 0)
+            {
+                AppLogger.Warn("sync", $"Pending sync queue is full for the active account ({MaxQueuedItemsPerOwner} items); preserving existing entries.");
+                NoteQueueFullDrops(dropped);
+            }
+
+            if (changed || dropped > 0)
+            {
+                RequestSyncIfReady();
             }
         }
         finally
@@ -1469,7 +1557,7 @@ public sealed class OfflineSyncQueue
         {
             items = JsonSerializer.Deserialize<List<SyncItem>>(
                 AtomicFileWriter.ReadTextWithRetry(path),
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                CaseInsensitiveJsonOptions);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -1671,7 +1759,7 @@ public sealed class OfflineSyncQueue
         ArgumentNullException.ThrowIfNull(items);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(
             items,
-            new JsonSerializerOptions { WriteIndented = true });
+            IndentedJsonOptions);
         return bytes.Length <= MaxQueueFileBytes;
     }
 
@@ -1773,7 +1861,7 @@ public sealed class OfflineSyncQueue
             AtomicFileWriter.WriteJsonAtomic(
                 path,
                 items,
-                new JsonSerializerOptions { WriteIndented = true },
+                IndentedJsonOptions,
                 createBackup: true);
         }
         catch (Exception ex)

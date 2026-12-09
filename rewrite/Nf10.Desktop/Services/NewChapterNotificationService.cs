@@ -444,7 +444,7 @@ public sealed class NewChapterNotificationService
                 return null;
             }
 
-            using var stream = new MemoryStream(png.ToArray(), writable: false);
+            using var stream = png.AsStream();
             using var square = new System.Drawing.Bitmap(stream);
             var hIcon = square.GetHicon();
             try

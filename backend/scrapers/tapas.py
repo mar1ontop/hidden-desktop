@@ -119,17 +119,24 @@ class Tapas:
             "image": image,
         }
 
-    def _walk_series_items(self, obj, cards, seen):
+    def _walk_series_items(self, obj, cards, seen, limit):
+        if len(cards) >= limit:
+            return True
         if isinstance(obj, dict):
             card = self._card_from_series_item(obj)
             if card and card["id"] not in seen:
                 seen.add(card["id"])
                 cards.append(card)
+                if len(cards) >= limit:
+                    return True
             for value in obj.values():
-                self._walk_series_items(value, cards, seen)
+                if self._walk_series_items(value, cards, seen, limit):
+                    return True
         elif isinstance(obj, list):
             for value in obj:
-                self._walk_series_items(value, cards, seen)
+                if self._walk_series_items(value, cards, seen, limit):
+                    return True
+        return False
 
     def _cards_from_dehydrated_state(self, page_html, limit=30):
         soup = make_soup(page_html)
@@ -145,8 +152,8 @@ class Tapas:
 
         cards = []
         seen = set()
-        self._walk_series_items(state, cards, seen)
-        return cards[:limit]
+        self._walk_series_items(state, cards, seen, limit)
+        return cards
 
     def _cards_from_search_html(self, query, limit=20):
         page = self._get_html("/search", params={"q": query.strip()})
@@ -190,36 +197,28 @@ class Tapas:
 
         return cards
 
-    def _description_from_info_html(self, series_ref):
+    def _info_description_and_genres(self, series_ref):
         ref = str(series_ref or "").strip().strip("/")
         if not ref:
-            return ""
-        try:
-            page = self._get_html(f"/series/{ref}/info")
-            soup = make_soup(page)
-            node = soup.select_one(".description__body")
-            if node is not None:
-                return _WS_RE.sub(" ", node.get_text(" ", strip=True)).strip()
-            meta = soup.find("meta", attrs={"property": "og:description"})
-            if meta and meta.get("content"):
-                return meta["content"].strip()
-        except Exception:
-            pass
-        return ""
-
-    def _genres_from_info_html(self, series_ref):
-        ref = str(series_ref or "").strip().strip("/")
-        if not ref:
-            return []
+            return "", []
         try:
             soup = make_soup(self._get_html(f"/series/{ref}/info"))
-            return first_nonempty(
-                from_labeled_rows(soup),
-                from_link_selectors(soup, ["a[href*='/genre/']", ".genres a"]),
-                from_ld_json(soup),
-            )
         except Exception:
-            return []
+            return "", []
+        description = ""
+        node = soup.select_one(".description__body")
+        if node is not None:
+            description = _WS_RE.sub(" ", node.get_text(" ", strip=True)).strip()
+        if not description:
+            meta = soup.find("meta", attrs={"property": "og:description"})
+            if meta and meta.get("content"):
+                description = meta["content"].strip()
+        genres = first_nonempty(
+            from_labeled_rows(soup),
+            from_link_selectors(soup, ["a[href*='/genre/']", ".genres a"]),
+            from_ld_json(soup),
+        )
+        return description, genres
 
     def search_manga(self, query):
         if not query or len(query.strip()) < 2:
@@ -258,7 +257,7 @@ class Tapas:
             title = (record.get("title") or record.get("escape_title") or sid).strip()
             image = (record.get("thumb_url") or "").strip()
             slug = self._series_slug(manga_id, record)
-            description = self._description_from_info_html(slug or sid)
+            description, info_tags = self._info_description_and_genres(slug or sid)
             tags: list = []
             for key in ("genres", "genre", "tags", "categories"):
                 found = from_api_items(record.get(key))
@@ -266,7 +265,7 @@ class Tapas:
                     tags = found
                     break
             if not tags:
-                tags = self._genres_from_info_html(slug or sid)
+                tags = info_tags
             description = append_marker(description, tags, max_chars=600)
 
             return {
@@ -317,12 +316,15 @@ class Tapas:
                     break
                 page += 1
 
-            episodes.sort(
-                key=lambda item: (
-                    1 if "[Locked]" in str(item.get("name") or "") else 0,
-                    str(item.get("id") or ""),
-                )
-            )
+            def _episode_key(item):
+                try:
+                    number = int(str(item.get("id") or ""))
+                except (TypeError, ValueError):
+                    number = 0
+                locked = 1 if "[Locked]" in str(item.get("name") or "") else 0
+                return (locked, number)
+
+            episodes.sort(key=_episode_key)
             return episodes[:400]
         except Exception:
             return []

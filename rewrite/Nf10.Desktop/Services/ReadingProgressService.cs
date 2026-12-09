@@ -332,7 +332,11 @@ public sealed class ReadingProgressService
     }
 
 
-    public void Flush()
+    public void Flush() => FlushPersist();
+
+    private void FlushScheduledPersist() => FlushPersist();
+
+    private void FlushPersist()
     {
         Dictionary<string, ProgressEntry>? snapshot = null;
         string? targetPath = null;
@@ -346,43 +350,6 @@ public sealed class ReadingProgressService
 
             _persistPending = false;
             try { _persistTimer?.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
-            snapshot = CreateSnapshotNoLock();
-            targetPath = _path;
-            ownerGeneration = _ownerGeneration;
-        }
-
-        if (snapshot is not null && targetPath is not null)
-        {
-            lock (_persistGate)
-            {
-                lock (_gate)
-                {
-                    if (_isShutdown
-                        || _ownerGeneration != ownerGeneration
-                        || !string.Equals(_path, targetPath, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return;
-                    }
-                }
-
-                PersistSnapshot(targetPath, snapshot);
-            }
-        }
-    }
-
-    private void FlushScheduledPersist()
-    {
-        Dictionary<string, ProgressEntry>? snapshot = null;
-        string? targetPath = null;
-        long ownerGeneration = 0;
-        lock (_gate)
-        {
-            if (_isShutdown || !_persistPending)
-            {
-                return;
-            }
-
-            _persistPending = false;
             snapshot = CreateSnapshotNoLock();
             targetPath = _path;
             ownerGeneration = _ownerGeneration;

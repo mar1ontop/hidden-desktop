@@ -8,6 +8,9 @@ from ._http import make_soup, response_text
 
 
 _UP_RE = re.compile(r"Up reaction \((\d+)\)", re.I)
+_WS_RE = re.compile(r"\s+")
+_TAG_RE = re.compile(r"<[^>]+>")
+_NON_ENGLISH_RE = re.compile(r"[̀-ӿ؀-ۿ一-鿿぀-ヿ가-힯]")
 
 
 def parse_comick_reviews(html, offset=0, limit=30):
@@ -26,8 +29,8 @@ def parse_comick_reviews(html, offset=0, limit=30):
         if body is None:
             paragraphs = [node for node in article.find_all("p") if node.get_text(strip=True)]
             body = max(paragraphs, key=lambda node: len(node.get_text()), default=None)
-        text = re.sub(r"<[^>]+>", " ", body.get_text(" ", strip=True) if body else "")
-        text = re.sub(r"\s+", " ", unescape(text)).strip()[:500]
+        text = _TAG_RE.sub(" ", body.get_text(" ", strip=True) if body else "")
+        text = _WS_RE.sub(" ", unescape(text)).strip()[:500]
         image = article.select_one("img[alt]")
         author = ""
         if image is not None:
@@ -79,7 +82,7 @@ class Comick:
 
     @staticmethod
     def _clean(value):
-        return re.sub(r"\s+", " ", unescape(str(value or ""))).strip()
+        return _WS_RE.sub(" ", unescape(str(value or ""))).strip()
 
     def _card(self, item):
         if not isinstance(item, dict):
@@ -90,7 +93,7 @@ class Comick:
         slug = self._clean(item.get("slug") or item.get("hid"))
         if not title or not slug:
             return None
-        if re.search(r"[\u0400-\u04FF\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]", title):
+        if _NON_ENGLISH_RE.search(title):
             return None
         return {
             "id": slug,
@@ -98,6 +101,17 @@ class Comick:
             "title": title,
             "image": self._clean(item.get("cover_url")),
         }
+
+    def _cards_from_rows(self, rows):
+        cards = []
+        seen = set()
+        for item in rows or []:
+            card = self._card(item)
+            if not card or card["id"] in seen:
+                continue
+            seen.add(card["id"])
+            cards.append(card)
+        return cards
 
     @cached("comick_search_v1", ttl_seconds=600)
     def search_manga(self, query):
@@ -112,15 +126,7 @@ class Comick:
         except Exception:
             return []
         rows = payload if isinstance(payload, list) else []
-        cards = []
-        seen = set()
-        for item in rows:
-            card = self._card(item)
-            if not card or card["id"] in seen:
-                continue
-            seen.add(card["id"])
-            cards.append(card)
-        return cards
+        return self._cards_from_rows(rows)
 
     @cached("comick_home_v1", ttl_seconds=1800)
     def get_home_page_sections(self):
@@ -139,14 +145,7 @@ class Comick:
             raise
         except Exception:
             payload = None
-        cards = []
-        seen = set()
-        for item in payload or []:
-            card = self._card(item)
-            if not card or card["id"] in seen:
-                continue
-            seen.add(card["id"])
-            cards.append(card)
+        cards = self._cards_from_rows(payload)
         return {"updated": cards, "popular": cards[:15], "featured": cards[:12]}
 
     def _comic(self, manga_id):
@@ -206,12 +205,14 @@ class Comick:
     def get_chapter_details(self, manga_id, chapter_id):
         chapter_key = self._clean(chapter_id)
         pages = []
+        seen = set()
         try:
             payload = self._get_json(f"/chapter/{chapter_key}") or {}
             chapter = payload.get("chapter") if isinstance(payload, dict) else {}
             for image in (chapter or {}).get("md_images") or []:
                 url = self._image_url(image)
-                if url and url not in pages:
+                if url and url not in seen:
+                    seen.add(url)
                     pages.append(url)
         except Exception:
             pages = []

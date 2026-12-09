@@ -330,35 +330,8 @@ internal static class SessionPersistenceService
         }
     }
 
-    private static List<string> GetAtomicStagingFiles(string path)
-    {
-        try
-        {
-            var directory = Path.GetDirectoryName(path);
-            var fileName = Path.GetFileName(path);
-            if (string.IsNullOrWhiteSpace(directory)
-                || string.IsNullOrWhiteSpace(fileName)
-                || !Directory.Exists(directory))
-            {
-                return [];
-            }
-
-            var exactLegacyTemp = fileName + ".tmp";
-            var uniqueTempPrefix = exactLegacyTemp + ".";
-            return Directory.EnumerateFiles(directory, fileName + ".tmp*", SearchOption.TopDirectoryOnly)
-                .Where(candidate =>
-                {
-                    var candidateName = Path.GetFileName(candidate);
-                    return string.Equals(candidateName, exactLegacyTemp, StringComparison.OrdinalIgnoreCase)
-                        || candidateName.StartsWith(uniqueTempPrefix, StringComparison.OrdinalIgnoreCase);
-                })
-                .ToList();
-        }
-        catch
-        {
-            return [];
-        }
-    }
+    private static List<string> GetAtomicStagingFiles(string path) =>
+        SessionResumeService.GetAtomicStagingFiles(path);
 
     private static bool IsValidSessionJsonFile(string filePath)
     {

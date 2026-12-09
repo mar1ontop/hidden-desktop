@@ -312,6 +312,7 @@ internal static class NewChapterCoverToast
 
             form.FormClosed += (_, _) =>
             {
+                try { timer.Dispose(); } catch { }
                 try { coverImage?.Dispose(); } catch { }
                 if (ReferenceEquals(_activeWinForms, form))
                 {

@@ -17,6 +17,7 @@ _CHAPTER_LABEL = re.compile(
     re.IGNORECASE,
 )
 _BUTTON = re.compile(r"^(read(?:\s+now)?|start|continue|latest)$", re.IGNORECASE)
+_NUM_ONLY = re.compile(r"^\d+$")
 
 
 class NovelFire(HtmlLightNovelScraper):
@@ -52,7 +53,7 @@ class NovelFire(HtmlLightNovelScraper):
         name = super()._chapter_name(node, ident)
         match = _CHAPTER_LABEL.match(name)
         if match is not None:
-            title = re.sub(r"^\d+$", "", (match.group("title") or "").strip(" -:")).strip()
+            title = _NUM_ONLY.sub("", (match.group("title") or "").strip(" -:")).strip()
             label = re.sub(r"^chapter", "Chapter", match.group("label"), count=1, flags=re.IGNORECASE)
             if title:
                 return f"{label}: {title}"[:180]

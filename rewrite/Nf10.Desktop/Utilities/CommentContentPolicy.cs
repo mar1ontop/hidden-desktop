@@ -39,7 +39,8 @@ internal static partial class CommentContentPolicy
         }
 
         var normalized = NormalizeForInspection(text);
-        bool Hit(Regex regex) => regex.IsMatch(text) || regex.IsMatch(normalized);
+        var normalizedDiffers = !string.Equals(text, normalized, StringComparison.Ordinal);
+        bool Hit(Regex regex) => regex.IsMatch(text) || (normalizedDiffers && regex.IsMatch(normalized));
 
         if (Hit(UrlSchemeRegex()) || Hit(WwwRegex()) || Hit(BareDomainRegex())
             || Hit(Ipv4Regex()) || Hit(EmailRegex()) || Hit(MarkdownLinkRegex()))
@@ -107,30 +108,81 @@ internal static partial class CommentContentPolicy
             .Replace('⁄', '/')
             .Replace('∕', '/');
 
-        s = Regex.Replace(s, @"%2e", ".", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"%2f", "/", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"&#46;", ".", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"&#47;", "/", RegexOptions.IgnoreCase);
+        s = PercentDotRegex().Replace(s, ".");
+        s = PercentSlashRegex().Replace(s, "/");
+        s = DotEntityRegex().Replace(s, ".");
+        s = SlashEntityRegex().Replace(s, "/");
 
-        s = Regex.Replace(s, @"[\u200B-\u200D\uFEFF\u00AD]", "");
+        s = ZeroWidthRegex().Replace(s, "");
 
-        s = Regex.Replace(s, @"[\[\(\{]\s*(?:dot|\.)\s*[\]\)\}]", ".", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"[\[\(\{]\s*(?:slash|\/)\s*[\]\)\}]", "/", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"[\[\(\{]\s*(?:at|@)\s*[\]\)\}]", "@", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"\s+dot\s+", ".", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"\s+slash\s+", "/", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"\s+at\s+", "@", RegexOptions.IgnoreCase);
+        s = BracketDotRegex().Replace(s, ".");
+        s = BracketSlashRegex().Replace(s, "/");
+        s = BracketAtRegex().Replace(s, "@");
+        s = SpacedDotRegex().Replace(s, ".");
+        s = SpacedSlashRegex().Replace(s, "/");
+        s = SpacedAtRegex().Replace(s, "@");
 
-        s = Regex.Replace(s, @"([a-z0-9])\s*\.\s*([a-z]{2,})\b", "$1.$2", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"\bh\s+t\s+t\s+p\s*s?\s*:\s*/\s*/", "https://", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"\bw\s+w\s+w\b", "www", RegexOptions.IgnoreCase);
+        s = SpacedDomainDotRegex().Replace(s, "$1.$2");
+        s = SpacedHttpRegex().Replace(s, "https://");
+        s = SpacedWwwRegex().Replace(s, "www");
 
-        s = Regex.Replace(s, @"\bd1sc0rd\b", "discord", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"\by0utub3\b", "youtube", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"\bt3l3gr4m\b", "telegram", RegexOptions.IgnoreCase);
+        s = LeetDiscordRegex().Replace(s, "discord");
+        s = LeetYoutubeRegex().Replace(s, "youtube");
+        s = LeetTelegramRegex().Replace(s, "telegram");
 
         return s;
     }
+
+    [GeneratedRegex(@"%2e", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PercentDotRegex();
+
+    [GeneratedRegex(@"%2f", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PercentSlashRegex();
+
+    [GeneratedRegex(@"&#46;", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DotEntityRegex();
+
+    [GeneratedRegex(@"&#47;", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SlashEntityRegex();
+
+    [GeneratedRegex(@"[\u200B-\u200D\uFEFF\u00AD]", RegexOptions.CultureInvariant)]
+    private static partial Regex ZeroWidthRegex();
+
+    [GeneratedRegex(@"[\[\(\{]\s*(?:dot|\.)\s*[\]\)\}]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BracketDotRegex();
+
+    [GeneratedRegex(@"[\[\(\{]\s*(?:slash|\/)\s*[\]\)\}]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BracketSlashRegex();
+
+    [GeneratedRegex(@"[\[\(\{]\s*(?:at|@)\s*[\]\)\}]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BracketAtRegex();
+
+    [GeneratedRegex(@"\s+dot\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SpacedDotRegex();
+
+    [GeneratedRegex(@"\s+slash\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SpacedSlashRegex();
+
+    [GeneratedRegex(@"\s+at\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SpacedAtRegex();
+
+    [GeneratedRegex(@"([a-z0-9])\s*\.\s*([a-z]{2,})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SpacedDomainDotRegex();
+
+    [GeneratedRegex(@"\bh\s+t\s+t\s+p\s*s?\s*:\s*/\s*/", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SpacedHttpRegex();
+
+    [GeneratedRegex(@"\bw\s+w\s+w\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SpacedWwwRegex();
+
+    [GeneratedRegex(@"\bd1sc0rd\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LeetDiscordRegex();
+
+    [GeneratedRegex(@"\by0utub3\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LeetYoutubeRegex();
+
+    [GeneratedRegex(@"\bt3l3gr4m\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LeetTelegramRegex();
 
     [GeneratedRegex(@"(?:https?|ftp|ftps|file|javascript|data|vbscript)\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UrlSchemeRegex();

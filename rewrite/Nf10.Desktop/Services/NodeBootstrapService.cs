@@ -155,7 +155,8 @@ public static class NodeBootstrapService
         {
 
 
-            if (await IsNodeAvailableAsync(ct).ConfigureAwait(false))
+            if (!availabilityAlreadyChecked
+                && await IsNodeAvailableAsync(ct).ConfigureAwait(false))
             {
                 return (true, null);
             }

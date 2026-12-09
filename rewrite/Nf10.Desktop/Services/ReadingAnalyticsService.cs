@@ -108,6 +108,7 @@ public sealed class ReadingAnalyticsService
     private const int MaxChapterNameLength = 512;
     private const int MaxTitleLength = 512;
     private const int MaxCoverUrlLength = 2_048;
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
 
     private ReadingAnalyticsService()
     {
@@ -1168,7 +1169,7 @@ public sealed class ReadingAnalyticsService
                 HiddenSeries = _hiddenSeries.ToList()
             };
 
-            var options = new JsonSerializerOptions { WriteIndented = true };
+            var options = IndentedJsonOptions;
             var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, options);
             var removedSessions = 0;
             while (bytes.Length > MaxAnalyticsFileBytes && payload.Sessions.Count > 0)

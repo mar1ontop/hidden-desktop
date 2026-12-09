@@ -19,6 +19,41 @@ from ._errors import CloudflareBlockedError
 from ._http import is_ssrf_blocked_url, make_soup, response_text, upgrade_cover_url
 from ._megaplay import resolve_megaplay_stream, resolve_megavid_stream
 
+_SEARCH_TERM_RE = re.compile(r"[a-z0-9]+")
+_SERIES_HREF_RE = re.compile(r"/series/([^/]+)/?", re.I)
+_EP_SHORT_RE = re.compile(r"ep-\d+")
+_EPISODE_NUM_RE = re.compile(r"episode[-\s]?(\d+)", re.I)
+_EPISODE_SPACE_NUM_RE = re.compile(r"episode\s*(\d+)", re.I)
+_EPISODE_SLASH_NUM_RE = re.compile(r"episode[-/]?(\d+)", re.I)
+_EP_NAME_NUM_RE = re.compile(r"\bep[-\s]?(\d+)", re.I)
+_EP_ID_NUM_RE = re.compile(r"\bep[-/]?(\d+)", re.I)
+_TRAILING_NUM_RE = re.compile(r"(\d+)")
+_RAW_WORD_RE = re.compile(r"\braw\b")
+_DIRECT_MEDIA_RES = tuple(
+    re.compile(pat, re.I)
+    for pat in (
+        r'https?://[^\s"\'<>\\]+?\.m3u8[^\s"\'<>\\]*',
+        r'https?://[^\s"\'<>\\]+?\.mp4[^\s"\'<>\\]*',
+        r'https?://[^\s"\'<>\\]+?\.webm[^\s"\'<>\\]*',
+        r'["\']file["\']\s*:\s*["\'](https?://[^"\']+)["\']',
+        r'["\']source["\']\s*:\s*["\'](https?://[^"\']+)["\']',
+        r'["\']src["\']\s*:\s*["\'](https?://[^"\']+\.(?:m3u8|mp4)[^"\']*)["\']',
+    )
+)
+_EMBED_RES = tuple(
+    re.compile(pat, re.I)
+    for pat in (
+        r'<iframe[^>]+src=["\'](https?://[^"\']+)["\']',
+        r'data-src=["\'](https?://[^"\']+)["\']',
+        r'data-lazy-src=["\'](https?://[^"\']+)["\']',
+        r'data-video=["\'](https?://[^"\']+)["\']',
+        r'data-embed=["\'](https?://[^"\']+)["\']',
+        r'data-url=["\'](https?://[^"\']+)["\']',
+        r'["\']file["\']\s*:\s*["\'](https?://[^"\']+\.m3u8[^"\']*)["\']',
+        r'["\']source["\']\s*:\s*["\'](https?://[^"\']+)["\']',
+    )
+)
+
 
 class NineAnimeMe:
     SITE_TAG = "nineanimeme"
@@ -101,19 +136,19 @@ class NineAnimeMe:
 
     @classmethod
     def _search_terms(cls, query: str) -> list[str]:
-        raw = [term for term in re.findall(r"[a-z0-9]+", (query or "").lower()) if len(term) > 1]
+        raw = [term for term in _SEARCH_TERM_RE.findall((query or "").lower()) if len(term) > 1]
         meaningful = [term for term in raw if term not in cls._SEARCH_STOP_WORDS]
         return meaningful or raw
 
     @staticmethod
     def _search_match_count(card: dict, terms: list[str]) -> int:
         haystack = f"{card.get('title', '')} {card.get('id', '')}".lower()
-        words = set(re.findall(r"[a-z0-9]+", haystack))
+        words = set(_SEARCH_TERM_RE.findall(haystack))
         return sum(term in words for term in terms)
 
     @staticmethod
     def _series_id_from_href(href: str) -> str:
-        m = re.search(r"/series/([^/]+)/?", href or "", flags=re.I)
+        m = _SERIES_HREF_RE.search(href or "")
         return m.group(1).strip() if m else ""
 
     @staticmethod
@@ -130,7 +165,7 @@ class NineAnimeMe:
     @staticmethod
     def _looks_raw(text: str) -> bool:
         t = (text or "").lower()
-        return bool(re.search(r"\braw\b", t)) and "sub" not in t
+        return bool(_RAW_WORD_RE.search(t)) and "sub" not in t
 
     @staticmethod
     def _looks_english_sub(text: str) -> bool:
@@ -174,18 +209,10 @@ class NineAnimeMe:
         def is_ancestor(ancestor, node) -> bool:
             return any(parent is ancestor for parent in getattr(node, "parents", ()))
 
-        for box in soup.find_all(True):
-            classes = box.get("class") or ()
-            is_episode_root = (
-                box.get("id") == "episode_list"
-                or "eplister" in classes
-                or "episodes-list" in classes
-                or "episode-list" in classes
-                or (box.name == "ul" and "episodes" in classes)
-                or ("bixbox" in classes and "bxcl" in classes)
-            )
-            if not is_episode_root:
-                continue
+        for box in soup.select(
+            "#episode_list, .eplister, .episodes-list, .episode-list,"
+            " ul.episodes, .bixbox.bxcl"
+        ):
             identity = id(box)
             if identity in seen:
                 continue
@@ -461,7 +488,7 @@ class NineAnimeMe:
                         continue
                     if "/series/" in low:
                         continue
-                    if "episode" not in low and not re.search(r"ep-\d+", low):
+                    if "episode" not in low and not _EP_SHORT_RE.search(low):
                         continue
 
                     text = self._clean(a.get_text() or a.get("title") or "")
@@ -485,9 +512,7 @@ class NineAnimeMe:
                                 continue
 
                     seen.add(eid)
-                    num_m = re.search(r"episode[-\s]?(\d+)", eid, re.I) or re.search(
-                        r"episode[-\s]?(\d+)", text, re.I
-                    )
+                    num_m = _EPISODE_NUM_RE.search(eid) or _EPISODE_NUM_RE.search(text)
                     num = num_m.group(1) if num_m else ""
                     if num:
                         name = f"Episode {num}"
@@ -506,11 +531,11 @@ class NineAnimeMe:
                 name = item.get("name") or ""
                 eid = item.get("id") or ""
                 m = (
-                    re.search(r"episode\s*(\d+)", name, re.I)
-                    or re.search(r"episode[-/]?(\d+)", eid, re.I)
-                    or re.search(r"\bep[-\s]?(\d+)", name, re.I)
-                    or re.search(r"\bep[-/]?(\d+)", eid, re.I)
-                    or re.search(r"(\d+)", eid)
+                    _EPISODE_SPACE_NUM_RE.search(name)
+                    or _EPISODE_SLASH_NUM_RE.search(eid)
+                    or _EP_NAME_NUM_RE.search(name)
+                    or _EP_ID_NUM_RE.search(eid)
+                    or _TRAILING_NUM_RE.search(eid)
                 )
                 return int(m.group(1)) if m else 0
 
@@ -862,16 +887,8 @@ class NineAnimeMe:
         ):
             add(m.group(0))
 
-        patterns = [
-            r'https?://[^\s"\'<>\\]+?\.m3u8[^\s"\'<>\\]*',
-            r'https?://[^\s"\'<>\\]+?\.mp4[^\s"\'<>\\]*',
-            r'https?://[^\s"\'<>\\]+?\.webm[^\s"\'<>\\]*',
-            r'["\']file["\']\s*:\s*["\'](https?://[^"\']+)["\']',
-            r'["\']source["\']\s*:\s*["\'](https?://[^"\']+)["\']',
-            r'["\']src["\']\s*:\s*["\'](https?://[^"\']+\.(?:m3u8|mp4)[^"\']*)["\']',
-        ]
-        for pat in patterns:
-            for m in re.finditer(pat, html, flags=re.I):
+        for rx in _DIRECT_MEDIA_RES:
+            for m in rx.finditer(html):
                 add(m.group(1) if m.lastindex else m.group(0))
 
         def is_plausible_media(url: str) -> bool:
@@ -1101,18 +1118,8 @@ class NineAnimeMe:
                 if mirror["id"] == preferred_server_id:
                     return mirror["embed_url"]
         candidates: list[str] = []
-        patterns = [
-            r'<iframe[^>]+src=["\'](https?://[^"\']+)["\']',
-            r'data-src=["\'](https?://[^"\']+)["\']',
-            r'data-lazy-src=["\'](https?://[^"\']+)["\']',
-            r'data-video=["\'](https?://[^"\']+)["\']',
-            r'data-embed=["\'](https?://[^"\']+)["\']',
-            r'data-url=["\'](https?://[^"\']+)["\']',
-            r'["\']file["\']\s*:\s*["\'](https?://[^"\']+\.m3u8[^"\']*)["\']',
-            r'["\']source["\']\s*:\s*["\'](https?://[^"\']+)["\']',
-        ]
-        for pat in patterns:
-            for m in re.finditer(pat, html, flags=re.I):
+        for rx in _EMBED_RES:
+            for m in rx.finditer(html):
                 url = m.group(1).strip()
                 if url and url not in candidates:
                     candidates.append(url)

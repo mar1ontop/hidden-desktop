@@ -24,6 +24,9 @@ public sealed class AnimeSkipMetadataService
     private static readonly TimeSpan InFlightCacheTtl = TimeSpan.FromMinutes(3);
     private const int MaxCachedEntriesPerLookup = 512;
     private static readonly Regex EpisodeNumberRegex = new(@"(?:episode|ep\.?|e)\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex TitleNoiseRegex = new(@"[^\p{L}\p{Nd}]+", RegexOptions.Compiled);
+    private static readonly string[] FlatTitleProperties = ["title", "title_english", "title_japanese"];
+    private static readonly string[] NestedTitleProperties = ["romaji", "english", "native"];
 
     public static AnimeSkipMetadataService Instance { get; } = new();
 
@@ -191,7 +194,7 @@ public sealed class AnimeSkipMetadataService
     internal static double ScoreCandidate(string requested, JsonElement item)
     {
         var names = new List<string>();
-        foreach (var property in new[] { "title", "title_english", "title_japanese" })
+        foreach (var property in FlatTitleProperties)
         {
             if (item.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String)
             {
@@ -201,7 +204,7 @@ public sealed class AnimeSkipMetadataService
 
         if (item.TryGetProperty("title", out var nestedTitle) && nestedTitle.ValueKind == JsonValueKind.Object)
         {
-            foreach (var property in new[] { "romaji", "english", "native" })
+            foreach (var property in NestedTitleProperties)
             {
                 if (nestedTitle.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String)
                 {
@@ -241,7 +244,9 @@ public sealed class AnimeSkipMetadataService
 
     private static string NormalizeTitle(string? value)
     {
-        var normalized = Regex.Replace((value ?? string.Empty).ToLowerInvariant(), @"[^\p{L}\p{Nd}]+", " ").Trim();
+        // Compiled + shared: the static Regex.Replace overload re-parsed the
+        // pattern on every title and every candidate comparison.
+        var normalized = TitleNoiseRegex.Replace((value ?? string.Empty).ToLowerInvariant(), " ").Trim();
         return normalized.Length <= 240 ? normalized : normalized[..240];
     }
 

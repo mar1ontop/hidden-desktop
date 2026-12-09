@@ -1144,19 +1144,6 @@ public partial class App : Application
 		return null;
 	}
 
-	private static string GetUserFacingErrorMessage(Exception ex)
-	{
-		if (ex is System.Windows.Markup.XamlParseException xamlEx && xamlEx.LineNumber > 0)
-		{
-			return $"A startup component could not be loaded. Line {xamlEx.LineNumber}, position {xamlEx.LinePosition}.";
-		}
-
-		var userMessage = UiCopy.SanitizeDetail(ex.Message);
-		return string.IsNullOrWhiteSpace(userMessage)
-			? "An unexpected error occurred."
-			: userMessage;
-	}
-
 	private bool TryAcquireSingleInstance()
 	{
 		try

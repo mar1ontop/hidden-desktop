@@ -7,6 +7,12 @@ from ._errors import CloudflareBlockedError
 from ._http import make_soup, response_text
 
 
+_WS_RE = re.compile(r"\s+")
+_CHAPTER_TITLE_RE = re.compile(r"chapter\s+\d+", flags=re.IGNORECASE)
+_NORM_RE = re.compile(r"[^a-z0-9]+")
+_IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", flags=re.IGNORECASE)
+
+
 class MangaKakaLove(BaseHttpScraper):
     SITE_TAG = "mangakakalove"
     BASE_URL = "https://www.mangakakalove.com"
@@ -25,10 +31,10 @@ class MangaKakaLove(BaseHttpScraper):
                 continue
             title = (anchor.get("title") or "").strip()
             if not title:
-                title = re.sub(r"\s+", " ", anchor.get_text(" ", strip=True) or "").strip()
+                title = _WS_RE.sub(" ", anchor.get_text(" ", strip=True) or "").strip()
             if not title or len(title) < 2 or title.lower() in self._SKIP:
                 title = slug.replace("-", " ").title()
-            if re.fullmatch(r"chapter\s+\d+", title.lower()):
+            if _CHAPTER_TITLE_RE.fullmatch(title):
                 continue
             seen.add(slug)
             img = anchor.select_one("img")
@@ -86,11 +92,12 @@ class MangaKakaLove(BaseHttpScraper):
             "/manga-list/latest-manga",
             "/",
         ))
-        tokens = [part for part in re.sub(r"[^a-z0-9]+", " ", q.lower()).split() if part]
-        matched = [
-            card for card in cards
-            if any(token in f"{card['title']} {card['id']}".lower() for token in tokens)
-        ]
+        tokens = [part for part in _NORM_RE.sub(" ", q.lower()).split() if part]
+        matched = []
+        for card in cards:
+            haystack = f"{card['title']} {card['id']}".lower()
+            if any(token in haystack for token in tokens):
+                matched.append(card)
         return (matched or cards)[:30]
 
     def get_manga_details(self, manga_id):
@@ -117,7 +124,7 @@ class MangaKakaLove(BaseHttpScraper):
         seen = set()
         try:
             soup = self._get_soup(f"/manga/{slug}")
-            for anchor in soup.select("a[href]"):
+            for anchor in soup.select("a[href*='manga/']"):
                 path = (urlparse(anchor.get("href") or "").path or "").strip("/")
                 parts = [part for part in path.split("/") if part]
                 if len(parts) < 3 or parts[0] != "manga" or parts[1] != slug:
@@ -138,6 +145,7 @@ class MangaKakaLove(BaseHttpScraper):
         slug = (manga_id or "").strip().strip("/")
         chapter = (chapter_id or "").strip().strip("/")
         pages = []
+        seen = set()
         try:
             soup = self._get_soup(f"/manga/{slug}/{chapter}")
             for img in soup.select("img"):
@@ -145,10 +153,11 @@ class MangaKakaLove(BaseHttpScraper):
                 low = src.lower()
                 if not src or low.endswith(".gif") or "logo" in low or "avatar" in low:
                     continue
-                if not re.search(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", low):
+                if not _IMG_EXT_RE.search(low):
                     continue
                 full = self._absolutize(src)
-                if full and full not in pages:
+                if full and full not in seen:
+                    seen.add(full)
                     pages.append(full)
         except Exception:
             pass

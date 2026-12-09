@@ -24,6 +24,10 @@ class AnimeKai:
     _SERVER_VARIANT_RE = re.compile(r"^\s*(?P<variant>sub|dub)\s*:\s*\d*\s*$", re.I)
     _EPISODE_SORT_SEASON_RE = re.compile(r'_s(\d+)_')
     _EPISODE_SORT_EPISODE_RE = re.compile(r'_e(\d+)$')
+    _ANIME_SLUG_RE = re.compile(r"/anime/([^/?#]+)")
+    _PID_RE = re.compile(r"[A-Za-z0-9-]+")
+    _SRC_ATTR_RE = re.compile(r'src=["\']([^"\']+)["\']')
+    _IFRAME_SRC_RE = re.compile(r'iframe[^>]+src=["\']([^"\']+)["\']', re.I)
 
     def __init__(self):
         self.domain = self.BASE_URL.rstrip("/")
@@ -91,7 +95,7 @@ class AnimeKai:
 
     @staticmethod
     def _slug_from_href(href: str) -> str:
-        m = re.search(r'/anime/([^/?#]+)', href or "")
+        m = AnimeKai._ANIME_SLUG_RE.search(href or "")
         return m.group(1).rstrip("/") if m else ""
 
     def _extract_cards_from_html(self, html: str, limit: int = 48) -> list[dict]:
@@ -170,22 +174,19 @@ class AnimeKai:
         try:
             html = self._get_text(f"{self.domain}/?s={quote_plus(q)}")
             cards = self._extract_cards_from_html(html, limit=40)
-            tokens = [t for t in re.split(r'\s+', q.lower()) if len(t) > 1]
-
-            def rank(c: dict) -> tuple:
-                t = f"{c.get('title', '')} {c.get('id', '')}".lower()
-                miss = sum(1 for tok in tokens if tok not in t)
-                return (miss, c.get("title") or "")
-
-            cards.sort(key=rank)
+            tokens = [t for t in re.split(r"\s+", q.lower()) if len(t) > 1]
+            pairs = [
+                (f"{c.get('title', '')} {c.get('id', '')}".lower(), c) for c in cards
+            ]
+            pairs.sort(key=lambda pair: (
+                sum(1 for tok in tokens if tok not in pair[0]),
+                pair[1].get("title") or "",
+            ))
             if tokens:
-                filtered = [
-                    c for c in cards
-                    if any(tok in f"{c.get('title', '')} {c.get('id', '')}".lower() for tok in tokens)
-                ]
-                if filtered:
-                    cards = filtered
-            return cards
+                matched = [c for hay, c in pairs if any(tok in hay for tok in tokens)]
+                if matched:
+                    return matched
+            return [c for _hay, c in pairs]
         except Exception:
             return []
 
@@ -206,7 +207,9 @@ class AnimeKai:
                     src = (img.get("src") or img.get("data-src") or "").strip()
                     if src and "logo" not in src.lower():
                         image = src
-                        if "poster" in str(img.get("class") or []).lower():
+                        raw_classes = img.get("class") or []
+                        classes = raw_classes if isinstance(raw_classes, str) else " ".join(raw_classes)
+                        if "poster" in classes.lower():
                             break
 
             if not image:
@@ -247,7 +250,7 @@ class AnimeKai:
         if not match:
             return "", "", "", ""
         pid = match.group("pid") or ""
-        if not re.fullmatch(r"[A-Za-z0-9-]+", pid):
+        if not cls._PID_RE.fullmatch(pid):
             return "", "", "", ""
         return (
             pid,
@@ -372,7 +375,7 @@ class AnimeKai:
         if not isinstance(ep_data, dict):
             return "", "", []
         raw_embed_html = ep_data.get("embed_url") or ""
-        iframe_m = re.search(r'src=["\']([^"\']+)["\']', raw_embed_html)
+        iframe_m = self._SRC_ATTR_RE.search(raw_embed_html)
         if not iframe_m:
             return "", "", []
         emb = iframe_m.group(1).replace("&amp;", "&")
@@ -386,7 +389,7 @@ class AnimeKai:
             try:
                 g_resp = self._request("GET", target_url, headers={"Referer": series_url})
                 g_html = response_text(g_resp)
-                g_m = re.search(r'iframe[^>]+src=["\']([^"\']+)["\']', g_html, re.I)
+                g_m = self._IFRAME_SRC_RE.search(g_html)
                 if g_m:
                     target_url = g_m.group(1).replace("&amp;", "&")
                     if target_url.startswith("//"):

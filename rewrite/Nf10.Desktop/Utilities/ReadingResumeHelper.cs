@@ -7,8 +7,20 @@ using System.Text.RegularExpressions;
 namespace Nf10.Desktop.Utilities;
 
 
-public static class ReadingResumeHelper
+public static partial class ReadingResumeHelper
 {
+    [GeneratedRegex(@"(?:_e|_ep_|\bep_?|\be_?)(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SEpisodeRegex();
+
+    [GeneratedRegex(@"(?:chapter|chap|ch|episode|ep)[-_\s]*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ChapterKeywordRegex();
+
+    [GeneratedRegex(@"(\d+(?:\.\d+)?)", RegexOptions.CultureInvariant)]
+    private static partial Regex TrailingNumberRegex();
+
+    [GeneratedRegex(@"(?:chapter|chap|ch|episode|ep)\.?\s*\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ChapterMarkRegex();
+
 
 
     public static string? ResolveContinueChapterId(
@@ -68,10 +80,13 @@ public static class ReadingResumeHelper
 
         if (readChapterIds is { Count: > 0 })
         {
+            var readSet = new HashSet<string>(
+                readChapterIds.Where(id => !string.IsNullOrWhiteSpace(id)),
+                StringComparer.OrdinalIgnoreCase);
             foreach (var id in orderedChapterIdsOldestFirst)
             {
                 if (string.IsNullOrWhiteSpace(id)) continue;
-                if (readChapterIds.Any(r => string.Equals(r, id, StringComparison.OrdinalIgnoreCase)))
+                if (readSet.Contains(id))
                 {
                     var sort = ParseChapterSortValue(id);
                     if (sort > highestReadSort)
@@ -136,13 +151,13 @@ public static class ReadingResumeHelper
             return raw;
         }
 
-        var sEpMatch = Regex.Match(value, @"(?:_e|_ep_|\bep_?|\be_?)(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
+        var sEpMatch = SEpisodeRegex().Match(value);
         if (sEpMatch.Success && double.TryParse(sEpMatch.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out var sEpParsed))
         {
             return sEpParsed;
         }
 
-        var keywordMatch = Regex.Match(value, @"(?:chapter|chap|ch|episode|ep)[-_\s]*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
+        var keywordMatch = ChapterKeywordRegex().Match(value);
         if (keywordMatch.Success && double.TryParse(keywordMatch.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out var kwParsed))
         {
             return kwParsed;
@@ -155,7 +170,7 @@ public static class ReadingResumeHelper
             return -1;
         }
 
-        var matches = Regex.Matches(value, @"(\d+(?:\.\d+)?)");
+        var matches = TrailingNumberRegex().Matches(value);
         if (matches.Count > 0)
         {
             var lastGroup = matches[^1].Groups[1].Value;
@@ -236,10 +251,7 @@ public static class ReadingResumeHelper
             return false;
         }
 
-        return Regex.IsMatch(
-            value,
-            @"(?:chapter|chap|ch|episode|ep)\.?\s*\d",
-            RegexOptions.IgnoreCase);
+        return ChapterMarkRegex().IsMatch(value);
     }
 
     public static int? NormalizeReadPercent(int? percent)

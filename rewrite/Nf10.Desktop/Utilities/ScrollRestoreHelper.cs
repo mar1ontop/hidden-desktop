@@ -29,7 +29,7 @@ internal static class ScrollRestoreHelper
 
     internal static double SanitizeScrollOffset(double value)
     {
-        if (double.IsNaN(value) || double.IsInfinity(value) || value < 0)
+        if (!double.IsFinite(value) || value < 0)
         {
             return 0;
         }

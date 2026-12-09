@@ -3,7 +3,16 @@ import re
 from urllib.parse import quote_plus, urlparse
 
 from .cache import cached
-from ._cf import build_sessions, request_with_fallback
+from ._cf import (
+    build_sessions,
+    download_image_with_sessions,
+    home_sections_from_rows,
+    is_cloudflare_block,
+    load_cleared_home_pages,
+    refresh_saved_cookies,
+    request_with_fallback,
+)
+from ._comments import series_page_comments
 from ._errors import CloudflareBlockedError, reraise_cloudflare
 from ._http import last_srcset_candidate, make_soup, normalize_chapter_page_urls, response_text
 
@@ -57,7 +66,6 @@ class MadaraScraper:
         return host.split(".", 1)[0]
 
     def _request(self, method, url, **kwargs):
-        from ._cf import refresh_saved_cookies
         refresh_saved_cookies(self.session, self.site_tag, f"{self.base_url}/")
         kwargs.setdefault("timeout", self.timeout)
         kwargs.setdefault("_site_hint", self.site_tag)
@@ -83,21 +91,22 @@ class MadaraScraper:
     def _get_image(self, img_tag):
         if not img_tag:
             return ""
-        candidates = [
+        # The cheap attributes win most of the time; only parse srcset as a
+        # fallback so the common path skips the split/parse work per image.
+        for raw in (
             img_tag.get("data-src"),
             img_tag.get("data-lazy-src"),
             img_tag.get("data-original"),
             img_tag.get("src"),
-        ]
-        candidates.append(last_srcset_candidate(img_tag.get("srcset")))
-
-        src = ""
-        for raw in candidates:
+        ):
             value = (raw or "").strip()
-            if not value or value.startswith("data:image"):
-                continue
-            src = value
-            break
+            if value and not value.startswith("data:image"):
+                src = value
+                break
+        else:
+            src = last_srcset_candidate(img_tag.get("srcset")).strip()
+            if not src or src.startswith("data:image"):
+                return ""
 
         if src.startswith("//"):
             src = "https:" + src
@@ -117,15 +126,17 @@ class MadaraScraper:
             ".popular-slider .slider__item",
         )
 
+        link_selector = (
+            f"a[href*='/{self.directory_path}/'], a[href*='/manga/'], a[href]"
+        )
+        directory_needle = f"/{self.directory_path}/"
         for selector in selectors:
             for item in soup.select(selector):
-                a = item.select_one(
-                    f"a[href*='/{self.directory_path}/'], a[href*='/manga/'], a[href]"
-                )
+                a = item.select_one(link_selector)
                 if not a:
                     continue
                 href = (a.get("href") or "").strip()
-                if f"/{self.directory_path}/" not in href and "/manga/" not in href:
+                if directory_needle not in href and "/manga/" not in href:
                     continue
                 if "/chapter" in href.lower():
                     continue
@@ -220,8 +231,6 @@ class MadaraScraper:
             return []
 
     def parse_captured_home(self):
-        from ._cf import home_sections_from_rows, load_cleared_home_pages
-
         host = urlparse(self.base_url or "").hostname or ""
         pages = load_cleared_home_pages(self.site_tag, host)
         if not pages:
@@ -431,8 +440,6 @@ class MadaraScraper:
             }
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._comments import series_page_comments
-
         url = f"{self.base_url}/{self.directory_path}/{manga_id}/"
         resp = self._request("GET", url)
         try:
@@ -441,8 +448,6 @@ class MadaraScraper:
             body = getattr(resp, "text", "") or ""
         if "account suspended" in (body or "")[:400].lower():
             return {"supported": False, "comments": [], "has_more": False}
-        from ._cf import is_cloudflare_block
-
         try:
             blocked = is_cloudflare_block(resp)
         except Exception:
@@ -463,8 +468,6 @@ class MadaraScraper:
         return series_page_comments(self._request, resp, self.base_url, offset=offset, limit=limit)
 
     def download_image(self, url):
-        from ._cf import download_image_with_sessions
-
         return download_image_with_sessions(
             self._sessions,
             url,

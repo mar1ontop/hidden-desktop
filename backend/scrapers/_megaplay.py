@@ -65,25 +65,37 @@ def _decrypt_enc_token(enc: str) -> str:
         return ""
 
 
+_EPISODE_PATH_RE = re.compile(r"/(?:megaplay/)?(?:stream|embed|e|v)/(?:s-\d+/)?(\d+)", re.I)
+_EPISODE_QUERY_RE = re.compile(r"[?&](?:id|realid|ep)=(\d+)", re.I)
+_EPISODE_DATA_ATTR_RE = re.compile(r"data-(?:realid|id)=[\"'](\d+)[\"']", re.I)
+_EPISODE_TRAILING_RE = re.compile(r"/(\d+)(?:/(?:sub|dub))?/?$", re.I)
+
+
 def extract_megaplay_episode_id(candidate: str) -> str:
     value = (candidate or "").strip()
     if not value:
         return ""
     if value.isdigit():
         return value
-    m = re.search(r"/(?:megaplay/)?(?:stream|embed|e|v)/(?:s-\d+/)?(\d+)", value, re.I)
-    if m:
-        return m.group(1)
-    m = re.search(r"[?&](?:id|realid|ep)=(\d+)", value, re.I)
-    if m:
-        return m.group(1)
-    m = re.search(r"data-(?:realid|id)=[\"'](\d+)[\"']", value, re.I)
-    if m:
-        return m.group(1)
-    m = re.search(r"/(\d+)(?:/(?:sub|dub))?/?$", value, re.I)
-    if m:
-        return m.group(1)
+    for pattern in (
+        _EPISODE_PATH_RE,
+        _EPISODE_QUERY_RE,
+        _EPISODE_DATA_ATTR_RE,
+        _EPISODE_TRAILING_RE,
+    ):
+        m = pattern.search(value)
+        if m:
+            return m.group(1)
     return ""
+
+
+def _safe_span(marker) -> dict | None:
+    if not isinstance(marker, dict) or "start" not in marker or "end" not in marker:
+        return None
+    try:
+        return {"start": int(marker["start"]), "end": int(marker["end"])}
+    except (TypeError, ValueError):
+        return None
 
 
 def is_sprite_caption_track(item: dict, file_url: str) -> bool:
@@ -328,11 +340,10 @@ def resolve_megaplay_stream(
                 subtitles.append({"url": file_url, "lang": label})
         result["subtitles"] = subtitles
 
-        if isinstance(intro, dict) and "start" in intro and "end" in intro:
-            result["intro"] = {"start": int(intro["start"]), "end": int(intro["end"])}
-
-        if isinstance(outro, dict) and "start" in outro and "end" in outro:
-            result["outro"] = {"start": int(outro["start"]), "end": int(outro["end"])}
+        for key, marker in (("intro", intro), ("outro", outro)):
+            span = _safe_span(marker)
+            if span is not None:
+                result[key] = span
 
     except CloudflareBlockedError:
         raise
@@ -406,9 +417,13 @@ def resolve_megavid_stream(
                         if isinstance(ch, dict):
                             title = str(ch.get("title") or "").lower()
                             if "intro" in title:
-                                result["intro"] = {"start": int(ch.get("start", 0)), "end": int(ch.get("end", 0))}
+                                span = _safe_span({"start": ch.get("start", 0), "end": ch.get("end", 0)})
+                                if span is not None:
+                                    result["intro"] = span
                             elif "outro" in title:
-                                result["outro"] = {"start": int(ch.get("start", 0)), "end": int(ch.get("end", 0))}
+                                span = _safe_span({"start": ch.get("start", 0), "end": ch.get("end", 0)})
+                                if span is not None:
+                                    result["outro"] = span
     except Exception:
         pass
     finally:

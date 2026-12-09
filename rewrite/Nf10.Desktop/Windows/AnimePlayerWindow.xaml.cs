@@ -301,9 +301,8 @@ public partial class AnimePlayerWindow : Window
 """;
     // theme-audit-end
 
-    private static readonly Regex AdPathRegex = new(
-        @"/(ads?(erver|serv|vert|ystem)?|banner|popunder|popads|popcash|click|cpm|cpc|prebid|vast|vmap)([/\.?]|$)",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    [GeneratedRegex(@"/(ads?(erver|serv|vert|ystem)?|banner|popunder|popads|popcash|click|cpm|cpc|prebid|vast|vmap)([/\.?]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex AdPathRegex();
 
 
     public AnimePlayerWindow(
@@ -2518,7 +2517,7 @@ public partial class AnimePlayerWindow : Window
             return false;
         }
 
-        if (AdPathRegex.IsMatch(low)) return true;
+        if (AdPathRegex().IsMatch(low)) return true;
         return false;
     }
 

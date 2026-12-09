@@ -10,6 +10,17 @@ from ._http import NON_CONTENT_IMAGE_SKIP, make_soup, response_text
 from ._genres import append_marker, first_nonempty, from_api_items, from_labeled_rows, from_ld_json
 from ._time_utils import append_release_label
 
+
+_NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
+_OG_DESC_RE = re.compile(r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\']([^"\']+)["\']', re.IGNORECASE)
+_OG_DESC_ALT_RE = re.compile(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:description["\']', re.IGNORECASE)
+_OG_IMAGE_RE = re.compile(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', re.IGNORECASE)
+_OG_IMAGE_ALT_RE = re.compile(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']', re.IGNORECASE)
+_OG_TITLE_RE = re.compile(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', re.IGNORECASE)
+_IMG_URL_RE = re.compile(r'https://[^"\'<>\s]+\.(?:webp|png|jpg|jpeg)', re.IGNORECASE)
+_NONALNUM_RE = re.compile(r"[^a-z0-9]+")
+
+
 class FlameComics:
     SITE_TAG = "flamecomics"
 
@@ -48,7 +59,7 @@ class FlameComics:
     def _get_next_data(self, url):
         try:
             resp = self._request(url)
-            match = re.search(r"<script id=\"__NEXT_DATA__\"[^>]*>(.*?)</script>", resp.text, re.DOTALL)
+            match = _NEXT_DATA_RE.search(resp.text)
             if match:
                 return json.loads(match.group(1))
         except (requests.RequestException, json.JSONDecodeError, ValueError, TypeError):
@@ -429,11 +440,7 @@ class FlameComics:
         try:
             resp = self._request(f"/series/{manga_id}")
             html = resp.text or ""
-            match = re.search(
-                r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>',
-                html,
-                re.DOTALL,
-            )
+            match = _NEXT_DATA_RE.search(html)
             if match:
                 data = json.loads(match.group(1))
                 page_props = self._extract_page_props(data)
@@ -464,35 +471,15 @@ class FlameComics:
         if html and (not details["description"] or not details["image"] or details["title"] == str(manga_id)):
             try:
                 if not details["description"]:
-                    m = re.search(
-                        r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\']([^"\']+)["\']',
-                        html,
-                        re.IGNORECASE,
-                    ) or re.search(
-                        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:description["\']',
-                        html,
-                        re.IGNORECASE,
-                    )
+                    m = _OG_DESC_RE.search(html) or _OG_DESC_ALT_RE.search(html)
                     if m:
                         details["description"] = m.group(1).strip()
                 if not details["image"]:
-                    m = re.search(
-                        r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
-                        html,
-                        re.IGNORECASE,
-                    ) or re.search(
-                        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
-                        html,
-                        re.IGNORECASE,
-                    )
+                    m = _OG_IMAGE_RE.search(html) or _OG_IMAGE_ALT_RE.search(html)
                     if m:
                         details["image"] = m.group(1).strip()
                 if details["title"] == str(manga_id):
-                    m = re.search(
-                        r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']',
-                        html,
-                        re.IGNORECASE,
-                    )
+                    m = _OG_TITLE_RE.search(html)
                     if m:
                         details["title"] = m.group(1).strip() or details["title"]
             except Exception:
@@ -594,7 +581,7 @@ class FlameComics:
             try:
                 resp = self._request(f"/series/{manga_id}/{chapter_id}")
                 html = resp.text
-                found = re.findall(r'https://[^"\'<>\s]+\.(?:webp|png|jpg|jpeg)', html, flags=re.IGNORECASE)
+                found = _IMG_URL_RE.findall(html)
                 seen = set()
                 chapter_dir = f"/{manga_id}/{chapter_id}/"
                 for url in found:
@@ -619,7 +606,7 @@ class FlameComics:
             return []
 
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+            return _NONALNUM_RE.sub(" ", (value or "").lower()).strip()
 
         q_norm = _norm(q_raw)
         q_compact = q_norm.replace(" ", "")
@@ -673,7 +660,7 @@ class FlameComics:
             if score <= 0:
                 return
 
-            image = self._normalize_image_url(manga_id, row.get("image"), allow_cover_lookup=True)
+            image = self._normalize_image_url(manga_id, row.get("image"), allow_cover_lookup=False)
 
             score += source_bias
             existing = ranked.get(manga_id)
@@ -757,7 +744,14 @@ class FlameComics:
             return []
 
         ordered = sorted(ranked.values(), key=lambda entry: entry.get("score", 0), reverse=True)
-        return [entry["row"] for entry in ordered[:200]]
+        rows = [entry["row"] for entry in ordered[:200]]
+        for row in rows:
+            image = row.get("image") or ""
+            if not image or image.endswith("/thumbnail.jpg"):
+                row["image"] = self._normalize_image_url(
+                    row["id"], image, allow_cover_lookup=True
+                )
+        return rows
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):

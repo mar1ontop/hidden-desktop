@@ -13,9 +13,14 @@ from ._cf import (
     is_cloudflare_block,
     request_with_fallback,
 )
+from ._comments import guarded_page_comments
 from ._errors import CloudflareBlockedError
-from ._http import NON_CONTENT_IMAGE_SKIP, is_supported_image_payload, make_soup
+from ._http import NON_CONTENT_IMAGE_SKIP, is_supported_image_payload, make_soup, strip_html_fast
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
+
+_WS_RE = re.compile(r"\s+")
+_SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+_IMG_URL_RE = re.compile(r'https://[^"\'<>\s]+\.(?:webp|png|jpg|jpeg)', re.IGNORECASE)
 
 
 class Honeytoon:
@@ -57,7 +62,7 @@ class Honeytoon:
 
     @staticmethod
     def _clean_text(value):
-        return re.sub(r"\s+", " ", unescape(str(value or ""))).strip()
+        return _WS_RE.sub(" ", unescape(str(value or ""))).strip()
 
     def _normalize_image(self, raw):
         value = self._clean_text(raw)
@@ -214,7 +219,7 @@ class Honeytoon:
                     if not slug:
                         continue
                     title_html = self._clean_text(item.get("title"))
-                    title = make_soup(title_html).get_text(" ", strip=True) or slug.replace("-", " ").title()
+                    title = strip_html_fast(title_html) or slug.replace("-", " ").title()
                     image = self._normalize_image(item.get("image"))
                     results.append(
                         {
@@ -231,7 +236,7 @@ class Honeytoon:
             return results[:80]
 
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
+            return _SEARCH_NORM_RE.sub(" ", str(value or "").lower()).strip()
 
         q_norm = _norm(q_raw)
         tokens = [t for t in q_norm.split(" ") if t]
@@ -340,27 +345,24 @@ class Honeytoon:
         try:
             resp = self._request("GET", f"{self.domain}/comic/{slug}/{chapter}")
             soup = make_soup(resp.text)
+            seen = set()
 
             for img in soup.select(".single__item img"):
                 url = self._normalize_image(img.get("data-src") or img.get("src"))
-                if url and url not in pages:
+                if url and url not in seen:
+                    seen.add(url)
                     pages.append(url)
 
             for node in soup.select(".comic-canvas-scramble"):
                 token = self._clean_text(node.get("data-token"))
                 if token:
                     sync_url = f"{self.domain}/api/common/resource/sync?t={token}"
-                    if sync_url not in pages:
+                    if sync_url not in seen:
+                        seen.add(sync_url)
                         pages.append(sync_url)
 
             if not pages:
-                found = re.findall(
-                    r'https://[^"\'<>\s]+\.(?:webp|png|jpg|jpeg)',
-                    resp.text,
-                    flags=re.IGNORECASE,
-                )
-                seen = set()
-                for url in found:
+                for url in _IMG_URL_RE.findall(resp.text or ""):
                     low = url.lower()
                     if any(skip in low for skip in NON_CONTENT_IMAGE_SKIP):
                         continue
@@ -445,7 +447,6 @@ class Honeytoon:
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._comments import guarded_page_comments
         slug = str(manga_id or "").strip().strip("/")
         if not slug:
             return {"supported": False, "comments": [], "has_more": False}

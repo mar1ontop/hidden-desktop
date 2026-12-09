@@ -365,8 +365,22 @@ public partial class SourcePickerWindow : Window
 
     private void UpdateSummaryText()
     {
-        var total = _allEntries.Count(e => e.CanToggle);
-        var enabled = _allEntries.Count(e => e.CanToggle && e.IsEnabled);
+        var total = 0;
+        var enabled = 0;
+        foreach (var entry in _allEntries)
+        {
+            if (!entry.CanToggle)
+            {
+                continue;
+            }
+
+            total++;
+            if (entry.IsEnabled)
+            {
+                enabled++;
+            }
+        }
+
         SourceCountText.Text = $"{enabled} of {total} sources enabled";
     }
 

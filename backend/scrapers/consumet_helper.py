@@ -10,6 +10,8 @@ from threading import RLock
 from time import monotonic
 from urllib.parse import urlsplit
 
+from ._http import is_ssrf_blocked_url
+
 class ConsumetHelper:
 
     _node_path_cache = None
@@ -21,6 +23,8 @@ class ConsumetHelper:
     _RESOLUTION_CACHE_MAX_ENTRIES = 48
     _MAX_INPUT_CHARS = 8 * 1024
     _MAX_OUTPUT_CHARS = 512 * 1024
+    _ALLOWED_HEADERS = frozenset({"referer", "origin", "user-agent", "accept", "accept-language"})
+    _URL_HEADERS = frozenset({"referer", "origin"})
     _resolution_cache: "OrderedDict[str, tuple[float, dict]]" = OrderedDict()
     _resolution_cache_lock = RLock()
 
@@ -127,8 +131,6 @@ class ConsumetHelper:
             try:
                 address = ipaddress.ip_address(host)
             except ValueError:
-                from scrapers._http import is_ssrf_blocked_url
-
                 if is_ssrf_blocked_url(raw):
                     return ""
                 return raw
@@ -196,13 +198,13 @@ class ConsumetHelper:
         headers: dict[str, str] = {}
         raw_headers = payload.get("headers")
         if isinstance(raw_headers, dict):
-            allowed_headers = {"referer", "origin", "user-agent", "accept", "accept-language"}
             for raw_key, raw_value in raw_headers.items():
                 key = str(raw_key or "").strip()
                 value = str(raw_value or "").strip()
-                if key.lower() not in allowed_headers or not value or len(value) > 1024:
+                lowered = key.lower()
+                if lowered not in cls._ALLOWED_HEADERS or not value or len(value) > 1024:
                     continue
-                if key.lower() in {"referer", "origin"}:
+                if lowered in cls._URL_HEADERS:
                     value = cls._normalize_public_http_url(value)
                     if not value:
                         continue

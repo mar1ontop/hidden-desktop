@@ -6,6 +6,8 @@ from .cache import cached
 from ._cf import build_sessions, request_with_fallback
 from ._http import make_soup, response_text
 
+_WS_RE = re.compile(r"\s+")
+
 
 def parse_novelcool_comments(html, offset=0, limit=30):
     from ._comments import pack_comment_threads
@@ -112,7 +114,11 @@ class NovelCool:
 
     @staticmethod
     def _clean(value):
-        return re.sub(r"\s+", " ", unescape(str(value or ""))).strip()
+        return _WS_RE.sub(" ", unescape(str(value or ""))).strip()
+
+    @staticmethod
+    def _img_src(img):
+        return img.get("src") or img.get("data-src") or img.get("data-original") or ""
 
     def _is_book_cover(self, src):
         low = (src or "").lower()
@@ -124,7 +130,7 @@ class NovelCool:
 
     def _cover_from_soup(self, soup):
         for img in soup.select("img"):
-            src = img.get("src") or img.get("data-src") or img.get("data-original") or ""
+            src = self._img_src(img)
             if self._is_book_cover(src):
                 return src if src.startswith("http") else f"https:{src}" if src.startswith("//") else src
         return ""
@@ -135,9 +141,9 @@ class NovelCool:
             if parent is None:
                 break
             for img in parent.select("img"):
-                src = img.get("src") or img.get("data-src") or img.get("data-original") or ""
+                src = self._img_src(img)
                 if self._is_book_cover(src):
-                    return src if src.startswith("http") else src
+                    return src
             parent = getattr(parent, "parent", None)
         return ""
 
@@ -208,12 +214,15 @@ class NovelCool:
         rows = []
         seen = set()
         for item in soup.select(".chapter-item"):
-            anchor = item if getattr(item, "name", "") == "a" else item.find_parent("a")
+            if getattr(item, "name", "") == "a":
+                anchor = item
+            else:
+                anchor = item.select_one("a[href]") or item.find_parent("a")
             if anchor is None:
                 continue
             name_node = item.select_one(".chapter-item-headtitle, .chapter-item-title")
             name = self._clean(name_node.get_text(" ", strip=True) if name_node else "")
-            href = (anchor.get("href") or "") if anchor is not None else ""
+            href = anchor.get("href") or ""
             host = urlparse(href).netloc.lower()
             chapter_id = ""
             if "novelcool.com" in host:

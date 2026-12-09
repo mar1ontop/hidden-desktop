@@ -1,3 +1,4 @@
+import gzip
 import re
 
 import requests
@@ -7,6 +8,15 @@ from ._cf import build_sessions, request_with_fallback
 from ._errors import CloudflareBlockedError
 from ._http import optimize_session, make_soup
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
+
+
+_JS_ARRAY_RE = re.compile(r"var\s+\w+\s*=\s*(\[[^\]]+\])")
+_JS_URL_RE = re.compile(r"['\"](https?://[^'\"]+)['\"]")
+_IMG_URL_RE = re.compile(
+    r"https?://[^\"'<>\s]+\.(?:webp|png|jpe?g)(?:\?[^\"'<>\s]*)?",
+    flags=re.IGNORECASE,
+)
+_IMG_EXT_RE = re.compile(r"\.(?:webp|png|jpe?g)(?:\?|$)", flags=re.IGNORECASE)
 
 class MangaKatana:
     SITE_TAG = "mangakatana"
@@ -32,7 +42,6 @@ class MangaKatana:
             if isinstance(txt, str) and (txt[:2] == "\x1f\x8b" or (len(txt) > 3 and "\x1f\x8b" in txt[:4])):
                 raw = getattr(resp, "content", b"") or b""
                 if isinstance(raw, (bytes, bytearray)) and raw[:2] == b"\x1f\x8b":
-                    import gzip
                     raw = gzip.decompress(raw)
                 if isinstance(raw, (bytes, bytearray)):
                     txt = raw.decode("utf-8", errors="replace")
@@ -157,28 +166,24 @@ class MangaKatana:
         try:
             url = f"{self.domain}/manga/{manga_id}"
             soup = self._get_soup(url)
-            chs = []
-            for a in soup.select("a[href]"):
+            uniq = []
+            seen = set()
+            for a in soup.select(f"a[href*='/{manga_id}/']"):
                 href = a.get("href", "") or ""
                 t = a.get_text(strip=True) or ""
-                if f"/{manga_id}/" not in href:
-                    continue
+                href_low = href.lower()
                 if (
-                    "/chapter" not in href.lower()
+                    "/chapter" not in href_low
                     and "chapter" not in t.lower()
-                    and not any(c in href for c in ["/c", "/fc"])
+                    and "/c" not in href
+                    and "/fc" not in href
                 ):
                     continue
                 cid = href.rstrip("/").split("/")[-1]
-                name = t or cid
-                if cid and name:
-                    chs.append({"id": cid, "name": name})
-            seen = set()
-            uniq = []
-            for c in chs:
-                if c["id"] not in seen:
-                    seen.add(c["id"])
-                    uniq.append(c)
+                if not cid or cid in seen:
+                    continue
+                seen.add(cid)
+                uniq.append({"id": cid, "name": t or cid})
             uniq.reverse()
             return uniq[:100]
         except Exception:
@@ -214,21 +219,17 @@ class MangaKatana:
                 pages.append(value)
 
             soup = make_soup(html)
-            for img in soup.select("#single img, .chapter_img img, .manga-reader img, img"):
+            for img in soup.select("img"):
                 _append(img.get("data-src") or img.get("data-original") or img.get("src"))
 
-            for match in re.finditer(r"var\s+\w+\s*=\s*(\[[^\]]+\])", html):
+            for match in _JS_ARRAY_RE.finditer(html):
                 arr_str = match.group(1)
-                for u in re.findall(r"['\"](https?://[^'\"]+)['\"]", arr_str):
-                    if "token" in u or re.search(r"\.(?:webp|png|jpe?g)(?:\?|$)", u, re.I):
+                for u in _JS_URL_RE.findall(arr_str):
+                    if "token" in u or _IMG_EXT_RE.search(u):
                         _append(u)
 
             if not pages:
-                for u in re.findall(
-                    r"https?://[^\"'<>\s]+\.(?:webp|png|jpe?g)(?:\?[^\"'<>\s]*)?",
-                    html,
-                    flags=re.IGNORECASE,
-                ):
+                for u in _IMG_URL_RE.findall(html):
                     _append(u)
 
             return {

@@ -27,6 +27,13 @@ class AniWaves:
     BASE_URL = "https://aniwaves.ru"
     TIMEOUT = 15
     _KNOWN_NON_MEDIA_EMBED_HOSTS = frozenset({"playmqoq.com"})
+    _WATCH_SLUG_RE = re.compile(r"/watch/([^/?#]+)")
+    _TITLE_SUFFIX_RE = re.compile(r"\s+(?:Japanese|English|Subbed|Dubbed|HD|Sub|Dub).*$", re.I)
+    _EP_LABEL_RE = re.compile(r"\b(?:Episode|Ep)\.?\s*(\d+)\b", re.I)
+    _SUB_COUNT_RE = re.compile(r"\b(\d+)\s*Sub\b", re.I)
+    _ID_SUFFIX_RE = re.compile(r"-\d{5,}$")
+    _NUM_RE = re.compile(r"\d+(?:\.\d+)?")
+    _ALNUM_RE = re.compile(r"[^a-z0-9]")
 
     def __init__(self):
         self.domain = self.BASE_URL.rstrip("/")
@@ -136,7 +143,7 @@ class AniWaves:
 
     @staticmethod
     def _slug_from_href(href: str) -> str:
-        m = re.search(r'/watch/([^/?#]+)', href or "")
+        m = AniWaves._WATCH_SLUG_RE.search(href or "")
         return m.group(1) if m else ""
 
     def _cards_from_html(self, html: str, limit: int = 48) -> list[dict]:
@@ -166,9 +173,7 @@ class AniWaves:
             image = self._image_from_element(img_el)
             if img_el and not title:
                 title = (img_el.get("alt") or "").strip()
-                title = re.sub(
-                    r'\s+(?:Japanese|English|Subbed|Dubbed|HD|Sub|Dub).*$', '', title, flags=re.I
-                ).strip()
+                title = self._TITLE_SUFFIX_RE.sub("", title).strip()
 
             if not title:
                 parent = a.parent
@@ -182,7 +187,7 @@ class AniWaves:
                     parent = getattr(parent, "parent", None)
 
             if not title:
-                clean = re.sub(r'-\d{5,}$', '', slug)
+                clean = self._ID_SUFFIX_RE.sub("", slug)
                 title = clean.replace("-", " ").title()
 
             if not image:
@@ -199,15 +204,15 @@ class AniWaves:
             card_text = card_root.get_text(" ", strip=True) if card_root else ""
             latest_ep = ""
             sub_badge = card_root.select_one(".ep-status.sub") if card_root else None
-            sub_number = re.search(r'\d+', sub_badge.get_text(" ", strip=True)) if sub_badge else None
+            sub_number = self._NUM_RE.search(sub_badge.get_text(" ", strip=True)) if sub_badge else None
             if sub_number:
                 latest_ep = f"Episode {sub_number.group(0)}"
             else:
-                ep_m = re.search(r'\b(?:Episode|Ep)\.?\s*(\d+)\b', f"{title} {card_text}", re.I)
+                ep_m = self._EP_LABEL_RE.search(f"{title} {card_text}")
                 if ep_m:
                     latest_ep = f"Episode {ep_m.group(1)}"
                 else:
-                    sub_m = re.search(r'\b(\d+)\s*Sub\b', card_text, re.I)
+                    sub_m = self._SUB_COUNT_RE.search(card_text)
                     if sub_m:
                         latest_ep = f"Episode {sub_m.group(1)}"
 
@@ -244,24 +249,18 @@ class AniWaves:
         try:
             html = self._get_text(f"{self.domain}/filter?keyword={quote_plus(q)}")
             cards = self._cards_from_html(html, limit=40)
-            tokens = [t for t in re.split(r'\s+', q.lower()) if len(t) > 1]
-
-            def rank(c: dict) -> tuple:
-                t = (str(c.get("title") or "") + " " + str(c.get("id") or "")).lower()
-                miss = sum(1 for tok in tokens if tok not in t)
-                return (miss, c.get("title") or "")
-
-            cards.sort(key=rank)
+            tokens = [t for t in re.split(r"\s+", q.lower()) if len(t) > 1]
+            pairs = [
+                ((str(c.get("title") or "") + " " + str(c.get("id") or "")).lower(), c)
+                for c in cards
+            ]
+            pairs.sort(key=lambda pair: (
+                sum(1 for tok in tokens if tok not in pair[0]),
+                pair[1].get("title") or "",
+            ))
             if tokens:
-                cards = [
-                    card
-                    for card in cards
-                    if any(
-                        token in (str(card.get("title") or "") + " " + str(card.get("id") or "")).lower()
-                        for token in tokens
-                    )
-                ]
-            return cards
+                pairs = [pair for pair in pairs if any(tok in pair[0] for tok in tokens)]
+            return [card for _hay, card in pairs]
         except Exception:
             return []
 
@@ -392,7 +391,7 @@ class AniWaves:
         for anchor in soup.select("a[data-ids]"):
             data_ids = str(anchor.get("data-ids") or "").strip()
             number_source = anchor.get("data-num") or anchor.get_text().strip()
-            number_match = re.search(r"\d+(?:\.\d+)?", number_source)
+            number_match = self._NUM_RE.search(number_source)
             if not data_ids or not number_match:
                 continue
 
@@ -753,7 +752,7 @@ class AniWaves:
         variant, _, provider = fragment.strip().lower().partition("|")
         if variant not in {"sub", "dub"}:
             return "", "", ""
-        provider = re.sub(r"[^a-z0-9]", "", provider)[:24]
+        provider = AniWaves._ALNUM_RE.sub("", provider)[:24]
         return raw_ids, variant, provider
 
     @staticmethod
@@ -782,9 +781,10 @@ class AniWaves:
             candidates.extend(root.select("[data-link-id]"))
             for element in candidates:
                 link_id = str(element.get("data-link-id") or "").strip()
-                label_token = re.sub(r"[^a-z0-9]", "", AniWaves._server_label(element).lower())
-                if preferred_provider and preferred_provider not in label_token:
-                    continue
+                if preferred_provider:
+                    label_token = AniWaves._ALNUM_RE.sub("", AniWaves._server_label(element).lower())
+                    if preferred_provider not in label_token:
+                        continue
                 if link_id and link_id not in seen:
                     seen.add(link_id)
                     ids.append(link_id)

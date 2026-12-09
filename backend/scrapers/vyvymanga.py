@@ -10,6 +10,8 @@ from ._http import make_soup, response_text
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 
 _PAGE_SKIP_TOKENS = ("logo", "icon", "thumb", "cover", "avatar", "blank", "data:image", ".svg")
+_WS_RE = re.compile(r"\s+")
+_MAX_SEARCH_WORKERS = 4
 
 
 def parse_vyvy_comments(html: str, fetch_child=None, offset: int = 0, limit: int = 30) -> dict:
@@ -102,6 +104,7 @@ class VyvyManga:
         )
         self._sessions = [s for s in (self.cf_session, self.session) if s is not None]
         self._slug_numeric_cache: dict[str, str] = {}
+        self._api_search_cache: dict[str, list] = {}
         self._session_warmed = False
 
     def _request(self, method, url, **kwargs):
@@ -128,7 +131,7 @@ class VyvyManga:
     @staticmethod
     def _clean_text(value):
         text = unescape(str(value or ""))
-        return re.sub(r"\s+", " ", text).strip()
+        return _WS_RE.sub(" ", text).strip()
 
     def _full_url(self, path):
         value = self._clean_text(path)
@@ -251,6 +254,9 @@ class VyvyManga:
         query = self._clean_text(query)
         if not query:
             return []
+        cached = self._api_search_cache.get(query)
+        if cached is not None:
+            return cached
 
         try:
             resp = self._request(
@@ -266,6 +272,7 @@ class VyvyManga:
             rows = payload.get("result") if isinstance(payload, dict) else None
             if not isinstance(rows, list):
                 return []
+            self._api_search_cache[query] = rows
             return rows
         except CloudflareBlockedError:
             raise
@@ -319,13 +326,19 @@ class VyvyManga:
         return variants
 
     def _parallel_api_search(self, queries):
+        queries = [q for q in (queries or []) if self._clean_text(q)]
+        if not queries:
+            return []
+
         def search_query(q):
             try:
                 return self._api_search(q)
             except Exception:
                 return []
 
-        return parallel_map(search_query, queries, max_workers=len(queries))
+        return parallel_map(
+            search_query, queries, max_workers=max(1, min(len(queries), _MAX_SEARCH_WORKERS))
+        )
 
     def _resolve_numeric_id(self, slug):
         slug = self._normalize_slug(slug)

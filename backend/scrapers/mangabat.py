@@ -11,6 +11,25 @@ from ._time_utils import append_release_label, relative_time_label
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 
 
+_WS_RE = re.compile(r"\s+")
+_DASH_RE = re.compile(r"[-_]+")
+_SERIES_SLUG_RE = re.compile(r"[a-z0-9-]+")
+_CHAPTER_WORD_RE = re.compile(r"\bchapter\b", flags=re.IGNORECASE)
+_NORM_RE = re.compile(r"[^a-z0-9]+")
+_SLASH_COLLAPSE_RE = re.compile(r"(?<!:)//+")
+_IMG_EXT_RE = re.compile(r"\.(?:webp|png|jpe?g)(?:\?|$)", flags=re.IGNORECASE)
+_SEARCH_QUERY_RE = re.compile(r"!|@|%|\^|\*|\(|\)|\+|=|<|>|\?|/|,|\.|:|;|'| |\"|&|#|\[|]|~|-|\$|_")
+_SEARCH_DIACRITICS = (
+    (re.compile(r"[àáạảãâầấậẩẫăằắặẳẵ]"), "a"),
+    (re.compile(r"[èéẹẻẽêềếệểễ]"), "e"),
+    (re.compile(r"[ìíịỉĩ]"), "i"),
+    (re.compile(r"[òóọỏõôồốộổỗơờớợởỡ]"), "o"),
+    (re.compile(r"[ùúụủũưừứựửữ]"), "u"),
+    (re.compile(r"[ỳýỵỷỹ]"), "y"),
+    (re.compile(r"đ"), "d"),
+)
+
+
 class MangaBat:
     SITE_TAG = "mangabat"
 
@@ -50,11 +69,11 @@ class MangaBat:
     @staticmethod
     def _clean_text(value):
         text = unescape(str(value or ""))
-        return re.sub(r"\s+", " ", text).strip()
+        return _WS_RE.sub(" ", text).strip()
 
     @staticmethod
     def _humanize_slug(value):
-        text = re.sub(r"[-_]+", " ", str(value or "")).strip()
+        text = _DASH_RE.sub(" ", str(value or "")).strip()
         if not text:
             return "Untitled"
         return " ".join(part.capitalize() for part in text.split())
@@ -79,7 +98,7 @@ class MangaBat:
         value = self._clean_text(slug).lower().strip("/")
         if not value or value in self._BLOCKED_SLUGS:
             return False
-        if not re.fullmatch(r"[a-z0-9-]+", value):
+        if not _SERIES_SLUG_RE.fullmatch(value):
             return False
         return True
 
@@ -180,7 +199,7 @@ class MangaBat:
             or anchor.get_text(" ", strip=True)
             or slug
         )
-        if re.search(r"\bchapter\b", title, flags=re.IGNORECASE):
+        if _CHAPTER_WORD_RE.search(title):
             title = self._humanize_slug(slug)
 
         return {
@@ -201,7 +220,7 @@ class MangaBat:
             score = 1
             if len(value) > 4:
                 score += 1
-            if not re.search(r"\bchapter\b", value, flags=re.IGNORECASE):
+            if not _CHAPTER_WORD_RE.search(value):
                 score += 2
             return score
 
@@ -214,8 +233,14 @@ class MangaBat:
         )
 
         elements = []
+        seen_nodes = set()
         for selector in selectors:
-            elements.extend(soup.select(selector))
+            for node in soup.select(selector):
+                node_id = id(node)
+                if node_id in seen_nodes:
+                    continue
+                seen_nodes.add(node_id)
+                elements.append(node)
 
         if not elements:
             for anchor in soup.select('a[href*="/manga/"]'):
@@ -248,10 +273,9 @@ class MangaBat:
                     continue
 
             slug = card["id"]
-            key = f"/{slug}"
-            if key in seen:
+            if slug in seen:
                 continue
-            seen.add(key)
+            seen.add(slug)
 
             existing = cards_by_id.get(slug)
             if existing is None:
@@ -269,23 +293,10 @@ class MangaBat:
     @staticmethod
     def _normalize_search_query(query):
         text = str(query or "").lower()
-        replacements = (
-            (r"[àáạảãâầấậẩẫăằắặẳẵ]", "a"),
-            (r"[èéẹẻẽêềếệểễ]", "e"),
-            (r"[ìíịỉĩ]", "i"),
-            (r"[òóọỏõôồốộổỗơờớợởỡ]", "o"),
-            (r"[ùúụủũưừứựửữ]", "u"),
-            (r"[ỳýỵỷỹ]", "y"),
-            (r"đ", "d"),
-        )
-        for pattern, repl in replacements:
-            text = re.sub(pattern, repl, text)
+        for pattern, repl in _SEARCH_DIACRITICS:
+            text = pattern.sub(repl, text)
 
-        text = re.sub(
-            r"!|@|%|\^|\*|\(|\)|\+|=|<|>|\?|/|,|\.|:|;|'| |\"|&|#|\[|]|~|-|\$|_",
-            "_",
-            text,
-        )
+        text = _SEARCH_QUERY_RE.sub("_", text)
         text = re.sub(r"_+_", "_", text)
         text = re.sub(r"^_+|_+$", "", text)
         return text
@@ -320,7 +331,7 @@ class MangaBat:
             if not path:
                 continue
             url = f"{base}{path}"
-            url = re.sub(r"(?<!:)//+", "/", url)
+            url = _SLASH_COLLAPSE_RE.sub("/", url)
             if url in seen:
                 continue
             seen.add(url)
@@ -337,7 +348,7 @@ class MangaBat:
             return
         if "/thumb/" in low and "/manga/" not in low:
             return
-        if not re.search(r"\.(?:webp|png|jpe?g)(?:\?|$)", low):
+        if not _IMG_EXT_RE.search(low):
             return
 
         if full in seen:
@@ -662,7 +673,7 @@ class MangaBat:
             return []
 
         def norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", self._clean_text(value).lower()).strip()
+            return _NORM_RE.sub(" ", self._clean_text(value).lower()).strip()
 
         q_norm = norm(q_raw)
         q_compact = q_norm.replace(" ", "")

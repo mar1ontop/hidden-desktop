@@ -1106,7 +1106,7 @@ public static class ThemeService
                 {
                     resources[key] = color;
 
-                    var brushKey = key.Replace("Color", "Brush");
+                    var brushKey = key[..^5] + "Brush";
                     Brush brush;
                     if (key == "ThemePrimaryBlackColor"
                         && UserPreferencesService.Instance.CustomThemeGradientEnabled

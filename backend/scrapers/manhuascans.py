@@ -19,6 +19,21 @@ from ._time_utils import append_release_label
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 
 
+_WS_RE = re.compile(r"\s+")
+_DASH_RE = re.compile(r"[-_]+")
+_SERIES_SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
+_NORM_RE = re.compile(r"[^a-z0-9]+")
+_IMG_EXT_RE = re.compile(r"\.(?:webp|png|jpe?g)(?:\?|$)", flags=re.IGNORECASE)
+_IMG_URL_RE = re.compile(
+    r"https://[^\"'\s>]+\.(?:webp|png|jpe?g)",
+    flags=re.IGNORECASE,
+)
+_CHAPTER_PREFIX_RE = re.compile(r"^chapter\s+[\d.]+\s*", flags=re.IGNORECASE)
+_CHAPTER_WORD_PREFIX_RE = re.compile(r"^chapter\s+", flags=re.IGNORECASE)
+_CHAPTER_MID_RE = re.compile(r"chapter\s+[\d.]+\s+(.+)$", flags=re.IGNORECASE)
+_ONGOING_SUFFIX_RE = re.compile(r"\s+ongoing\s*$", flags=re.IGNORECASE)
+
+
 class ManhuaScans:
 
     SITE_TAG = "manhuascans"
@@ -68,11 +83,11 @@ class ManhuaScans:
     @staticmethod
     def _clean_text(value):
         text = unescape(str(value or ""))
-        return re.sub(r"\s+", " ", text).strip()
+        return _WS_RE.sub(" ", text).strip()
 
     @staticmethod
     def _humanize_slug(value):
-        text = re.sub(r"[-_]+", " ", str(value or "")).strip()
+        text = _DASH_RE.sub(" ", str(value or "")).strip()
         if not text:
             return "Untitled"
         return " ".join(part.capitalize() for part in text.split())
@@ -108,7 +123,7 @@ class ManhuaScans:
             return False
         if value.startswith(("manga-tag/", "manga-genre/", "manga-author/")):
             return False
-        return bool(re.fullmatch(r"[a-z0-9][a-z0-9-]*", value))
+        return bool(_SERIES_SLUG_RE.fullmatch(value))
 
     def _normalize_series_slug(self, manga_id):
         value = self._clean_text(manga_id)
@@ -172,15 +187,11 @@ class ManhuaScans:
     def _clean_card_title(self, raw_title, slug):
         title = self._clean_text(raw_title)
         title = self._TITLE_NOISE_RE.sub("", title)
-        title = re.sub(r"^chapter\s+[\d.]+\s*", "", title, flags=re.IGNORECASE).strip()
+        title = _CHAPTER_PREFIX_RE.sub("", title).strip()
         if not title:
             return self._humanize_slug(slug)
 
-        match = re.search(
-            r"chapter\s+[\d.]+\s+(.+)$",
-            title,
-            flags=re.IGNORECASE,
-        )
+        match = _CHAPTER_MID_RE.search(title)
         if match:
             title = match.group(1).strip()
 
@@ -379,7 +390,7 @@ class ManhuaScans:
                 return
             seen.add(route_id)
             label = self._clean_text(name) or route_id
-            label = re.sub(r"^chapter\s+", "Chapter ", label, flags=re.IGNORECASE)
+            label = _CHAPTER_WORD_PREFIX_RE.sub("Chapter ", label)
             if not label.lower().startswith("chapter"):
                 label = f"Chapter {label}"
             chapters.append(
@@ -389,7 +400,7 @@ class ManhuaScans:
                 }
             )
 
-        for anchor in soup.select("a[href], a[data-cs], li a, .chapter a"):
+        for anchor in soup.select("a[href], a[data-cs]"):
             route = self._chapter_route_from_href(slug, anchor.get("href"))
             if not route:
                 route = self._clean_text(anchor.get("data-cs"))
@@ -580,7 +591,7 @@ class ManhuaScans:
                 low = url.lower()
                 if any(skip in low for skip in self._CHAPTER_IMAGE_SKIP):
                     continue
-                if not re.search(r"\.(?:webp|png|jpe?g)(?:\?|$)", low):
+                if not _IMG_EXT_RE.search(low):
                     continue
                 if url in seen:
                     continue
@@ -588,11 +599,7 @@ class ManhuaScans:
                 pages.append(url)
 
         if not pages:
-            found = re.findall(
-                r"https://[^\"'\s>]+\.(?:webp|png|jpe?g)",
-                html_text or "",
-                flags=re.IGNORECASE,
-            )
+            found = _IMG_URL_RE.findall(html_text or "")
             for raw in found:
                 url = self._full_url(raw)
                 low = url.lower()
@@ -645,7 +652,7 @@ class ManhuaScans:
         title_node = soup.select_one("h1")
         if title_node:
             title = self._clean_text(title_node.get_text(" ", strip=True))
-            title = re.sub(r"\s+ongoing\s*$", "", title, flags=re.IGNORECASE).strip()
+            title = _ONGOING_SUFFIX_RE.sub("", title).strip()
             if title:
                 details["title"] = title
 
@@ -920,7 +927,7 @@ class ManhuaScans:
             return []
 
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+            return _NORM_RE.sub(" ", (value or "").lower()).strip()
 
         q_norm = _norm(q_raw)
         q_compact = q_norm.replace(" ", "")

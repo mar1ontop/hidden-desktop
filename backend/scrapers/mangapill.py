@@ -10,6 +10,22 @@ from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_j
 from ._http import make_soup, response_text
 
 
+_WS_RE = re.compile(r"\s+")
+_DASH_RE = re.compile(r"[-_]+")
+_CHAPTER_WORD_RE = re.compile(r"\bchapter\b", flags=re.IGNORECASE)
+_CHAPTER_SUFFIX_RE = re.compile(
+    r"\s+chapter\s+\d+(?:\.\d+)?(?:\s*[-:]\s*.*)?$",
+    flags=re.IGNORECASE,
+)
+_MANGA_PATH_RE = re.compile(r"/manga/(\d+)(?:/([^/?#]+))?")
+_MANGA_ID_RE = re.compile(r"/manga/(\d+)")
+_NORM_RE = re.compile(r"[^a-z0-9]+")
+_PILL_FILE_RE = re.compile(
+    r"https://[^\"'\s>]+/file/mangap/[^\"'\s>]+\.(?:webp|png|jpg|jpeg)",
+    flags=re.IGNORECASE,
+)
+
+
 class MangaPill:
     SITE_TAG = "mangapill"
 
@@ -44,11 +60,11 @@ class MangaPill:
     @staticmethod
     def _clean_text(value):
         text = unescape(str(value or ""))
-        return re.sub(r"\s+", " ", text).strip()
+        return _WS_RE.sub(" ", text).strip()
 
     @staticmethod
     def _humanize_slug(value):
-        text = re.sub(r"[-_]+", " ", str(value or "")).strip()
+        text = _DASH_RE.sub(" ", str(value or "")).strip()
         if not text:
             return "Untitled"
         return " ".join(part.capitalize() for part in text.split())
@@ -74,16 +90,10 @@ class MangaPill:
 
     @staticmethod
     def _title_from_image_alt(alt_text):
-        text = re.sub(r"\s+", " ", str(alt_text or "")).strip()
+        text = _WS_RE.sub(" ", str(alt_text or "")).strip()
         if not text:
             return ""
-        text = re.sub(
-            r"\s+chapter\s+\d+(?:\.\d+)?(?:\s*[-:]\s*.*)?$",
-            "",
-            text,
-            flags=re.IGNORECASE,
-        ).strip()
-        return text
+        return _CHAPTER_SUFFIX_RE.sub("", text).strip()
 
     def _best_image_url(self, img):
         if img is None:
@@ -118,7 +128,7 @@ class MangaPill:
             score = 1
             if len(value) > 5:
                 score += 1
-            if not re.search(r"\bchapter\b", value, flags=re.IGNORECASE):
+            if not _CHAPTER_WORD_RE.search(value):
                 score += 1
             return score
 
@@ -129,7 +139,7 @@ class MangaPill:
 
             full = self._full_url(href)
             path = (urlparse(full).path or "").strip()
-            match = re.search(r"/manga/(\d+)(?:/([^/?#]+))?", path)
+            match = _MANGA_PATH_RE.search(path)
             if not match:
                 continue
 
@@ -151,7 +161,7 @@ class MangaPill:
                 or slug
                 or manga_id
             )
-            if re.search(r"\bchapter\b", title, flags=re.IGNORECASE) and alt_title:
+            if _CHAPTER_WORD_RE.search(title) and alt_title:
                 title = alt_title
             image = self._best_image_url(image_node)
 
@@ -297,7 +307,7 @@ class MangaPill:
             soup = make_soup(response_text(resp))
 
             path = (urlparse(resp.url).path or "").strip()
-            match = re.search(r"/manga/(\d+)", path)
+            match = _MANGA_ID_RE.search(path)
             if match:
                 details["id"] = match.group(1)
 
@@ -418,11 +428,7 @@ class MangaPill:
                     pages.append(url)
 
             if not pages:
-                found = re.findall(
-                    r"https://[^\"'\s>]+/file/mangap/[^\"'\s>]+\.(?:webp|png|jpg|jpeg)",
-                    resp.text,
-                    flags=re.IGNORECASE,
-                )
+                found = _PILL_FILE_RE.findall(resp.text)
                 for url in found:
                     if url in seen:
                         continue
@@ -440,7 +446,7 @@ class MangaPill:
             return []
 
         def norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", self._clean_text(value).lower()).strip()
+            return _NORM_RE.sub(" ", self._clean_text(value).lower()).strip()
 
         query_norm = norm(raw_query)
         tokens = [token for token in query_norm.split(" ") if token]

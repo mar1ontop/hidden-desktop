@@ -90,6 +90,15 @@ class DynastyScans(BaseHttpScraper):
             "image": normalize_asset_url(image, self.domain),
         }
 
+    def _card_from_anchor(self, anchor):
+        slug = self._series_id_from_href(anchor.get("href", ""))
+        if not slug:
+            return None
+        title = anchor.get_text(strip=True) or slug
+        img = anchor.select_one("img")
+        image = (img.get("src") or img.get("data-src") or "") if img else ""
+        return self._card_from_series_slug(slug, title, image)
+
     def search_manga(self, query):
         if not query or len(query.strip()) < 2:
             return []
@@ -100,16 +109,11 @@ class DynastyScans(BaseHttpScraper):
             seen = set()
 
             for a in soup.select("a[href*='/series/']"):
-                slug = self._series_id_from_href(a.get("href", ""))
-                if not slug or slug in seen:
+                card = self._card_from_anchor(a)
+                if not card or card["id"] in seen:
                     continue
-                seen.add(slug)
-                title = a.get_text(strip=True) or slug
-                img = a.select_one("img")
-                image = (img.get("src") or img.get("data-src") or "") if img else ""
-                card = self._card_from_series_slug(slug, title, image)
-                if card:
-                    cards.append(card)
+                seen.add(card["id"])
+                cards.append(card)
 
             for a in soup.select("a[href*='/chapters/']"):
                 chapter_id = self._chapter_id_from_href(a.get("href", ""))
@@ -136,17 +140,11 @@ class DynastyScans(BaseHttpScraper):
             for path in ("/", "/series"):
                 soup = self._get_soup(f"{self.domain}{path}")
                 for a in soup.select("a[href*='/series/']"):
-                    href = (a.get("href") or "").strip()
-                    slug = self._series_id_from_href(href)
-                    if not slug or slug in seen:
+                    card = self._card_from_anchor(a)
+                    if not card or card["id"] in seen:
                         continue
-                    seen.add(slug)
-                    title = a.get_text(strip=True) or slug
-                    img = a.select_one("img")
-                    image = (img.get("src") or img.get("data-src") or "") if img else ""
-                    card = self._card_from_series_slug(slug, title, image)
-                    if card:
-                        cards.append(card)
+                    seen.add(card["id"])
+                    cards.append(card)
                     if len(cards) >= 40:
                         break
                 if len(cards) >= 40:

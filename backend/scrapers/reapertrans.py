@@ -72,9 +72,10 @@ class ReaperTrans:
                 candidates.append(value)
         srcset = (img.get("srcset") or "").strip()
         if srcset:
-            first = srcset.split(",")[0].strip().split(" ")[0].strip()
-            if first:
-                candidates.append(first)
+            entries = [entry.strip().split(" ")[0].strip() for entry in srcset.split(",")]
+            largest = next((entry for entry in reversed(entries) if entry), "")
+            if largest:
+                candidates.append(largest)
         for value in candidates:
             low = value.lower()
             if any(skip in low for skip in ("placeholder", "blank.gif", "spacer.gif")):
@@ -106,49 +107,54 @@ class ReaperTrans:
             return slug
         return ""
 
+    _CARD_SELECTOR_GROUP = ", ".join((
+        ".series",
+        ".bsx",
+        ".listupd .bs",
+        ".listupd .utao",
+        "div.page-item-detail",
+        "div.item-summary",
+    ))
+
     def _extract_cards_from_soup(self, soup, limit=40):
         cards = []
         seen = set()
-        selectors = (
-            ".series",
-            ".bsx",
-            ".listupd .bs",
-            ".listupd .utao",
-            "div.page-item-detail",
-            "div.item-summary",
-        )
+        seen_items = set()
 
-        for selector in selectors:
-            for item in soup.select(selector):
-                link = item if item.name == "a" else item.select_one("a[href*='/manga/']")
-                if not link:
-                    continue
-                href = (link.get("href") or "").strip()
-                slug = self._series_slug_from_href(href)
-                if not slug or slug in seen:
-                    continue
-                seen.add(slug)
+        for item in soup.select(self._CARD_SELECTOR_GROUP):
+            item_id = id(item)
+            if item_id in seen_items:
+                continue
+            seen_items.add(item_id)
+            link = item if item.name == "a" else item.select_one("a[href*='/manga/']")
+            if not link:
+                continue
+            href = (link.get("href") or "").strip()
+            slug = self._series_slug_from_href(href)
+            if not slug or slug in seen:
+                continue
+            seen.add(slug)
 
-                title_node = (
-                    item.select_one(".post-title a")
-                    or item.select_one(".post-title")
-                    or item.select_one("h2 a")
-                    or item.select_one("h2")
-                    or item.select_one("h3 a")
-                    or item.select_one("h3")
-                )
-                img = item.select_one("img") or link.select_one("img")
-                title = self._clean_title(
-                    (title_node.get_text(" ", strip=True) if title_node else "")
-                    or link.get("title")
-                    or (img.get("alt") if img else "")
-                    or link.get_text(" ", strip=True),
-                    slug,
-                )
-                image = self._best_image_url(img)
-                cards.append({"id": slug, "mangaId": slug, "title": title, "image": image})
-                if len(cards) >= limit:
-                    return cards
+            title_node = (
+                item.select_one(".post-title a")
+                or item.select_one(".post-title")
+                or item.select_one("h2 a")
+                or item.select_one("h2")
+                or item.select_one("h3 a")
+                or item.select_one("h3")
+            )
+            img = item.select_one("img") or link.select_one("img")
+            title = self._clean_title(
+                (title_node.get_text(" ", strip=True) if title_node else "")
+                or link.get("title")
+                or (img.get("alt") if img else "")
+                or link.get_text(" ", strip=True),
+                slug,
+            )
+            image = self._best_image_url(img)
+            cards.append({"id": slug, "mangaId": slug, "title": title, "image": image})
+            if len(cards) >= limit:
+                return cards
 
         if len(cards) < limit:
             for link in soup.select("a[href*='/manga/']"):

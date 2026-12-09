@@ -19,6 +19,7 @@ _SLASH_DATE_RE = re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b")
 _ISO_DATE_RE = re.compile(
     r"\b\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b"
 )
+_TZ_NOCOLON_RE = re.compile(r"[+-]\d{4}$")
 _SINGLE_UNIT_SECONDS = {
     "second": 1,
     "minute": 60,
@@ -82,7 +83,7 @@ def _parse_iso_datetime(text):
     if value.endswith("Z"):
         value = value[:-1] + "+00:00"
 
-    if re.search(r"[+-]\d{4}$", value):
+    if _TZ_NOCOLON_RE.search(value):
         value = value[:-5] + value[-5:-2] + ":" + value[-2:]
 
     try:
@@ -164,10 +165,8 @@ def _label_from_text(text):
 
         return _format_relative(seconds)
 
-    parsed = _parse_datetime_from_text(lowered)
-    if parsed is not None:
-        return _label_from_datetime(parsed)
-
+    # Absolute dates are parsed once by the caller on the original text, where
+    # case-sensitive ISO markers ('T'/'Z') are still intact.
     return None
 
 

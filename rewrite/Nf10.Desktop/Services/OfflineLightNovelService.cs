@@ -46,6 +46,8 @@ public sealed class OfflineLightNovelService
 
     private static readonly Lazy<OfflineLightNovelService> InstanceHolder = new(() => new OfflineLightNovelService());
     public static OfflineLightNovelService Instance => InstanceHolder.Value;
+    private static readonly HashSet<char> InvalidSegmentChars = new(Path.GetInvalidFileNameChars());
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
 
     private readonly object _gate = new();
     private Store? _store;
@@ -62,7 +64,6 @@ public sealed class OfflineLightNovelService
             return "_";
         }
 
-        var invalid = Path.GetInvalidFileNameChars();
         var builder = new StringBuilder(Math.Min(trimmed.Length, MaxSegmentLength));
         foreach (var ch in trimmed)
         {
@@ -71,7 +72,7 @@ public sealed class OfflineLightNovelService
                 break;
             }
 
-            builder.Append(invalid.Contains(ch) || ch is '/' or '\\' or ':' ? '_' : ch);
+            builder.Append(InvalidSegmentChars.Contains(ch) || ch is '/' or '\\' or ':' ? '_' : ch);
         }
 
         var safe = builder.ToString().Trim().TrimEnd('.');
@@ -401,7 +402,7 @@ public sealed class OfflineLightNovelService
     private void PersistNoLock()
     {
         var path = IndexPath();
-        var json = JsonSerializer.Serialize(_store, new JsonSerializerOptions { WriteIndented = true });
+        var json = JsonSerializer.Serialize(_store, IndentedJsonOptions);
         AtomicFileWriter.WriteTextAtomic(path, json, createBackup: true);
     }
 }

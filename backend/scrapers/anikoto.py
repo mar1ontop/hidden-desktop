@@ -23,10 +23,13 @@ _EPISODE_RE = re.compile(
     re.I,
 )
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+_EP_SUFFIX_RE = re.compile(r"/ep-[^/]+$")
+_WATCH_SLUG_RE = re.compile(r"/watch/([a-z0-9][a-z0-9-]{0,160})(?:/ep-[^/]+)?/?$", re.I)
+_NONALNUM_RUN_RE = re.compile(r"[^a-z0-9]+")
 
 
 def _server_id(label: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", (label or "").lower()).strip("-")[:24]
+    slug = _NONALNUM_RUN_RE.sub("-", (label or "").lower()).strip("-")[:24]
     if not slug or not slug[0].isalpha():
         slug = ("s-" + slug).strip("-")[:24]
     if not slug or not slug[0].isalpha():
@@ -76,13 +79,13 @@ class Anikoto(BaseHttpScraper):
     @staticmethod
     def _series_slug(manga_id: object) -> str:
         slug = str(manga_id or "").strip().strip("/").lower()
-        slug = re.sub(r"/ep-[^/]+$", "", slug)
+        slug = _EP_SUFFIX_RE.sub("", slug)
         return slug if _SLUG_RE.fullmatch(slug) else ""
 
     @staticmethod
     def _slug_from_href(href: object) -> str:
         path = urlparse(str(href or "")).path
-        match = re.search(r"/watch/([a-z0-9][a-z0-9-]{0,160})(?:/ep-[^/]+)?/?$", path, re.I)
+        match = _WATCH_SLUG_RE.search(path)
         return match.group(1).lower() if match else ""
 
     def _cards_from_html(self, html: str, limit: int) -> list[dict]:

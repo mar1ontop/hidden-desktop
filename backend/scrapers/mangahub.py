@@ -10,6 +10,8 @@ class Mangahub(BaseHttpScraper):
     SITE_TAG = "mangahub"
     BASE_URL = "https://mangahub.io"
     _ID_RE = re.compile(r"/manga/([^/?#]+)")
+    _MEDIA_CLASS_RE = re.compile("media")
+    _IMG_EXT_RE = re.compile(r"\.(?:jpe?g|png|webp)(?:\?|$)", flags=re.IGNORECASE)
 
     def _cards(self, soup, limit=30):
         cards = []
@@ -27,7 +29,7 @@ class Mangahub(BaseHttpScraper):
             if img is not None:
                 title = img.get("alt") or ""
             if not title:
-                heading = link.find_parent("div", class_=re.compile("media"))
+                heading = link.find_parent("div", class_=self._MEDIA_CLASS_RE)
                 if heading is not None:
                     title = heading.get_text(" ", strip=True)
             title = self._clean_text(title)
@@ -87,7 +89,7 @@ class Mangahub(BaseHttpScraper):
                 details["image"] = image
             desc = soup.select_one(".manga-summary, .content-text, p")
             if desc is not None:
-                details["description"] = self._clean_text(desc)[:600]
+                details["description"] = self._clean_text(desc.get_text(" ", strip=True))[:600]
         except Exception:
             pass
         return details
@@ -117,20 +119,21 @@ class Mangahub(BaseHttpScraper):
 
     def _chapter_page_urls(self, soup):
         pages = []
+        seen = set()
         for img in soup.select("img"):
             src = self._absolutize((img.get("src") or img.get("data-src") or "").strip())
-            if not src.startswith(("http://", "https://")):
+            if not src.startswith(("http://", "https://")) or src in seen:
                 continue
             lowered = src.lower()
-            if not re.search(r"\.(?:jpe?g|png|webp)(?:\?|$)", lowered):
+            if not self._IMG_EXT_RE.search(lowered):
                 continue
             if any(token in lowered for token in ("logo", "favicon", "avatar")):
                 continue
             host = urlparse(src).netloc.lower()
             if "mghcdn.com" not in host:
                 continue
-            if src not in pages:
-                pages.append(src)
+            seen.add(src)
+            pages.append(src)
             if len(pages) >= 300:
                 break
         return pages

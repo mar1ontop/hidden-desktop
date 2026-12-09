@@ -18,7 +18,7 @@ class Kingofshojo(MadaraSiteScraper):
         rows = []
         seen = set()
         prefix = f"/{slug}-chapter-"
-        for anchor in soup.select("#chapterlist a[href], a[href]"):
+        for anchor in soup.select("a[href]"):
             path = (urlparse(anchor.get("href") or "").path or "").lower()
             if not path.startswith(prefix):
                 continue

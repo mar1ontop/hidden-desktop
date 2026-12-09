@@ -9,6 +9,9 @@ from ._http import make_soup, response_text
 
 
 _PAD_RE = re.compile(r"padding-left:\s*(\d+)")
+_WS_RE = re.compile(r"\s+")
+_CHAPTER_PREFIX_RE = re.compile(r"^chapter\.?\s*\d+\s*", flags=re.IGNORECASE)
+_IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", flags=re.IGNORECASE)
 
 
 def parse_manga18fx_comments(soup, offset=0, limit=30):
@@ -73,7 +76,7 @@ class Manga18fx:
 
     @staticmethod
     def _clean(value):
-        return re.sub(r"\s+", " ", unescape(str(value or ""))).strip()
+        return _WS_RE.sub(" ", unescape(str(value or ""))).strip()
 
     def _series_id(self, href):
         path = urlparse(self._abs(href)).path.strip("/")
@@ -102,7 +105,7 @@ class Manga18fx:
             if not series_id or series_id in seen:
                 continue
             title = self._clean(anchor.get("title") or anchor.get_text(" ", strip=True))
-            title = re.sub(r"^chapter\.?\s*\d+\s*", "", title, flags=re.I).strip()
+            title = _CHAPTER_PREFIX_RE.sub("", title).strip()
             if len(title) < 2:
                 title = series_id.replace("-", " ").title()
             seen.add(series_id)
@@ -176,20 +179,23 @@ class Manga18fx:
 
     def _chapter_page_urls(self, soup):
         pages = []
-        for img in soup.select(".reading-content img, .chapter-content img, #readerarea img, img"):
+        seen = set()
+        for img in soup.select("img"):
             src = self._clean(img.get("data-src") or img.get("src"))
             if not src or src.startswith("data:"):
                 continue
             full = self._abs(src)
+            if full in seen:
+                continue
             parsed = urlparse(full)
             host = parsed.netloc.lower()
             path = parsed.path.lower()
             if "manga18fx.com" not in host or "/uploads/" not in path:
                 continue
-            if not re.search(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", path):
+            if not _IMG_EXT_RE.search(path):
                 continue
-            if full not in pages:
-                pages.append(full)
+            seen.add(full)
+            pages.append(full)
             if len(pages) >= 80:
                 break
         return pages
@@ -206,8 +212,6 @@ class Manga18fx:
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._errors import CloudflareBlockedError
-
         slug = str(manga_id or "").strip().strip("/")
         if not slug:
             return {"supported": False, "comments": [], "has_more": False}

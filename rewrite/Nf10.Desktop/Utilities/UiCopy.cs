@@ -1,5 +1,3 @@
-using System.Linq;
-
 namespace Nf10.Desktop;
 
 
@@ -144,17 +142,16 @@ internal static class UiCopy
             return false;
         }
 
-        var text = message.ToLowerInvariant();
-        return text.Contains("cloudflare", StringComparison.Ordinal)
-               || text.Contains("captcha", StringComparison.Ordinal)
-               || text.Contains("challenge", StringComparison.Ordinal)
-               || text.Contains("browser check", StringComparison.Ordinal)
-               || text.Contains("just a moment", StringComparison.Ordinal)
-               || text.Contains("turnstile", StringComparison.Ordinal)
-               || text.Contains("cf_block", StringComparison.Ordinal)
-               || text.Contains("cf-ray", StringComparison.Ordinal)
-               || text.Contains("403", StringComparison.Ordinal)
-               || text.Contains("forbidden", StringComparison.Ordinal);
+        return message.Contains("cloudflare", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("captcha", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("challenge", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("browser check", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("just a moment", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("turnstile", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("cf_block", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("cf-ray", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("403", StringComparison.Ordinal)
+               || message.Contains("forbidden", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsTimeoutMessage(string? message)
@@ -164,9 +161,8 @@ internal static class UiCopy
             return false;
         }
 
-        var text = message.ToLowerInvariant();
-        return text.Contains("timed out", StringComparison.Ordinal)
-               || text.Contains("timeout", StringComparison.Ordinal);
+        return message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("timeout", StringComparison.OrdinalIgnoreCase);
     }
 
     public const string CollectionsEmptyDetailDefault =
@@ -191,7 +187,7 @@ internal static class UiCopy
             return string.Empty;
         }
 
-        var sanitized = new string(query.Trim().Where(c => !char.IsControl(c)).ToArray());
+        var sanitized = StripControls(query.Trim());
         if (sanitized.Length > MaxQueryDisplayLength)
         {
             sanitized = sanitized[..MaxQueryDisplayLength] + "…";
@@ -209,7 +205,7 @@ internal static class UiCopy
 
 
         var redacted = Nf10.Desktop.Services.AppLogger.Redact(detail);
-        var sanitized = new string(redacted.Trim().Where(c => !char.IsControl(c)).ToArray());
+        var sanitized = StripControls(redacted.Trim());
         if (LooksLikeExceptionDetail(sanitized))
         {
             return "An unexpected error occurred. Try again.";
@@ -233,6 +229,37 @@ internal static class UiCopy
 
         var escaped = sanitized.Replace("\"", "'", StringComparison.Ordinal);
         return $"\"{escaped}\"";
+    }
+
+    private static string StripControls(string value)
+    {
+        var firstControl = -1;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsControl(value[i]))
+            {
+                firstControl = i;
+                break;
+            }
+        }
+
+        if (firstControl < 0)
+        {
+            return value;
+        }
+
+        var builder = new System.Text.StringBuilder(value.Length - 1);
+        builder.Append(value, 0, firstControl);
+        for (var i = firstControl + 1; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (!char.IsControl(ch))
+            {
+                builder.Append(ch);
+            }
+        }
+
+        return builder.ToString();
     }
 
     private static bool LooksLikeExceptionDetail(string detail) =>

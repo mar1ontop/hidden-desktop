@@ -9,6 +9,11 @@ from .cache import cached
 from ._http import make_soup, response_text
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 
+_WS_RE = re.compile(r"\s+")
+_SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+_CHAPTER_PREFIX_RE = re.compile(r"^chapter\s+", re.IGNORECASE)
+_IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)")
+
 
 def parse_mgeko_comments(payload, offset=0, limit=30):
     from ._comments import _plain, pack_comment_threads
@@ -93,7 +98,7 @@ class Mgeko:
     @staticmethod
     def _clean_text(value):
         text = unescape(str(value or ""))
-        return re.sub(r"\s+", " ", text).strip()
+        return _WS_RE.sub(" ", text).strip()
 
     @staticmethod
     def _humanize_slug(value):
@@ -420,8 +425,8 @@ class Mgeko:
         if not text:
             text = chapter_path.split("/")[-1]
 
-        text = re.sub(r"^chapter\s+", "", str(text or "").strip(), flags=re.IGNORECASE)
-        text = re.sub(r"^chapter\s+", "", text, flags=re.IGNORECASE)
+        text = _CHAPTER_PREFIX_RE.sub("", str(text or "").strip())
+        text = _CHAPTER_PREFIX_RE.sub("", text)
         return f"Chapter {text}".strip()
 
     @cached("mgeko_chapters_v1", ttl_seconds=1800)
@@ -454,8 +459,10 @@ class Mgeko:
                     release_node = parent.select_one("time.chapter-update, time") if parent else None
                     release_text = self._clean_text(release_node.get_text(" ", strip=True) if release_node else "")
                     release_dt = self._clean_text(release_node.get("datetime") if release_node else "")
-                    row_text = " ".join(parent.stripped_strings) if parent else ""
-                    name = append_release_label(name, release_dt or release_text or row_text)
+                    hint = release_dt or release_text
+                    if not hint and parent:
+                        hint = " ".join(parent.stripped_strings)
+                    name = append_release_label(name, hint)
 
                     chapters.append(
                         {
@@ -507,7 +514,7 @@ class Mgeko:
                 if full in seen:
                     continue
 
-                if not re.search(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", low):
+                if not _IMG_EXT_RE.search(low):
                     continue
 
                 seen.add(full)
@@ -544,7 +551,7 @@ class Mgeko:
             return []
 
         def norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", self._clean_text(value).lower()).strip()
+            return _SEARCH_NORM_RE.sub(" ", self._clean_text(value).lower()).strip()
 
         query_norm = norm(raw_query)
         query_compact = query_norm.replace(" ", "")

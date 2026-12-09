@@ -65,12 +65,8 @@ def parallel_map(
         return [func(item) for item in items_list]
 
     pool = _get_pool()
-    sem = threading.Semaphore(workers)
-
-    def _run(item: T) -> R:
-        with sem:
-            return func(item)
-
+    # The pending cap below already bounds in-flight work to `workers`, so no
+    # extra semaphore is needed inside the worker threads.
     func_name = getattr(func, "__name__", type(func).__name__)
     try:
         deadline = None if timeout is None else time.monotonic() + float(timeout)
@@ -82,7 +78,7 @@ def parallel_map(
     index = 0
     while pending or index < len(items_list):
         while index < len(items_list) and len(pending) < workers:
-            fut = pool.submit(_run, items_list[index])
+            fut = pool.submit(func, items_list[index])
             pending.add(fut)
             order[fut] = index
             index += 1

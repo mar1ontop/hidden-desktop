@@ -9,7 +9,15 @@ internal static class AppDataPaths
     internal const string IsolatedProfileEnabledEnvironmentVariable = "NF10_TEST_ISOLATED_PROFILE";
     internal const string IsolatedProfileRootEnvironmentVariable = "NF10_TEST_LOCALAPPDATA";
 
+#if DEBUG
     internal static string LocalApplicationData => ResolveLocalApplicationData();
+#else
+    private static readonly Lazy<string> CachedLocalApplicationData = new(ResolveLocalApplicationData);
+
+    // The folder path never changes during a process; resolve once. DEBUG keeps
+    // per-call resolution so test isolation env vars take effect immediately.
+    internal static string LocalApplicationData => CachedLocalApplicationData.Value;
+#endif
 
     internal static string CustomScrapersDirectory =>
         Path.Combine(LocalApplicationData, "NF10", "custom_scrapers");

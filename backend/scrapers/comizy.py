@@ -9,6 +9,12 @@ from ._errors import CloudflareBlockedError
 from ._http import response_text
 
 _SKIP_PREFIXES = ("genres/", "search", "latest", "home", "about", "dmca", "contact", "terms")
+_WS_RE = re.compile(r"\s+")
+_OG_IMAGE_RE = re.compile(r'property="og:image" content="(https://[^"]+)"')
+_RX_COVER_RE = re.compile(r"https://rx\.comizy\.io/covers/[A-Za-z0-9._-]+")
+_NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+_DIGIT_RE = re.compile(r"\d")
+_NAME_URL_RE = re.compile(r'"name":"([^"]+)","url":"(/[^"]+)"')
 
 
 class Comizy:
@@ -34,13 +40,13 @@ class Comizy:
 
     @staticmethod
     def _clean(value):
-        return re.sub(r"\s+", " ", unescape(str(value or ""))).strip()
+        return _WS_RE.sub(" ", unescape(str(value or ""))).strip()
 
     def _cover_from_html(self, html):
-        match = re.search(r'property="og:image" content="(https://[^"]+)"', html or "")
+        match = _OG_IMAGE_RE.search(html or "")
         if match:
             return match.group(1)
-        match = re.search(r"https://rx\.comizy\.io/covers/[A-Za-z0-9._-]+", html or "")
+        match = _RX_COVER_RE.search(html or "")
         return match.group(0) if match else ""
 
     def _image_from_node(self, node):
@@ -55,11 +61,7 @@ class Comizy:
         return ""
 
     def _next_payload(self, html):
-        match = re.search(
-            r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>',
-            html or "",
-            re.S,
-        )
+        match = _NEXT_DATA_RE.search(html or "")
         if not match or len(match.group(1)) > 2_000_000:
             return {}
         try:
@@ -149,17 +151,20 @@ class Comizy:
     def get_manga_details(self, manga_id):
         series_id = self._clean(manga_id).strip("/")
         title = series_id.replace("-", " ").title()
+        image = ""
         try:
-            cards = self._cards_from_html(self._html(f"/{series_id}"), limit=5)
-            for card in cards:
+            html = self._html(f"/{series_id}")
+        except Exception:
+            return {"id": series_id, "title": title, "description": "", "image": image}
+        try:
+            for card in self._cards_from_html(html, limit=5):
                 if card["id"] == series_id:
                     title = card["title"]
                     break
         except Exception:
             pass
-        image = ""
         try:
-            image = self._cover_from_html(self._html(f"/{series_id}"))
+            image = self._cover_from_html(html)
         except Exception:
             image = ""
         return {"id": series_id, "title": title, "description": "", "image": image}
@@ -174,7 +179,7 @@ class Comizy:
             slug = url[len(prefix):]
         if not slug or "/" in slug or slug in seen:
             return
-        if not re.search(r"\d", slug):
+        if not _DIGIT_RE.search(slug):
             return
         seen.add(slug)
         rows.append({"id": slug, "name": self._clean(item.get("name")) or slug})
@@ -199,7 +204,7 @@ class Comizy:
             self._append_chapter(manga.get("firstChapter"), series_id, rows, seen)
         if rows:
             return rows
-        for name, url in re.findall(r'"name":"([^"]+)","url":"(/[^"]+)"', html)[:200]:
+        for name, url in _NAME_URL_RE.findall(html)[:200]:
             self._append_chapter({"name": name, "url": url}, series_id, rows, seen)
         return rows
 

@@ -34,7 +34,7 @@ internal static class ContinuousReadScrollHelper
 
 
         var nearOldEnd = oldMax <= 1
-            || preOffset >= oldMax - Math.Max(120, viewportHeight * 1.0);
+            || preOffset >= oldMax - Math.Max(120, viewportHeight);
         var jumpedDown = postOffset > preOffset + jumpThresholdPx;
         var nearNewEnd = newMax > 1
             && postOffset >= newMax - Math.Max(120, viewportHeight * 0.35);

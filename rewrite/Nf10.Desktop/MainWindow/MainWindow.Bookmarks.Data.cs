@@ -886,7 +886,7 @@ public partial class MainWindow
             return false;
         }
 
-        var match = ChapterLabelInTitleRegex.Match(title.Trim());
+        var match = ChapterLabelInTitleRegex().Match(title.Trim());
         if (!match.Success)
         {
             return false;

@@ -81,6 +81,7 @@ internal sealed class SupabaseApiService
         "GET_PROFILE",
         "GET_COMMUNITY_FEED",
     };
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
 
     private string? _currentUserId;
     private string? _currentUsername;
@@ -1879,7 +1880,7 @@ internal sealed class SupabaseApiService
         var rows = merged
             .Take(BookmarkFileStorage.MaxRows)
             .ToList();
-        var jsonToSave = JsonSerializer.Serialize(rows, new JsonSerializerOptions { WriteIndented = true });
+        var jsonToSave = JsonSerializer.Serialize(rows, IndentedJsonOptions);
         WriteAllTextAtomic(path, jsonToSave);
     }
 
@@ -2514,7 +2515,7 @@ internal sealed class SupabaseApiService
             {
                 ct.ThrowIfCancellationRequested();
                 if (!IsReadHistoryWorkOwnerCurrent(expectedOwner)) return false;
-                var batch = ids.Skip(offset).Take(1000).ToArray();
+                var batch = ids[offset..Math.Min(offset + 1000, ids.Length)];
                 var body = new
                 {
                     token,
@@ -3614,10 +3615,12 @@ internal sealed class SupabaseApiService
         }
     }
 
-    internal static string GetClientVersion()
+    private static readonly Lazy<string> ClientVersionLazy = new(ResolveClientVersion);
+
+    internal static string GetClientVersion() => ClientVersionLazy.Value;
+
+    private static string ResolveClientVersion()
     {
-
-
         var assembly = typeof(SupabaseApiService).Assembly;
         var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (!string.IsNullOrWhiteSpace(informational))

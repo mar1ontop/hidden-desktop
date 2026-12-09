@@ -14,6 +14,7 @@ _CHROME_LINE = re.compile(
     r"read more|comments?|advertisement)$",
     re.IGNORECASE,
 )
+_WS_RE = re.compile(r"\s+")
 
 
 class DragonTea(MadaraSiteScraper):
@@ -52,12 +53,12 @@ class DragonTea(MadaraSiteScraper):
                 pass
         paras = []
         for node in host.select("p"):
-            text = re.sub(r"\s+", " ", node.get_text(" ", strip=True) or "").strip()
+            text = _WS_RE.sub(" ", node.get_text(" ", strip=True) or "").strip()
             if not text or len(text) < 2 or _CHROME_LINE.match(text):
                 continue
             paras.append(text)
         if not paras:
-            fallback = re.sub(r"\s+", " ", host.get_text(" ", strip=True) or "").strip()
+            fallback = _WS_RE.sub(" ", host.get_text(" ", strip=True) or "").strip()
             if len(fallback) >= _PROSE_MIN_CHARS:
                 paras.append(fallback)
         return "\n\n".join(paras).strip()

@@ -28,6 +28,10 @@ class MangaFreak:
         r.raise_for_status()
         return make_soup(r.text)
 
+    @staticmethod
+    def _mid_from_href(href):
+        return (href or "").rstrip("/").split("/")[-1]
+
     def search_manga(self, query):
         if not query or len(query.strip()) < 2:
             return []
@@ -40,8 +44,7 @@ class MangaFreak:
                 a_title = item.select_one("h3 a[href*='/Manga/']")
                 if not a_title:
                     continue
-                href = a_title.get("href", "")
-                mid = href.rstrip("/").split("/")[-1]
+                mid = self._mid_from_href(a_title.get("href", ""))
                 if not mid or mid in seen:
                     continue
                 seen.add(mid)
@@ -49,11 +52,10 @@ class MangaFreak:
                 img = item.select_one("img")
                 image = normalize_asset_url(img.get("src", "") if img else "", self.base)
                 cards.append({"id": mid, "mangaId": mid, "title": title, "image": image})
-            
+
             if not cards:
                 for a in soup.select("a[href*='/Manga/']"):
-                    href = a.get("href", "")
-                    mid = href.rstrip("/").split("/")[-1]
+                    mid = self._mid_from_href(a.get("href", ""))
                     if not mid or mid in seen:
                         continue
                     seen.add(mid)
@@ -79,7 +81,7 @@ class MangaFreak:
                 href = name_a.get("href", "")
                 if "/Manga/" not in href:
                     continue
-                mid = href.rstrip("/").split("/")[-1]
+                mid = self._mid_from_href(href)
                 if not mid or mid in seen:
                     continue
                 seen.add(mid)
@@ -93,8 +95,7 @@ class MangaFreak:
                 info_a = item.select_one("div.featured_item_info a[href*='/Manga/']")
                 if not info_a:
                     continue
-                href = info_a.get("href", "")
-                mid = href.rstrip("/").split("/")[-1]
+                mid = self._mid_from_href(info_a.get("href", ""))
                 if not mid or mid in seen:
                     continue
                 seen.add(mid)
@@ -109,7 +110,7 @@ class MangaFreak:
                     href = a.get("href", "")
                     if "/Manga/" not in href:
                         continue
-                    mid = href.rstrip("/").split("/")[-1]
+                    mid = self._mid_from_href(href)
                     if not mid or mid in seen:
                         continue
                     seen.add(mid)
@@ -154,22 +155,19 @@ class MangaFreak:
     def get_chapters(self, manga_id):
         try:
             soup = self._get_soup(f"{self.base}/Manga/{manga_id}")
-            chs = []
+            uniq = []
+            seen = set()
             for a in soup.select("a[href*='/Read'], .chapter-list a, .chapters a"):
                 href = a.get("href", "") or ""
                 t = a.get_text(strip=True) or ""
                 if "/Read" not in href and "chapter" not in (href + t).lower():
                     continue
-                cid = href.rstrip("/").split("/")[-1] or t.replace(" ", "_")
+                cid = self._mid_from_href(href) or t.replace(" ", "_")
+                if not cid or cid in seen:
+                    continue
+                seen.add(cid)
                 name = t or cid.replace("_", " ").title()
-                if name and cid:
-                    chs.append({"id": cid, "name": name})
-            seen = set()
-            uniq = []
-            for c in chs:
-                if c["id"] not in seen:
-                    seen.add(c["id"])
-                    uniq.append(c)
+                uniq.append({"id": cid, "name": name})
             return uniq[:150]
         except Exception:
             return []
@@ -180,15 +178,16 @@ class MangaFreak:
             url = f"{self.base}/{token}"
             soup = self._get_soup(url)
             pages = []
+            seen = set()
             for img in soup.select("img[src*='mangas/'], .reader img, #reader img, img.chapter"):
                 src = img.get("data-src") or img.get("src") or ""
                 if not src or is_non_content_image(src):
                     continue
                 src = normalize_asset_url(src, self.base)
-                if not src.startswith("http"):
+                if not src.startswith("http") or src in seen:
                     continue
-                if src not in pages:
-                    pages.append(src)
+                seen.add(src)
+                pages.append(src)
             return {"mangaId": manga_id, "chapterId": chapter_id, "pages": pages}
         except Exception:
             return {"mangaId": manga_id, "chapterId": chapter_id, "pages": []}

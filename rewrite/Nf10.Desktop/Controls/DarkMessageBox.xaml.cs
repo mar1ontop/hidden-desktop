@@ -80,18 +80,7 @@ public partial class DarkMessageBox : Window
         }
 
         var msgBox = new DarkMessageBox(title, message, buttons);
-        var resolvedOwner = owner is { IsLoaded: true }
-            ? owner
-            : Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsLoaded);
-        if (resolvedOwner != null)
-        {
-            msgBox.Owner = resolvedOwner;
-        }
-        else
-        {
-            msgBox.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        }
-
+        AttachOwner(msgBox, owner);
         msgBox.ShowDialog();
         return msgBox.Result;
     }
@@ -109,6 +98,13 @@ public partial class DarkMessageBox : Window
         }
 
         var msgBox = new DarkMessageBox(title, message, buttons, dismissOption);
+        AttachOwner(msgBox, owner);
+        msgBox.ShowDialog();
+        return (msgBox.Result, msgBox.DismissChecked);
+    }
+
+    private static void AttachOwner(DarkMessageBox msgBox, Window? owner)
+    {
         var resolvedOwner = owner is { IsLoaded: true }
             ? owner
             : Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsLoaded);
@@ -120,21 +116,30 @@ public partial class DarkMessageBox : Window
         {
             msgBox.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         }
-
-        msgBox.ShowDialog();
-        return (msgBox.Result, msgBox.DismissChecked);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
 
-        var defaultButton = ButtonPanel.Children
-            .OfType<Button>()
-            .FirstOrDefault(button => button.IsDefault)
-            ?? ButtonPanel.Children.OfType<Button>().FirstOrDefault();
+        Button? defaultButton = null;
+        Button? firstButton = null;
+        foreach (var child in ButtonPanel.Children)
+        {
+            if (child is not Button button)
+            {
+                continue;
+            }
 
-        defaultButton?.Focus();
+            firstButton ??= button;
+            if (button.IsDefault)
+            {
+                defaultButton = button;
+                break;
+            }
+        }
+
+        (defaultButton ?? firstButton)?.Focus();
 
         DialogEntranceMotion.Play(RootBorder, RootScaleTransform);
     }

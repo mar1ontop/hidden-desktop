@@ -3,6 +3,9 @@ import re
 from ._madara_site import MadaraSiteScraper
 
 
+_COMMENT_ID_RE = re.compile(r"comment-([A-Za-z0-9_-]{1,80})")
+
+
 def _arab_owned(node, selector):
     found = node.select_one(selector)
     if found is None:
@@ -16,7 +19,7 @@ def _arab_owned(node, selector):
 def _arab_item(node) -> dict | None:
     from ._comments import _KEY_OK_RE, _plain
 
-    match = re.search(r"comment-([A-Za-z0-9_-]{1,80})", str(node.get("id") or ""))
+    match = _COMMENT_ID_RE.search(str(node.get("id") or ""))
     key = match.group(1) if match else ""
     if not key or not _KEY_OK_RE.fullmatch(key):
         return None

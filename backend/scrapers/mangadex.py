@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 from .cache import cached
 from ._base import BaseHttpScraper
 
@@ -22,21 +24,29 @@ class MangaDex(BaseHttpScraper):
         r.raise_for_status()
         return r.json()
 
-    def _cover_from_item(self, item):
-        mid = item.get("id")
-        cover = ""
-        for rel in item.get("relationships", []):
+    @staticmethod
+    def _cover_file_name(item):
+        for rel in item.get("relationships", []) or []:
             if rel.get("type") == "cover_art":
-                fname = rel.get("attributes", {}).get("fileName")
-                if fname and mid:
-                    cover = f"https://uploads.mangadex.org/covers/{mid}/{fname}.256.jpg"
-                break
-        return cover
+                return rel.get("attributes", {}).get("fileName") or ""
+        return ""
+
+    @staticmethod
+    def _title_from_attributes(attr, fallback):
+        titles = attr.get("title", {}) or {}
+        return titles.get("en") or next(iter(titles.values()), fallback)
+
+    def _cover_from_item(self, item, size=256):
+        mid = item.get("id")
+        fname = self._cover_file_name(item)
+        if fname and mid:
+            return f"https://uploads.mangadex.org/covers/{mid}/{fname}.{size}.jpg"
+        return ""
 
     def _card_from_item(self, item):
         attr = item.get("attributes", {})
         mid = item.get("id")
-        title = attr.get("title", {}).get("en") or next(iter(attr.get("title", {}).values()), mid)
+        title = self._title_from_attributes(attr, mid)
         return {
             "id": mid,
             "mangaId": mid,
@@ -66,8 +76,6 @@ class MangaDex(BaseHttpScraper):
     @cached("mangadex_home_v3", ttl_seconds=14400)
     def get_home_page_sections(self):
         try:
-            from concurrent.futures import ThreadPoolExecutor
-
             updated_params = {
                 "limit": 12,
                 "order[latestUploadedChapter]": "desc",
@@ -103,7 +111,7 @@ class MangaDex(BaseHttpScraper):
             data = self._get(f"/manga/{manga_id}", params={"includes[]": ["cover_art", "author", "artist"]})
             item = data.get("data", {})
             attr = item.get("attributes", {})
-            title = attr.get("title", {}).get("en") or next(iter(attr.get("title", {}).values()), manga_id)
+            title = self._title_from_attributes(attr, manga_id)
             desc = attr.get("description", {}).get("en") or ""
             
             tags = []
@@ -124,13 +132,8 @@ class MangaDex(BaseHttpScraper):
                 else:
                     desc = f"Genres: {tag_text}"
             
-            cover = ""
-            for rel in item.get("relationships", []):
-                if rel.get("type") == "cover_art":
-                    fname = rel.get("attributes", {}).get("fileName")
-                    if fname:
-                        cover = f"https://uploads.mangadex.org/covers/{manga_id}/{fname}.512.jpg"
-                    break
+            fname = self._cover_file_name(item)
+            cover = f"https://uploads.mangadex.org/covers/{manga_id}/{fname}.512.jpg" if fname else ""
             return {
                 "id": manga_id,
                 "title": title,
@@ -161,10 +164,14 @@ class MangaDex(BaseHttpScraper):
                     lang = attr.get("translatedLanguage", "??")
                     title = attr.get("title") or ""
                     name = f"Ch. {ch_num} [{lang.upper()}]" + (f" - {title}" if title else "")
-                    parsed.append({
+                    try:
+                        sort_num = float(ch_num)
+                    except (TypeError, ValueError):
+                        sort_num = 0.0
+                    parsed.append((sort_num, {
                         "id": ch.get("id"),
                         "name": name,
-                    })
+                    }))
                 return parsed
 
             chapters.extend(parse_chapters_data(first_data))
@@ -199,14 +206,8 @@ class MangaDex(BaseHttpScraper):
                 for res in results:
                     chapters.extend(parse_chapters_data(res))
 
-            def sort_key(c):
-                try:
-                    num = float(c["name"].split("Ch. ")[1].split(" ")[0]) if "Ch. " in c["name"] else 0
-                    return -num
-                except (IndexError, ValueError):
-                    return 0
-            chapters.sort(key=sort_key)
-            return chapters[: self.MAX_CHAPTERS]
+            chapters.sort(key=lambda entry: entry[0], reverse=True)
+            return [entry[1] for entry in chapters[: self.MAX_CHAPTERS]]
         except Exception:
             return []
 

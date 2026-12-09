@@ -11,6 +11,12 @@ from ._time_utils import append_release_label
 from ._genres import append_marker, first_nonempty, from_api_items, from_labeled_rows, from_ld_json, from_link_selectors
 
 
+_WS_RE = re.compile(r"\s+")
+_SLUG_SEP_RE = re.compile(r"[-_]+")
+_NONALNUM_RE = re.compile(r"[^a-z0-9]+")
+_PAGE_NUM_RE = re.compile(r"page-(\d+)", re.IGNORECASE)
+
+
 def _json_object(response):
     from ._comments import _raise_if_cloudflare
 
@@ -119,11 +125,11 @@ class HiveToons:
     @staticmethod
     def _clean_text(value):
         text = unescape(str(value or ""))
-        return re.sub(r"\s+", " ", text).strip()
+        return _WS_RE.sub(" ", text).strip()
 
     @staticmethod
     def _humanize_slug(value):
-        text = re.sub(r"[-_]+", " ", str(value or "")).strip()
+        text = _SLUG_SEP_RE.sub(" ", str(value or "")).strip()
         if not text:
             return "Untitled"
         return " ".join(part.capitalize() for part in text.split())
@@ -239,8 +245,7 @@ class HiveToons:
         if not slug or not normalized:
             return ""
 
-        payload = self._api_get("/api/post", params={"postSlug": slug})
-        post = payload.get("post") if isinstance(payload.get("post"), dict) else {}
+        post = self._fetch_post(slug)
         candidates = list(post.get("chapters") or [])
         if not candidates:
             candidates = self._fetch_flight_chapters(slug)
@@ -393,7 +398,7 @@ class HiveToons:
         if pages:
             pages.sort(
                 key=lambda value: int(m.group(1))
-                if (m := re.search(r"page-(\d+)", value, flags=re.IGNORECASE))
+                if (m := _PAGE_NUM_RE.search(value))
                 else 10_000_000,
             )
         return pages
@@ -544,6 +549,8 @@ class HiveToons:
             "description": "",
         }
 
+        post: dict = {}
+        soup = None
         try:
             post = self._fetch_post(slug)
             if post:
@@ -584,17 +591,12 @@ class HiveToons:
                     if found:
                         tags = found
                         break
-            if not tags:
-                try:
-                    fallback_soup = soup
-                except NameError:
-                    fallback_soup = None
-                if fallback_soup is not None:
-                    tags = first_nonempty(
-                        from_labeled_rows(fallback_soup),
-                        from_link_selectors(fallback_soup, ["a[href*='/genre/']", ".genres a"]),
-                        from_ld_json(fallback_soup),
-                    )
+            if not tags and soup is not None:
+                tags = first_nonempty(
+                    from_labeled_rows(soup),
+                    from_link_selectors(soup, ["a[href*='/genre/']", ".genres a"]),
+                    from_ld_json(soup),
+                )
             details["description"] = append_marker(details.get("description") or "", tags, max_chars=0)
         except Exception:
             pass
@@ -725,7 +727,7 @@ class HiveToons:
             return []
 
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+            return _NONALNUM_RE.sub(" ", (value or "").lower()).strip()
 
         q_norm = _norm(q_raw)
         q_compact = q_norm.replace(" ", "")

@@ -119,9 +119,11 @@ public static class DashboardChromeLayout
     public const double PopularRowHeight = 100;
 
 
+    private static bool IsUsableExtent(double value) => double.IsFinite(value) && value > 0;
+
     public static int CountStripColumns(double listWidth, double paddingWidth, double borderWidth, double stride)
     {
-        if (listWidth <= 0 || double.IsNaN(listWidth) || double.IsInfinity(listWidth) || stride <= StripCardGap)
+        if (!IsUsableExtent(listWidth) || stride <= StripCardGap)
         {
             return 1;
         }
@@ -139,7 +141,7 @@ public static class DashboardChromeLayout
 
     public static int GetHistoryColumnCount(double availableWidthPx)
     {
-        if (availableWidthPx <= 0 || double.IsNaN(availableWidthPx) || double.IsInfinity(availableWidthPx))
+        if (!IsUsableExtent(availableWidthPx))
         {
             return 3;
         }
@@ -159,7 +161,7 @@ public static class DashboardChromeLayout
 
     public static int GetPopularVisibleCount(double viewportHeightPx, int minCount = 8, int maxCount = 24)
     {
-        if (viewportHeightPx <= 0 || double.IsNaN(viewportHeightPx) || double.IsInfinity(viewportHeightPx))
+        if (!IsUsableExtent(viewportHeightPx))
         {
             return Math.Clamp(minCount, 4, maxCount);
         }

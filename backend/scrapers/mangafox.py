@@ -12,6 +12,13 @@ from ._base import BaseHttpScraper
 
 
 _FOX_COMIC_ID_RE = re.compile(r"""\bcomicid\s*=\s*["'](\d{1,20})["']""")
+_WORD_RE = re.compile(r"\b\w+\b")
+_FOX_IMAGECOUNT_RE = re.compile(r"imagecount\s*=\s*(\d+);")
+_FOX_CHAPTERID_RE = re.compile(r"chapterid\s*=\s*(\d+);")
+_FOX_NEWIMGS_RE = re.compile(r"var\s+newImgs\s*=\s*\[(.*?)\]")
+_FOX_GUIDKEY_RE = re.compile(r"guidkey\s*=\s*(.*?);")
+_FOX_PIX_RE = re.compile(r'var\s+pix\s*=\s*"([^"]*)"')
+_FOX_PVALUE_RE = re.compile(r"var\s+pvalue\s*=\s*\[(.*?)\]")
 
 
 def parse_mangafox_comments(payload, offset=0, limit=30):
@@ -334,24 +341,20 @@ class MangaFox(BaseHttpScraper):
         try:
             url = f"{self.domain}/manga/{manga_id}"
             soup = self._get_soup(url)
-            chs = []
             prefix = f"/manga/{manga_id}/"
-            for a in soup.select("a[href*='/manga/" + manga_id + "/']"):
+            anchors = soup.select("a[href*='/manga/" + manga_id + "/']")
+            seen = set()
+            uniq = []
+            for a in reversed(anchors):
                 href = (a.get("href") or "").strip()
                 if prefix not in href:
                     continue
                 cid = href.split(prefix, 1)[1].strip("/")
-                if not cid:
+                if not cid or cid in seen:
                     continue
+                seen.add(cid)
                 name = a.get_text(strip=True) or cid
-                chs.append({"id": cid, "name": name})
-            chs.reverse()
-            seen = set()
-            uniq = []
-            for c in chs:
-                if c["id"] not in seen:
-                    seen.add(c["id"])
-                    uniq.append(c)
+                uniq.append({"id": cid, "name": name})
             return uniq[:150]
         except Exception:
             return []
@@ -393,7 +396,7 @@ class MangaFox(BaseHttpScraper):
             word = match.group(0)
             return d.get(word, word)
 
-        return re.sub(r'\b\w+\b', replacement, p)
+        return _WORD_RE.sub(replacement, p)
 
     def _decode_packed_eval(self, text):
         match = self._PACKED_EVAL_RE.search(text)
@@ -423,8 +426,8 @@ class MangaFox(BaseHttpScraper):
             r.raise_for_status()
             html = r.text
 
-            m_ic = re.search(r'imagecount\s*=\s*(\d+);', html)
-            m_cid = re.search(r'chapterid\s*=\s*(\d+);', html)
+            m_ic = _FOX_IMAGECOUNT_RE.search(html)
+            m_cid = _FOX_CHAPTERID_RE.search(html)
             if not m_ic or not m_cid:
                 return {"mangaId": manga_id, "chapterId": chapter_id, "pages": []}
 
@@ -438,7 +441,8 @@ class MangaFox(BaseHttpScraper):
                 return {"mangaId": manga_id, "chapterId": chapter_id, "pages": []}
 
             pages = []
-            m_imgs = re.search(r'var\s+newImgs\s*=\s*\[(.*?)\]', decoded)
+            seen_pages = set()
+            m_imgs = _FOX_NEWIMGS_RE.search(decoded)
             if m_imgs:
                 urls = re.findall(r"['\"]([^'\"]+)['\"]", m_imgs.group(1))
                 for val in urls:
@@ -447,8 +451,10 @@ class MangaFox(BaseHttpScraper):
                     full_url = val
                     if full_url.startswith("//"):
                         full_url = "https:" + full_url
-                    if full_url not in pages:
-                        pages.append(full_url)
+                    if full_url in seen_pages:
+                        continue
+                    seen_pages.add(full_url)
+                    pages.append(full_url)
                     if len(pages) >= self._MAX_CHAPTER_PAGE_COUNT:
                         break
                 if pages:
@@ -458,7 +464,7 @@ class MangaFox(BaseHttpScraper):
                         "pages": pages,
                     }
 
-            m_key = re.search(r"guidkey\s*=\s*(.*?);", decoded)
+            m_key = _FOX_GUIDKEY_RE.search(decoded)
             if not m_key:
                 return {"mangaId": manga_id, "chapterId": chapter_id, "pages": []}
 
@@ -478,8 +484,8 @@ class MangaFox(BaseHttpScraper):
                     if decoded_resp is None:
                         return []
                     
-                    m_pix = re.search(r'var\s+pix\s*=\s*"([^"]*)"', decoded_resp)
-                    m_pvalue = re.search(r'var\s+pvalue\s*=\s*\[(.*?)\]', decoded_resp)
+                    m_pix = _FOX_PIX_RE.search(decoded_resp)
+                    m_pvalue = _FOX_PVALUE_RE.search(decoded_resp)
                     
                     urls = []
                     if m_pix and m_pvalue:
@@ -503,8 +509,10 @@ class MangaFox(BaseHttpScraper):
             results = parallel_map(fetch_page_data, page_indices, max_workers=8)
             for urls in results:
                 for full_url in urls:
-                    if full_url not in pages:
-                        pages.append(full_url)
+                    if full_url in seen_pages:
+                        continue
+                    seen_pages.add(full_url)
+                    pages.append(full_url)
                     if len(pages) >= self._MAX_CHAPTER_PAGE_COUNT:
                         break
                 if len(pages) >= self._MAX_CHAPTER_PAGE_COUNT:

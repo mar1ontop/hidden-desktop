@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Net;
 
@@ -154,39 +153,38 @@ internal static class ChapterPageUriResolver
         }
     }
 
+    private static readonly Lazy<string> CachedImageCacheRoot = new(() => EnsureTrailingSeparator(Path.GetFullPath(Path.Combine(
+        AppDataPaths.LocalApplicationData,
+        "NF10",
+        "ImageCache"))));
+
     private static bool IsPathUnderTrustedRoots(string fullPath, string repoRoot)
     {
-        foreach (var root in GetTrustedLocalRoots(repoRoot))
+        // Callers pass GetFullPath results, so compare against pre-normalized
+        // roots instead of rebuilding + renormalizing the list per resolve.
+        if (fullPath.StartsWith(CachedImageCacheRoot.Value, StringComparison.OrdinalIgnoreCase))
         {
-            if (IsPathUnderRoot(fullPath, root))
-            {
-                return true;
-            }
+            return true;
         }
 
-        return false;
-    }
-
-    private static IEnumerable<string> GetTrustedLocalRoots(string repoRoot)
-    {
-        var roots = new List<string>
-        {
-            Path.GetFullPath(Path.Combine(
-                AppDataPaths.LocalApplicationData,
-                "NF10",
-                "ImageCache")),
-        };
-
+        string offlineRoot;
         try
         {
-            roots.Add(Path.GetFullPath(ProjectPaths.OfflineDataDirectory(repoRoot)));
+            offlineRoot = EnsureTrailingSeparator(Path.GetFullPath(ProjectPaths.OfflineDataDirectory(repoRoot)));
         }
         catch
         {
-
+            return false;
         }
 
-        return roots;
+        return fullPath.StartsWith(offlineRoot, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string EnsureTrailingSeparator(string rootPath)
+    {
+        return rootPath.EndsWith(Path.DirectorySeparatorChar)
+            ? rootPath
+            : rootPath + Path.DirectorySeparatorChar;
     }
 
     private static bool IsPathUnderRoot(string fullPath, string rootPath)

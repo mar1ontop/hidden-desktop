@@ -1,8 +1,17 @@
 import re
 from urllib.parse import urlparse
 
+from .async_http import parallel_map
 from .cache import cached
-from ._cf import build_sessions, request_with_fallback, download_image_with_sessions
+from ._cf import (
+    build_sessions,
+    download_image_with_sessions,
+    home_sections_from_rows,
+    load_cleared_home_pages,
+    load_cleared_page,
+    request_with_fallback,
+)
+from ._comments import series_page_comments
 from ._errors import exception_is_cloudflare_block, reraise_cloudflare
 from ._http import (
     NON_CONTENT_IMAGE_SKIP,
@@ -38,6 +47,21 @@ _DETAIL_META_KEYS = frozenset(
     }
 )
 _TITLE_NOISE_SELECTORS = ".chapter, .vol, .font-meta, .latest-chap"
+_WS_RE = re.compile(r"\s+")
+_TITLE_CHAPTER_SUFFIX_RE = re.compile(r"\s*[-–|]\s*chapter\s*\d+.*$", re.I)
+_TITLE_TRAILING_CHAPTER_RE = re.compile(r"\s+chapter\s+\d+\s*$", re.I)
+_SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+_POST_ID_RE = re.compile(r'"manga_id"\s*:\s*"?(\d+)"?')
+_NONCE_RES = (
+    re.compile(r'"ajax_nonce"\s*:\s*"([^"]+)"'),
+    re.compile(r'"nonce"\s*:\s*"([^"]+)"'),
+    re.compile(r'"madara_load_nonce"\s*:\s*"([^"]+)"'),
+    re.compile(r"data-nonce=['\"]([^'\"]+)['\"]"),
+)
+_CHAPTER_IMG_RE = re.compile(
+    r'https://[^"\'< >\s]+\.(?:webp|png|jpg|jpeg)',
+    re.IGNORECASE,
+)
 
 
 def _is_placeholder_image_url(candidate: str) -> bool:
@@ -114,6 +138,37 @@ class MadaraSiteScraper:
             f"/{slug}/",
         ]
 
+    def _listing_page_paths(self, page: int) -> list:
+        paths = []
+        for base in self._listing_base_paths():
+            if page == 1:
+                paths.append(base)
+            else:
+                connector = "&" if "?" in base else "?"
+                paths.append(f"{base}{connector}page={page}")
+                paths.append(f"{base}{connector}paged={page}")
+        paths.append(f"/{self._content_slug}/page/{page}/")
+        return paths
+
+    def _fetch_listing_page_cards(self, page: int, blocked: list):
+        for path in self._listing_page_paths(page):
+            try:
+                resp = self._request("GET", self._full_url(path), timeout=min(self.timeout, 8))
+                if resp.status_code == 200:
+                    soup = self._soup(self._body(resp))
+                    cards = self._extract_manga_cards(soup)
+                    soup.decompose()
+                    if cards:
+                        return cards
+            except Exception as ex:
+                if exception_is_cloudflare_block(ex):
+                    blocked.append(ex)
+                    raise
+                if self._is_protection_error(ex):
+                    return []
+                continue
+        return []
+
     def _soup(self, markup):
         return make_soup(markup)
 
@@ -145,61 +200,66 @@ class MadaraSiteScraper:
         title = re.sub(r"\s+scan\s+\d+$", "", title, flags=re.IGNORECASE).strip()
         return title or str(manga_id)
 
+    def _clean_image_value(self, value):
+        if not value:
+            return ""
+        out = str(value).strip()
+        if not out or _is_placeholder_image_url(out):
+            return ""
+        if out.startswith("/"):
+            out = self._full_url(out)
+        return out
+
+    @staticmethod
+    def _best_srcset_url(srcset):
+        try:
+            best_url = ""
+            best_width = -1
+            best_density = -1.0
+            for item in str(srcset).split(","):
+                token = item.strip()
+                if not token:
+                    continue
+                values = token.split()
+                url_token = values[0]
+                desc = values[1] if len(values) > 1 else ""
+                width = 0
+                density = 0.0
+
+                width_match = _SRCSET_WIDTH_RE.search(desc)
+                if width_match:
+                    width = int(width_match.group(1))
+                else:
+                    density_match = _SRCSET_DENSITY_RE.search(desc)
+                    if density_match:
+                        density = float(density_match.group(1))
+
+                if (width, density) > (best_width, best_density):
+                    best_url = url_token
+                    best_width = width
+                    best_density = density
+
+            return best_url
+        except Exception:
+            return ""
+
     def _best_image_url(self, img):
         if img is None:
             return ""
 
-        candidates = []
+        # Cheap attributes first; the srcset parse only runs when they miss.
         for attr in ("data-src", "data-lazy-src", "data-original"):
-            candidates.append(img.get(attr))
+            found = self._clean_image_value(img.get(attr))
+            if found:
+                return found
 
         srcset = img.get("data-srcset") or img.get("srcset")
         if srcset:
-            try:
-                best_url = ""
-                best_width = -1
-                best_density = -1.0
-                for item in str(srcset).split(","):
-                    token = item.strip()
-                    if not token:
-                        continue
-                    values = token.split()
-                    url_token = values[0]
-                    desc = values[1] if len(values) > 1 else ""
-                    width = 0
-                    density = 0.0
+            found = self._clean_image_value(self._best_srcset_url(srcset))
+            if found:
+                return found
 
-                    width_match = _SRCSET_WIDTH_RE.search(desc)
-                    if width_match:
-                        width = int(width_match.group(1))
-                    else:
-                        density_match = _SRCSET_DENSITY_RE.search(desc)
-                        if density_match:
-                            density = float(density_match.group(1))
-
-                    if (width, density) > (best_width, best_density):
-                        best_url = url_token
-                        best_width = width
-                        best_density = density
-
-                if best_url:
-                    candidates.append(best_url)
-            except Exception:
-                pass
-
-        candidates.append(img.get("src"))
-
-        for value in candidates:
-            if not value:
-                continue
-            out = str(value).strip()
-            if not out or _is_placeholder_image_url(out):
-                continue
-            if out.startswith("/") or out.startswith("//"):
-                out = self._full_url(out)
-            return out
-
-        return ""
+        return self._clean_image_value(img.get("src"))
 
     @staticmethod
     def _extract_detail_meta(markup: str) -> dict[str, str]:
@@ -219,25 +279,23 @@ class MadaraSiteScraper:
     def _extract_title_text(self, node):
         if node is None:
             return ""
-        needs_copy = node.select_one(_TITLE_NOISE_SELECTORS) is not None
-        work = None
-        if needs_copy:
-            try:
-                clone = getattr(node, "__copy__", None)
-                work = node.__copy__() if callable(clone) else None
-            except Exception:
-                work = None
-        if work is None:
-            text = node.get_text(" ", strip=True)
-        else:
-            for bad in work.select(_TITLE_NOISE_SELECTORS):
+        text = node.get_text(" ", strip=True) or ""
+        # Tags have no cheap clone, so subtract noise text instead of
+        # decomposing nodes. The scrubbed text only wins when non-empty.
+        if node.select_one(_TITLE_NOISE_SELECTORS) is not None:
+            scrubbed = text
+            for bad in node.select(_TITLE_NOISE_SELECTORS):
                 try:
-                    bad.decompose()
+                    snippet = bad.get_text(" ", strip=True)
                 except Exception:
-                    pass
-            text = work.get_text(" ", strip=True)
-        text = re.sub(r"\s*[-–|]\s*chapter\s*\d+.*$", "", text or "", flags=re.I).strip()
-        text = re.sub(r"\s+chapter\s+\d+\s*$", "", text, flags=re.I).strip()
+                    continue
+                if snippet:
+                    scrubbed = scrubbed.replace(snippet, " ")
+            scrubbed = _WS_RE.sub(" ", scrubbed).strip()
+            if scrubbed:
+                text = scrubbed
+        text = _TITLE_CHAPTER_SUFFIX_RE.sub("", text).strip()
+        text = _TITLE_TRAILING_CHAPTER_RE.sub("", text).strip()
         return text
 
     def _extract_manga_cards(self, soup):
@@ -256,12 +314,13 @@ class MadaraSiteScraper:
             return score
 
         needle = f"/{self._content_slug}/"
+        link_selector = f"a[href*='{needle}']"
         items = soup.select(".page-item-detail, .manga-item, .c-tabs-item__content, .tab-thumb")
         if len(items) < 6:
-            items = list(items) + list(soup.select(f"a[href*='{needle}']"))
+            items = list(items) + list(soup.select(link_selector))
 
         for item in items:
-            link = item if getattr(item, "name", "") == "a" else item.select_one(f"a[href*='{needle}']")
+            link = item if getattr(item, "name", "") == "a" else item.select_one(link_selector)
             if not link:
                 continue
 
@@ -327,8 +386,6 @@ class MadaraSiteScraper:
         return [cards_by_id[manga_id] for manga_id in order]
 
     def parse_captured_home(self):
-        from ._cf import home_sections_from_rows, load_cleared_home_pages
-
         host = urlparse(self.domain or "").hostname or ""
         pages = load_cleared_home_pages(getattr(self, "SITE_TAG", ""), host)
         if not pages:
@@ -468,40 +525,10 @@ class MadaraSiteScraper:
             sections = self.get_home_page_sections()
             _add(sections.get("updated", []))
 
-            listing_paths = self._listing_base_paths()
-
-            from .async_http import parallel_map
-
             blocked_cf = []
 
             def fetch_page_cards_latest(page):
-                page_paths = []
-                for base in listing_paths:
-                    if page == 1:
-                        page_paths.append(base)
-                    else:
-                        connector = "&" if "?" in base else "?"
-                        page_paths.append(f"{base}{connector}page={page}")
-                        page_paths.append(f"{base}{connector}paged={page}")
-                page_paths.append(f"/{self._content_slug}/page/{page}/")
-
-                for path in page_paths:
-                    try:
-                        resp = self._request("GET", self._full_url(path), timeout=min(self.timeout, 8))
-                        if resp.status_code == 200:
-                            soup = self._soup(self._body(resp))
-                            cards = self._extract_manga_cards(soup)
-                            soup.decompose()
-                            if cards:
-                                return cards
-                    except Exception as ex:
-                        if exception_is_cloudflare_block(ex):
-                            blocked_cf.append(ex)
-                            raise
-                        if self._is_protection_error(ex):
-                            return []
-                        continue
-                return []
+                return self._fetch_listing_page_cards(page, blocked_cf)
 
             if len(latest) < 36:
                 try:
@@ -552,40 +579,10 @@ class MadaraSiteScraper:
             _add(sections.get("updated", []))
             _add(sections.get("popular", []))
 
-            listing_paths = self._listing_base_paths()
-
-            from .async_http import parallel_map
-
             blocked_cf = []
 
             def fetch_page_cards(page):
-                page_paths = []
-                for base in listing_paths:
-                    if page == 1:
-                        page_paths.append(base)
-                    else:
-                        connector = "&" if "?" in base else "?"
-                        page_paths.append(f"{base}{connector}page={page}")
-                        page_paths.append(f"{base}{connector}paged={page}")
-                page_paths.append(f"/{self._content_slug}/page/{page}/")
-
-                for path in page_paths:
-                    try:
-                        resp = self._request("GET", self._full_url(path), timeout=min(self.timeout, 8))
-                        if resp.status_code == 200:
-                            soup = self._soup(self._body(resp))
-                            cards = self._extract_manga_cards(soup)
-                            soup.decompose()
-                            if cards:
-                                return cards
-                    except Exception as ex:
-                        if exception_is_cloudflare_block(ex):
-                            blocked_cf.append(ex)
-                            raise
-                        if self._is_protection_error(ex):
-                            return []
-                        continue
-                return []
+                return self._fetch_listing_page_cards(page, blocked_cf)
 
             batch_size = 4
             stale_batches = 0
@@ -618,7 +615,6 @@ class MadaraSiteScraper:
         return catalog
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._comments import series_page_comments
         slug = str(manga_id or "").strip().strip("/")
         if not slug:
             return {"supported": False, "comments": [], "has_more": False}
@@ -647,8 +643,6 @@ class MadaraSiteScraper:
         return f"{series}{chapter}/"
 
     def _captured_page_html(self, url):
-        from ._cf import load_cleared_page
-
         host = urlparse(self.domain or "").hostname or ""
         return load_cleared_page(getattr(self, "SITE_TAG", ""), host, url)
 
@@ -846,6 +840,7 @@ class MadaraSiteScraper:
 
     def _pages_from_chapter_html(self, html):
         pages = []
+        seen = set()
         soup = self._soup(html)
         for img in soup.select("#readerarea img, .reading-content img, .wp-manga-chapter-img"):
             url = self._best_image_url(img)
@@ -866,17 +861,13 @@ class MadaraSiteScraper:
             clean = url.strip()
             if clean.startswith("/"):
                 clean = self._full_url(clean)
-            if clean not in pages:
-                pages.append(clean)
+            if clean in seen:
+                continue
+            seen.add(clean)
+            pages.append(clean)
         if pages:
             return pages
-        found = re.findall(
-            r'https://[^"\'< >\s]+\.(?:webp|png|jpg|jpeg)',
-            html or "",
-            flags=re.IGNORECASE,
-        )
-        seen = set()
-        for url in found:
+        for url in _CHAPTER_IMG_RE.findall(html or ""):
             low = url.lower()
             if any(skip in low for skip in NON_CONTENT_IMAGE_SKIP):
                 continue
@@ -952,18 +943,12 @@ class MadaraSiteScraper:
                         if post_id:
                             break
 
-                post_match = re.search(r'"manga_id"\s*:\s*"?(\d+)"?', body)
+                post_match = _POST_ID_RE.search(body)
                 if not post_id and post_match:
                     post_id = post_match.group(1)
 
-                nonce_patterns = [
-                    r'"ajax_nonce"\s*:\s*"([^"]+)"',
-                    r'"nonce"\s*:\s*"([^"]+)"',
-                    r'"madara_load_nonce"\s*:\s*"([^"]+)"',
-                    r"data-nonce=['\"]([^'\"]+)['\"]",
-                ]
-                for pattern in nonce_patterns:
-                    match = re.search(pattern, body)
+                for pattern in _NONCE_RES:
+                    match = pattern.search(body)
                     if match:
                         nonce = match.group(1)
                         break
@@ -1009,16 +994,7 @@ class MadaraSiteScraper:
                         if chapters:
                             break
 
-            seen_ids = set()
-            deduped = []
-            for chapter in chapters:
-                chapter_id = str(chapter.get("id", "")).strip()
-                if not chapter_id or chapter_id in seen_ids:
-                    continue
-                seen_ids.add(chapter_id)
-                deduped.append({"id": chapter_id, "name": chapter.get("name", chapter_id)})
-
-            chapters = deduped
+            chapters = self._dedupe_chapters(chapters)
         except Exception as e:
             reraise_cloudflare(e)
             if self._is_protection_error(e):
@@ -1063,7 +1039,7 @@ class MadaraSiteScraper:
             return []
 
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+            return _SEARCH_NORM_RE.sub(" ", (value or "").lower()).strip()
 
         q_norm = _norm(q_raw)
         q_compact = q_norm.replace(" ", "")

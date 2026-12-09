@@ -13,10 +13,29 @@ public partial class MainWindow
     private int _bookmarkStripColumns;
     private Dictionary<string, HashSet<string>> _bookmarkStripReadHistory = new(StringComparer.OrdinalIgnoreCase);
     private List<BookmarkRow> _bookmarkPagingRows = [];
+    private ScrollViewer? _historyCardsScrollViewerCache;
+    private ScrollViewer? _bookmarkCardsScrollViewerCache;
 
-    private ScrollViewer? HistoryCardsScrollViewer => VisualTreeQueries.FindScrollViewer(HistoryCardsList);
+    private ScrollViewer? HistoryCardsScrollViewer =>
+        GetCachedStripScrollViewer(HistoryCardsList, ref _historyCardsScrollViewerCache);
 
-    private ScrollViewer? BookmarkCardsScrollViewer => VisualTreeQueries.FindScrollViewer(BookmarkCardsList);
+    private ScrollViewer? BookmarkCardsScrollViewer =>
+        GetCachedStripScrollViewer(BookmarkCardsList, ref _bookmarkCardsScrollViewerCache);
+
+    // The strip lists are templated once, but these accessors run back-to-back
+    // (populate, restore, selection) and inside retry loops, so cache the inner
+    // ScrollViewer. A re-resolve happens while the template is not applied yet
+    // or after a re-template drops the cached viewer from the tree.
+    private static ScrollViewer? GetCachedStripScrollViewer(ListBox list, ref ScrollViewer? cache)
+    {
+        if (cache is not null && cache.IsLoaded)
+        {
+            return cache;
+        }
+
+        cache = VisualTreeQueries.FindScrollViewer(list);
+        return cache;
+    }
 
     internal UIElement? CreateDashboardStripCard(CardStripKind kind, object row)
     {
@@ -146,7 +165,8 @@ public partial class MainWindow
 
     private static List<T[]> ChunkRows<T>(IReadOnlyList<T> rows, int columns)
     {
-        var chunks = new List<T[]>((rows.Count + columns - 1) / Math.Max(1, columns));
+        columns = Math.Max(1, columns);
+        var chunks = new List<T[]>((rows.Count + columns - 1) / columns);
         for (var index = 0; index < rows.Count; index += columns)
         {
             var take = Math.Min(columns, rows.Count - index);
@@ -162,19 +182,25 @@ public partial class MainWindow
         return chunks;
     }
 
+    // Iterative traversal: ReleaseRealizedStrip runs this on every strip
+    // rebuild, and the previous recursive iterator allocated an enumerator
+    // per visual node.
     private static IEnumerable<CheckBox> FindVisualChecks(DependencyObject root)
     {
-        if (root is CheckBox box)
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        while (stack.Count > 0)
         {
-            yield return box;
-        }
-
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var index = 0; index < count; index++)
-        {
-            foreach (var nested in FindVisualChecks(VisualTreeHelper.GetChild(root, index)))
+            var current = stack.Pop();
+            if (current is CheckBox box)
             {
-                yield return nested;
+                yield return box;
+            }
+
+            var count = VisualTreeHelper.GetChildrenCount(current);
+            for (var index = count - 1; index >= 0; index--)
+            {
+                stack.Push(VisualTreeHelper.GetChild(current, index));
             }
         }
     }

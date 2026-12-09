@@ -11,11 +11,13 @@ from ._http import is_blocked_literal_url, is_ssrf_blocked_url, make_soup
 
 _EPISODE_NUMBER_RE = re.compile(r"(?:episode|ep)?\s*(\d+(?:\.\d+)?)", re.I)
 _IFRAME_SRC_RE = re.compile(r"<iframe\b[^>]*?\bsrc\s*=\s*[\"']\s*([^\"']+?)\s*[\"']", re.I)
+_WS_RE = re.compile(r"\s+")
+_VARIANT_PREFIX_RE = re.compile(r"^(SUB|DUB|RAW)\s*-\s*(.+)$", re.I)
 
 
 def clean_text(value: object) -> str:
     """Collapse whitespace and coerce arbitrary text values to a clean string."""
-    return re.sub(r"\s+", " ", str(value or "")).strip()
+    return _WS_RE.sub(" ", str(value or "")).strip()
 
 
 def unavailable_episodes(reason: str) -> dict:
@@ -60,7 +62,7 @@ def safe_external_url(
 
 def decode_base64_html(encoded: object) -> str:
     """Decode standard or URL-safe base64 snippets used in anime embed tags."""
-    raw = re.sub(r"\s+", "", html_lib.unescape(str(encoded or "")))
+    raw = _WS_RE.sub("", html_lib.unescape(str(encoded or "")))
     if not raw:
         return ""
     raw += "=" * (-len(raw) % 4)
@@ -120,7 +122,7 @@ def parse_mirror_select_options(
         variant = "default"
         server_name = label
         if strip_variant_prefix:
-            pref = re.match(r"^(SUB|DUB|RAW)\s*-\s*(.+)$", label, re.I)
+            pref = _VARIANT_PREFIX_RE.match(label)
             if pref:
                 kind = pref.group(1).lower()
                 if kind == "raw":
@@ -137,6 +139,21 @@ def parse_mirror_select_options(
     return mirrors
 
 
+_ConsumetHelper = None
+
+
+def _get_consumet_helper():
+    """Resolve ConsumetHelper once; both package layouts stay supported."""
+    global _ConsumetHelper
+    if _ConsumetHelper is None:
+        try:
+            from scrapers.consumet_helper import ConsumetHelper
+        except ImportError:
+            from backend.scrapers.consumet_helper import ConsumetHelper
+        _ConsumetHelper = ConsumetHelper
+    return _ConsumetHelper
+
+
 def resolve_with_consumet_fallback(
     embed_url: str,
     *,
@@ -144,11 +161,7 @@ def resolve_with_consumet_fallback(
 ) -> tuple[str, list[dict]]:
     """Invoke ConsumetHelper as a last-resort embed resolver with SSRF validation."""
     try:
-        try:
-            from scrapers.consumet_helper import ConsumetHelper
-        except ImportError:
-            from backend.scrapers.consumet_helper import ConsumetHelper
-        result = ConsumetHelper().resolve_embed(embed_url)
+        result = _get_consumet_helper()().resolve_embed(embed_url)
         raw_stream = result.get("stream_url") or ""
         safe_stream = is_safe_url(raw_stream)
         if not safe_stream:

@@ -208,10 +208,14 @@ internal sealed class AmbientTelemetryLogger
             Anomalies = anomalies,
         };
 
+        string? persistPath;
         lock (_lock)
         {
-            AddRecordLocked(record);
+            persistPath = AddRecordLocked(record);
         }
+
+        if (persistPath is not null)
+            EnqueueFileLine(persistPath, record);
     }
 
     public void RecordPanelDecision(
@@ -240,13 +244,17 @@ internal sealed class AmbientTelemetryLogger
             Decision = decision,
         };
 
+        string? persistPath;
         lock (_lock)
         {
-            AddRecordLocked(record);
+            persistPath = AddRecordLocked(record);
         }
+
+        if (persistPath is not null)
+            EnqueueFileLine(persistPath, record);
     }
 
-    private void AddRecordLocked(TransitionRecord record)
+    private string? AddRecordLocked(TransitionRecord record)
     {
         if (record.Anomalies.Count > 0)
         {
@@ -262,8 +270,15 @@ internal sealed class AmbientTelemetryLogger
         }
 
         if (string.IsNullOrWhiteSpace(_logFilePath) || _persistentCaptureTruncated)
-            return;
+            return null;
 
+        return _logFilePath;
+    }
+
+    private void EnqueueFileLine(string path, TransitionRecord record)
+    {
+        // Serialized off the lock: records are immutable once built, and the
+        // queue below is lock-free, so recorders never wait on JSON + IO state.
         string line;
         try
         {
@@ -276,7 +291,7 @@ internal sealed class AmbientTelemetryLogger
 
         if (Interlocked.Increment(ref _pendingFileLineCount) <= MaxRoutineInMemoryRecords)
         {
-            _pendingFileLines.Enqueue((_logFilePath, line));
+            _pendingFileLines.Enqueue((path, line));
             if (Interlocked.CompareExchange(ref _fileFlushActive, 1, 0) == 0)
             {
                 _ = Task.Run(FlushPendingFileLines);
@@ -292,33 +307,67 @@ internal sealed class AmbientTelemetryLogger
     {
         try
         {
-            while (_pendingFileLines.TryDequeue(out var pending))
+            // One open stream per path run instead of a stat + open + append + close
+            // per line. The per-line cap check and drop-the-rest truncation match
+            // the previous behavior; only the syscalls are batched.
+            string? openPath = null;
+            FileStream? stream = null;
+            long currentSize = 0;
+            try
             {
-                Interlocked.Decrement(ref _pendingFileLineCount);
-                try
+                while (_pendingFileLines.TryDequeue(out var pending))
                 {
-                    var directory = Path.GetDirectoryName(pending.Path);
-                    if (!string.IsNullOrWhiteSpace(directory))
-                        Directory.CreateDirectory(directory);
-                    var existingBytes = File.Exists(pending.Path) ? new FileInfo(pending.Path).Length : 0;
-                    if (existingBytes + Encoding.UTF8.GetByteCount(pending.Line) > MaxPersistentLogBytes)
+                    Interlocked.Decrement(ref _pendingFileLineCount);
+                    try
                     {
-                        lock (_lock)
+                        if (!string.Equals(openPath, pending.Path, StringComparison.Ordinal))
                         {
-                            _persistentCaptureTruncated = true;
+                            stream?.Dispose();
+                            stream = null;
+                            var directory = Path.GetDirectoryName(pending.Path);
+                            if (!string.IsNullOrWhiteSpace(directory))
+                                Directory.CreateDirectory(directory);
+                            currentSize = File.Exists(pending.Path) ? new FileInfo(pending.Path).Length : 0;
+                            openPath = pending.Path;
                         }
 
-                        while (_pendingFileLines.TryDequeue(out _))
+                        var bytes = Encoding.UTF8.GetBytes(pending.Line);
+                        if (currentSize + bytes.Length > MaxPersistentLogBytes)
                         {
-                            Interlocked.Decrement(ref _pendingFileLineCount);
+                            lock (_lock)
+                            {
+                                _persistentCaptureTruncated = true;
+                            }
+
+                            while (_pendingFileLines.TryDequeue(out _))
+                            {
+                                Interlocked.Decrement(ref _pendingFileLineCount);
+                            }
+
+                            return;
                         }
 
-                        return;
+                        stream ??= new FileStream(
+                            openPath!,
+                            FileMode.Append,
+                            FileAccess.Write,
+                            FileShare.Read,
+                            bufferSize: 4096,
+                            FileOptions.SequentialScan);
+                        stream.Write(bytes, 0, bytes.Length);
+                        currentSize += bytes.Length;
                     }
-
-                    File.AppendAllText(pending.Path, pending.Line, Encoding.UTF8);
+                    catch
+                    {
+                        try { stream?.Dispose(); } catch { }
+                        stream = null;
+                        openPath = null;
+                    }
                 }
-                catch { }
+            }
+            finally
+            {
+                try { stream?.Dispose(); } catch { }
             }
         }
         catch { }
@@ -342,6 +391,9 @@ internal sealed class AmbientTelemetryLogger
         => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
 
+    private static readonly ConcurrentDictionary<string, string?> SanitizedPanelCache = new(StringComparer.Ordinal);
+    private const int MaxSanitizedPanelEntries = 1024;
+
     internal static string? SanitizePanelIdentity(string? panel)
     {
         if (string.IsNullOrWhiteSpace(panel))
@@ -349,6 +401,19 @@ internal sealed class AmbientTelemetryLogger
             return panel;
         }
 
+        // Pure function of the URL, called per transition step for the same few
+        // panels. Bounded cache; a clear just recomputes a fingerprint.
+        if (SanitizedPanelCache.TryGetValue(panel, out var cached))
+            return cached;
+        var sanitized = SanitizePanelIdentityCore(panel);
+        if (SanitizedPanelCache.Count > MaxSanitizedPanelEntries)
+            SanitizedPanelCache.Clear();
+        SanitizedPanelCache[panel] = sanitized;
+        return sanitized;
+    }
+
+    private static string? SanitizePanelIdentityCore(string panel)
+    {
         if (!Uri.TryCreate(panel, UriKind.Absolute, out var uri))
         {
             return panel;

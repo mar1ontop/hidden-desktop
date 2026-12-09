@@ -374,14 +374,7 @@ public partial class SplashWindow : Window
                 return;
             }
 
-            if (SetupActionPanel.Visibility == Visibility.Visible)
-            {
-                if (string.Equals(StatusText.Text, text, StringComparison.Ordinal))
-                {
-                    return;
-                }
-            }
-            else if (string.Equals(StatusText.Text, text, StringComparison.Ordinal))
+            if (string.Equals(StatusText.Text, text, StringComparison.Ordinal))
             {
                 return;
             }

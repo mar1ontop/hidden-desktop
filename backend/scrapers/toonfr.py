@@ -13,9 +13,10 @@ class Toonfr(MadaraSiteScraper):
     def get_home_page_sections(self):
         sections = {"updated": [], "featured": [], "popular": []}
         seen = set()
+        request_timeout = min(self.timeout, 10)
         for path in ("/", "/manga/?m_orderby=latest", "/manga/", "/page/1/?post_type=wp-manga"):
             try:
-                resp = self._request("GET", self._full_url(path), timeout=min(self.timeout, 10))
+                resp = self._request("GET", self._full_url(path), timeout=request_timeout)
                 soup = self._soup(resp.text)
                 for row in self._extract_manga_cards(soup):
                     mid = str(row.get("id", "")).strip()

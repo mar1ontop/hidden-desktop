@@ -4,6 +4,10 @@ import re
 from ._madara import MadaraScraper
 
 
+_NONDIGIT_RE = re.compile(r"\D")
+_DIGITS_RE = re.compile(r"(\d{1,40})")
+
+
 def _mcp_config(html: str):
     """Read the comment widget the series page already boots. The nonce stays on the page."""
     text = html or ""
@@ -58,9 +62,9 @@ def _mcp_likes(value) -> int:
 def _mcp_card(card) -> dict | None:
     from ._comments import _KEY_OK_RE, _plain
 
-    key = re.sub(r"\D", "", str(card.get("data-comment-id") or ""))
+    key = _NONDIGIT_RE.sub("", str(card.get("data-comment-id") or ""))
     if not key:
-        match = re.search(r"(\d{1,40})", str(card.get("id") or ""))
+        match = _DIGITS_RE.search(str(card.get("id") or ""))
         key = match.group(1) if match else ""
     if not key or not _KEY_OK_RE.fullmatch(key):
         return None
@@ -86,7 +90,7 @@ def _mcp_parents(html: str) -> list:
     parents = []
     if threads:
         for thread in threads:
-            root = re.sub(r"\D", "", str(thread.get("data-root-id") or ""))
+            root = _NONDIGIT_RE.sub("", str(thread.get("data-root-id") or ""))
             parent = None
             replies = []
             for card in thread.select("article.mcp-card"):

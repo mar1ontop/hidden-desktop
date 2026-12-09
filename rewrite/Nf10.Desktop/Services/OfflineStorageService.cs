@@ -326,11 +326,13 @@ public sealed class OfflineStorageService
         }
     }
 
+    private static readonly string[] ByteUnits = ["KB", "MB", "GB", "TB"];
+
     public static string FormatBytes(long bytes)
     {
         if (bytes < 1024) return $"{bytes} B";
         double value = bytes / 1024.0;
-        string[] units = ["KB", "MB", "GB", "TB"];
+        string[] units = ByteUnits;
         var unit = 0;
         while (value >= 1024 && unit < units.Length - 1)
         {
@@ -365,13 +367,13 @@ public sealed class OfflineStorageService
                 IgnoreInaccessible = true,
                 AttributesToSkip = FileAttributes.ReparsePoint,
             };
-            foreach (var file in Directory.EnumerateFiles(offlineRoot, "*", opts))
+            foreach (var file in new DirectoryInfo(offlineRoot).EnumerateFiles("*", opts))
             {
                 ct.ThrowIfCancellationRequested();
                 long length;
                 try
                 {
-                    length = new FileInfo(file).Length;
+                    length = file.Length;
                 }
                 catch
                 {
@@ -379,7 +381,7 @@ public sealed class OfflineStorageService
                 }
 
                 diskTotal += length;
-                var owner = FindSeriesDirOwner(file, rootFull, dirOwners);
+                var owner = FindSeriesDirOwner(file.FullName, rootFull, dirOwners);
                 if (owner is not null)
                 {
                     foreach (var (isAnime, index) in dirOwners[owner])
@@ -437,7 +439,7 @@ public sealed class OfflineStorageService
         string? dir;
         try
         {
-            dir = Path.GetDirectoryName(Path.GetFullPath(file));
+            dir = Path.GetDirectoryName(file);
         }
         catch
         {

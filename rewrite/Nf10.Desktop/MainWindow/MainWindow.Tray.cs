@@ -247,6 +247,15 @@ public partial class MainWindow
 
             System.Drawing.Icon? coverIcon = null;
             var balloonGeneration = 0L;
+            var balloonTitle = string.IsNullOrWhiteSpace(title) ? "Hidden" : title;
+            var balloonText = text ?? string.Empty;
+            void ShowTip()
+            {
+                trayIcon.BalloonTipTitle = balloonTitle;
+                trayIcon.BalloonTipText = balloonText;
+                trayIcon.ShowBalloonTip(Math.Clamp(timeoutMs, 500, 10000));
+            }
+
             try
             {
                 coverIcon = Services.NewChapterNotificationService.TryCreateCoverIcon(coverPath);
@@ -260,17 +269,13 @@ public partial class MainWindow
                     trayIcon.Icon = coverIcon;
                 }
 
-                trayIcon.BalloonTipTitle = string.IsNullOrWhiteSpace(title) ? "Hidden" : title;
-                trayIcon.BalloonTipText = text ?? string.Empty;
-                trayIcon.ShowBalloonTip(Math.Clamp(timeoutMs, 500, 10000));
+                ShowTip();
             }
             catch
             {
                 try
                 {
-                    trayIcon.BalloonTipTitle = string.IsNullOrWhiteSpace(title) ? "Hidden" : title;
-                    trayIcon.BalloonTipText = text ?? string.Empty;
-                    trayIcon.ShowBalloonTip(Math.Clamp(timeoutMs, 500, 10000));
+                    ShowTip();
                 }
                 catch { }
             }

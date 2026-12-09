@@ -26,7 +26,6 @@ internal sealed class ChromiumWheelScrollAnimator
         if (!double.IsFinite(offset)) offset = 0.0;
         if (double.IsFinite(maxOffset) && maxOffset >= 0)
         {
-            maxOffset = Math.Max(0.0, maxOffset);
             _currentOffset = Math.Clamp(offset, 0, maxOffset);
             _targetOffset = _currentOffset;
             _lastMaxOffset = maxOffset;
@@ -53,14 +52,7 @@ internal sealed class ChromiumWheelScrollAnimator
             return;
         }
 
-        if (!double.IsFinite(maxOffset) || maxOffset < 0)
-        {
-            maxOffset = 0.0;
-        }
-        else
-        {
-            maxOffset = Math.Max(0.0, maxOffset);
-        }
+        maxOffset = NormalizeMaxOffset(maxOffset);
 
         if (!double.IsFinite(_currentOffset)) _currentOffset = 0.0;
         if (!double.IsFinite(_targetOffset)) _targetOffset = 0.0;
@@ -135,14 +127,7 @@ internal sealed class ChromiumWheelScrollAnimator
 
     public double Tick(TimeSpan now, double maxOffset)
     {
-        if (!double.IsFinite(maxOffset) || maxOffset < 0)
-        {
-            maxOffset = 0.0;
-        }
-        else
-        {
-            maxOffset = Math.Max(0.0, maxOffset);
-        }
+        maxOffset = NormalizeMaxOffset(maxOffset);
 
         if (!double.IsFinite(_currentOffset)) _currentOffset = 0.0;
         if (!double.IsFinite(_targetOffset)) _targetOffset = 0.0;
@@ -229,15 +214,14 @@ internal sealed class ChromiumWheelScrollAnimator
 
     public void AdjustForExtentGrowth(double oldMax, double newMax)
     {
-        if (!double.IsFinite(newMax) || newMax < 0) newMax = 0.0;
-        if (!double.IsFinite(oldMax) || oldMax < 0) oldMax = 0.0;
+        newMax = NormalizeMaxOffset(newMax);
+        oldMax = NormalizeMaxOffset(oldMax);
 
         if (newMax <= oldMax + PositionEpsilon)
         {
             return;
         }
 
-        newMax = Math.Max(0.0, newMax);
         if (!double.IsFinite(_currentOffset)) _currentOffset = 0.0;
         if (!double.IsFinite(_targetOffset)) _targetOffset = 0.0;
         _currentOffset = Math.Clamp(_currentOffset, 0.0, newMax);
@@ -294,6 +278,9 @@ internal sealed class ChromiumWheelScrollAnimator
         _isAnimating = Math.Abs(_currentOffset - _targetOffset) > PositionEpsilon
             || Math.Abs(_velocity) > VelocityEpsilon;
     }
+
+    private static double NormalizeMaxOffset(double maxOffset) =>
+        !double.IsFinite(maxOffset) || maxOffset < 0 ? 0.0 : maxOffset;
 
     private void ZeroVelocityIntoBoundary(double maxOffset)
     {

@@ -87,6 +87,7 @@ public sealed class ImageCacheService : IDisposable
     private const int MaxCacheSettingsFileBytes = 64 * 1024;
     private const int MaxAccessLogFileBytes = 2 * 1024 * 1024;
     private const int MaxPersistedAccessLogEntries = 12_000;
+    private static readonly JsonSerializerOptions SettingsJsonOptions = new() { WriteIndented = true };
 
     private const int FastCdnPrefetchConcurrency = 14;
 
@@ -947,8 +948,8 @@ public sealed class ImageCacheService : IDisposable
         for (var i = 0; i < sample; i++)
         {
             var url = urls[i];
-            if (url.Contains("cdn.asurascans.com", StringComparison.OrdinalIgnoreCase)
-                || url.Contains("asurascans.com", StringComparison.OrdinalIgnoreCase))
+            // Any URL containing the CDN host also contains the bare domain.
+            if (url.Contains("asurascans.com", StringComparison.OrdinalIgnoreCase))
             {
                 asuraHits++;
             }
@@ -1316,21 +1317,20 @@ public sealed class ImageCacheService : IDisposable
                 _ => maxCacheBytes,
             };
 
-            while (totalSize > target && files.Count > 0)
+            // Index walk instead of RemoveAt(0): mass eviction was O(n^2) list shifts.
+            var evictIndex = 0;
+            while (totalSize > target && evictIndex < files.Count)
             {
-                var oldest = files[0];
+                var oldest = files[evictIndex++];
                 totalSize -= oldest.Length;
                 try { oldest.Delete(); } catch { }
 
                 var hash = Path.GetFileNameWithoutExtension(oldest.Name);
                 _accessLog.TryRemove(hash, out _);
-
-
-                files.RemoveAt(0);
             }
 
             Interlocked.Exchange(ref _cachedSizeEstimate, totalSize);
-            PruneOrphanedMetadata(files.Select(f => Path.GetFileNameWithoutExtension(f.Name)));
+            PruneOrphanedMetadata(files.Skip(evictIndex).Select(f => Path.GetFileNameWithoutExtension(f.Name)));
         }
         finally
         {
@@ -2088,7 +2088,7 @@ public sealed class ImageCacheService : IDisposable
         }
 
         await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var ms = new MemoryStream();
+        using var ms = new MemoryStream(declaredLength is > 0 ? (int)Math.Min(declaredLength.Value, (long)MaxImageDownloadBytes) : 81920);
         var rented = ArrayPool<byte>.Shared.Rent(81920);
         try
         {
@@ -2949,7 +2949,7 @@ public sealed class ImageCacheService : IDisposable
         try
         {
             var data = new Dictionary<string, long> { ["MaxCacheBytes"] = maxCacheBytes };
-            AtomicFileWriter.WriteJsonAtomic(_settingsPath, data, new JsonSerializerOptions { WriteIndented = true }, createBackup: false);
+            AtomicFileWriter.WriteJsonAtomic(_settingsPath, data, SettingsJsonOptions, createBackup: false);
         }
         catch { }
     }

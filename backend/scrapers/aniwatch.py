@@ -35,6 +35,18 @@ class AniWatch:
     )
     _SERVER_SUFFIX_RE = re.compile(r"\|([a-z0-9_-]{1,32})\s*$", re.I)
     _KNOWN_RESOLVER_HOSTS = ("megaplay", "vidwish", "megavid", "1anime", "kisskh", "kissasian")
+    _ANIME_SLUG_RE = re.compile(r"/anime/([^/?#]+)")
+    _EP_LABEL_RE = re.compile(r"\b(?:Episode|Ep)\.?\s*(\d+)\b", re.I)
+    _SUB_COUNT_RE = re.compile(r"\b(\d+)\s*Sub\b", re.I)
+    _TITLE_EP_SUFFIX_RE = re.compile(r"\s+(?:Episode|Ep)\s*\d+.*$", re.I)
+    _DUB_SUFFIX_RE = re.compile(r" - (EN Sub|Sub|Dub)$", re.I)
+    _EP_TAG_RE = re.compile(r'<a[^>]*class=(?:"[^"]*ep-item[^"]*"|\'[^\']*ep-item[^\']*\')[^>]*>', re.I)
+    _EP_NUM_ATTR_RE = re.compile(r'data-number=["\']?(\d+(?:\.\d+)?)["\']?', re.I)
+    _EP_ID_ATTR_RE = re.compile(r'data-id=["\']?(\d+)["\']?', re.I)
+    _EP_HREF_ATTR_RE = re.compile(r'href=["\']([^"\']+)["\']', re.I)
+    _M3U8_URL_RE = re.compile(r'https?://[^\s"\'<>\\]+?\.(?:m3u8|mp4)[^\s"\'<>\\]*', re.I)
+    _JSON_SRC_RE = re.compile(r'["\'](?:source|file|url|src)["\']\s*:\s*["\'](https?://[^"\']+)["\']', re.I)
+    _DATA_HASH_RE = re.compile(r'data-hash=["\']([^"\']+)["\']', re.I)
 
     def __init__(self):
         self.domain = self.BASE_URL.rstrip("/")
@@ -100,7 +112,7 @@ class AniWatch:
 
     @staticmethod
     def _slug_from_href(href: str) -> str:
-        m = re.search(r'/anime/([^/?#]+)', href or "")
+        m = AniWatch._ANIME_SLUG_RE.search(href or "")
         return m.group(1).rstrip("/") if m else ""
 
     def _cards_from_soup(self, soup, limit: int = 48) -> list[dict]:
@@ -116,24 +128,24 @@ class AniWatch:
             if not title:
                 title_el = a.select_one(".entry-title, h2, h3, .title")
                 title = title_el.get_text().strip() if title_el else slug.replace("-", " ").title()
-            parent_text = ""
             node = a.parent
-            for _ in range(3):
-                if node is None:
+            for _ in range(2):
+                parent = getattr(node, "parent", None)
+                if parent is None:
                     break
-                parent_text += " " + node.get_text(" ", strip=True)
-                node = getattr(node, "parent", None)
+                node = parent
+            parent_text = node.get_text(" ", strip=True) if node is not None else ""
 
             latest_ep = ""
-            ep_m = re.search(r'\b(?:Episode|Ep)\.?\s*(\d+)\b', f"{title} {parent_text}", re.I)
+            ep_m = self._EP_LABEL_RE.search(f"{title} {parent_text}")
             if ep_m:
                 latest_ep = f"Episode {ep_m.group(1)}"
             else:
-                sub_m = re.search(r'\b(\d+)\s*Sub\b', parent_text, re.I)
+                sub_m = self._SUB_COUNT_RE.search(parent_text)
                 if sub_m:
                     latest_ep = f"Episode {sub_m.group(1)}"
 
-            clean_title = re.sub(r'\s+(?:Episode|Ep)\s*\d+.*$', '', title, flags=re.I).strip()
+            clean_title = self._TITLE_EP_SUFFIX_RE.sub("", title).strip()
             if clean_title:
                 title = clean_title
 
@@ -241,20 +253,17 @@ class AniWatch:
                 )
             except Exception:
                 pass
-            tokens = [t for t in re.split(r'\s+', q.lower()) if len(t) > 1]
-
-            def rank(c: dict) -> tuple:
-                t = f"{c.get('title', '')} {c.get('id', '')}".lower()
-                miss = sum(1 for tok in tokens if tok not in t)
-                return (miss, c.get("title") or "")
-
-            cards.sort(key=rank)
+            tokens = [t for t in re.split(r"\s+", q.lower()) if len(t) > 1]
+            pairs = [
+                (f"{c.get('title', '')} {c.get('id', '')}".lower(), c) for c in cards
+            ]
+            pairs.sort(key=lambda pair: (
+                sum(1 for tok in tokens if tok not in pair[0]),
+                pair[1].get("title") or "",
+            ))
             if tokens:
-                cards = [
-                    c for c in cards
-                    if any(tok in (str(c.get("title") or "") + " " + str(c.get("id") or "")).lower() for tok in tokens)
-                ]
-            return cards
+                pairs = [pair for pair in pairs if any(tok in pair[0] for tok in tokens)]
+            return [card for _hay, card in pairs]
         except Exception:
             return []
 
@@ -328,12 +337,10 @@ class AniWatch:
     def _rest_episode_rows(rest_html: object) -> list[dict]:
         rows: list[dict] = []
         seen: set[tuple[str, str]] = set()
-        for tag in re.findall(
-            r'<a[^>]*class=(?:"[^"]*ep-item[^"]*"|\'[^\']*ep-item[^\']*\')[^>]*>', str(rest_html or ""), re.I
-        ):
-            number = re.search(r'data-number=["\']?(\d+(?:\.\d+)?)["\']?', tag, re.I)
-            epid = re.search(r'data-id=["\']?(\d+)["\']?', tag, re.I)
-            href = re.search(r'href=["\']([^"\']+)["\']', tag, re.I)
+        for tag in AniWatch._EP_TAG_RE.findall(str(rest_html or "")):
+            number = AniWatch._EP_NUM_ATTR_RE.search(tag)
+            epid = AniWatch._EP_ID_ATTR_RE.search(tag)
+            href = AniWatch._EP_HREF_ATTR_RE.search(tag)
             if not (number and epid and href):
                 continue
             slug = href.group(1).rstrip("/").split("/")[-1]
@@ -645,9 +652,7 @@ class AniWatch:
             if not base_id:
                 continue
             dub_id = base_id if base_id.endswith("#dub") else f"{base_id}#dub"
-            name = re.sub(
-                r" - (EN Sub|Sub|Dub)$", "", str(episode.get("name") or ""), flags=re.I
-            ).strip()
+            name = AniWatch._DUB_SUFFIX_RE.sub("", str(episode.get("name") or "")).strip()
             dub_episodes.append({
                 "id": dub_id,
                 "name": f"{name} - Dub" if name else "Dub",
@@ -727,7 +732,7 @@ class AniWatch:
                 seen.add(candidate)
                 candidates.append(candidate)
 
-        for encoded in re.findall(r'data-hash=["\']([^"\']+)["\']', markup or "", re.I):
+        for encoded in self._DATA_HASH_RE.findall(markup or ""):
             decoded = decode_base64_html(encoded)
             if not decoded:
                 continue
@@ -805,17 +810,13 @@ class AniWatch:
             try:
                 emb_resp = self._request("GET", embed_url, headers={"Referer": page_url})
                 emb_html = response_text(emb_resp)
-                m3u8_matches = re.findall(r'https?://[^\s"\'<>\\]+?\.(?:m3u8|mp4)[^\s"\'<>\\]*', emb_html, re.I)
+                m3u8_matches = self._M3U8_URL_RE.findall(emb_html)
                 for candidate in m3u8_matches:
                     if self._is_safe_external_url(candidate):
                         stream_url = candidate
                         break
                 else:
-                    json_src = re.findall(
-                        r'["\'](?:source|file|url|src)["\']\s*:\s*["\'](https?://[^"\']+)["\']',
-                        emb_html,
-                        re.I,
-                    )
+                    json_src = self._JSON_SRC_RE.findall(emb_html)
                     for src in json_src:
                         if (any(ext in src.lower() for ext in [".m3u8", ".mp4", "/hls/", "playlist", "master"])
                                 and self._is_safe_external_url(src)):

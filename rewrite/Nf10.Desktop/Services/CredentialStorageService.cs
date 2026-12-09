@@ -14,6 +14,7 @@ internal static class CredentialStorageService
 
     private static readonly byte[] DpapiEntropy = Encoding.UTF8.GetBytes("NF10.Session.v1");
     private static readonly object _fileLock = new();
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
 
     public sealed record StoredCredential(string? Username, string? SecretToken, string? ExtraMetadata);
 
@@ -137,7 +138,7 @@ internal static class CredentialStorageService
                     SavedAtUtc = DateTime.UtcNow.ToString("o")
                 };
 
-                var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+                var json = JsonSerializer.Serialize(payload, IndentedJsonOptions);
                 AtomicFileWriter.WriteTextAtomic(filePath, json, createBackup: false);
             }
             catch (Exception ex)

@@ -91,74 +91,61 @@ internal sealed class CardStripPanel : StackPanel
             return;
         }
 
+        // Single logical-tree pass: top-corner fixup, shimmer-clip binding, and
+        // overflow-text containment. Previously this walked the tree 3 times
+        // (two Border-only passes plus ContainOverflowText).
         var radius = host.CornerRadius;
-        foreach (var border in EnumerateLogical(host).OfType<Border>())
-        {
-            if (ReferenceEquals(border, host))
-            {
-                continue;
-            }
-
-            var current = border.CornerRadius;
-            if (current.BottomLeft != 0 || current.BottomRight != 0 || current.TopLeft <= 0 || current.TopRight <= 0)
-            {
-                continue;
-            }
-
-            if (Math.Abs(current.TopLeft - radius.TopLeft) < 0.1
-                && Math.Abs(current.TopRight - radius.TopRight) < 0.1)
-            {
-                continue;
-            }
-
-            border.CornerRadius = new CornerRadius(radius.TopLeft, radius.TopRight, 0, 0);
-        }
-
-        foreach (var border in EnumerateLogical(host).OfType<Border>())
-        {
-            if (!IsRounded(border.CornerRadius))
-            {
-                continue;
-            }
-
-            if (ReferenceEquals(border, host) || border.Child is Panel or Image)
-            {
-                SkeletonShimmerAnimator.BindRoundedClip(border);
-            }
-        }
-
-        ContainOverflowText(host);
-    }
-
-    private static void ContainOverflowText(Border host)
-    {
         foreach (var node in EnumerateLogical(host))
         {
-            if (node is Border border && border.Child is TextBlock text && IsFinitePositive(border.MaxWidth))
+            if (node is Border border)
             {
-                var inner = border.MaxWidth
-                    - border.Padding.Left - border.Padding.Right
-                    - border.BorderThickness.Left - border.BorderThickness.Right;
-                if (inner > 1 && (double.IsNaN(text.MaxWidth) || text.MaxWidth > inner))
+                if (!ReferenceEquals(border, host))
                 {
-                    text.MaxWidth = inner;
+                    var current = border.CornerRadius;
+                    if (current.BottomLeft == 0 && current.BottomRight == 0 && current.TopLeft > 0 && current.TopRight > 0
+                        && (Math.Abs(current.TopLeft - radius.TopLeft) >= 0.1
+                            || Math.Abs(current.TopRight - radius.TopRight) >= 0.1))
+                    {
+                        border.CornerRadius = new CornerRadius(radius.TopLeft, radius.TopRight, 0, 0);
+                    }
                 }
 
-                text.TextTrimming = TextTrimming.CharacterEllipsis;
-                if (text.TextWrapping != TextWrapping.Wrap)
+                if (IsRounded(border.CornerRadius)
+                    && (ReferenceEquals(border, host) || border.Child is Panel or Image))
                 {
-                    text.TextWrapping = TextWrapping.NoWrap;
+                    SkeletonShimmerAnimator.BindRoundedClip(border);
                 }
 
-                border.ClipToBounds = true;
+                if (border.Child is TextBlock text && IsFinitePositive(border.MaxWidth))
+                {
+                    ContainBorderText(border, text);
+                }
             }
-
-            if (node is TextBlock block && block.TextWrapping == TextWrapping.Wrap && IsFinitePositive(block.MaxHeight))
+            else if (node is TextBlock block && block.TextWrapping == TextWrapping.Wrap && IsFinitePositive(block.MaxHeight))
             {
                 block.TextTrimming = TextTrimming.CharacterEllipsis;
                 block.ClipToBounds = true;
             }
         }
+    }
+
+    private static void ContainBorderText(Border border, TextBlock text)
+    {
+        var inner = border.MaxWidth
+            - border.Padding.Left - border.Padding.Right
+            - border.BorderThickness.Left - border.BorderThickness.Right;
+        if (inner > 1 && (double.IsNaN(text.MaxWidth) || text.MaxWidth > inner))
+        {
+            text.MaxWidth = inner;
+        }
+
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        if (text.TextWrapping != TextWrapping.Wrap)
+        {
+            text.TextWrapping = TextWrapping.NoWrap;
+        }
+
+        border.ClipToBounds = true;
     }
 
     private static bool IsRounded(CornerRadius radius) =>

@@ -7,6 +7,26 @@ from ._errors import CloudflareBlockedError
 from ._http import NON_CONTENT_IMAGE_SKIP, make_soup, response_text
 from ._time_utils import append_release_label
 
+_NORM_RE = re.compile(r"[^a-z0-9]+")
+_CHAPTER_NUM_RE = re.compile(r"chapter-([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
+_CHAPTER_TAIL_RE = re.compile(r"/(chapter-[0-9]+(?:\.[0-9]+)?)/?$", re.IGNORECASE)
+_PLACEHOLDER_TOKENS = ("data:image/", "blank.gif", "spacer.gif", "placeholder", "loading")
+_CARD_CONTAINER_PARTS = ("item", "post", "entry", "page-item-detail", "manga", "card")
+
+
+def _is_placeholder_url(url):
+    low = (url or "").lower()
+    if low.startswith("data:image/"):
+        return True
+    return any(token in low for token in _PLACEHOLDER_TOKENS[1:])
+
+
+def _is_card_container(tag):
+    if tag.name not in {"div", "article", "li"}:
+        return False
+    classes = " ".join(tag.get("class") or []).lower()
+    return any(part in classes for part in _CARD_CONTAINER_PARTS)
+
 
 class ManhwaHub:
     SITE_TAG = "manhwahub"
@@ -92,7 +112,7 @@ class ManhwaHub:
         except Exception:
             path = str(href).strip().strip("/")
 
-        match = re.search(r"/(chapter-[0-9]+(?:\.[0-9]+)?)/?$", f"/{path}", flags=re.IGNORECASE)
+        match = _CHAPTER_TAIL_RE.search(f"/{path}")
         if match:
             return match.group(1).lower()
 
@@ -106,16 +126,6 @@ class ManhwaHub:
     def _best_image_url(self, img):
         if img is None:
             return ""
-
-        def _placeholder(url):
-            low = (url or "").lower()
-            return (
-                low.startswith("data:image/")
-                or "blank.gif" in low
-                or "spacer.gif" in low
-                or "placeholder" in low
-                or "loading" in low
-            )
 
         candidates = [
             img.get("data-src"),
@@ -133,7 +143,7 @@ class ManhwaHub:
 
         for candidate in candidates:
             value = str(candidate or "").strip()
-            if not value or _placeholder(value):
+            if not value or _is_placeholder_url(value):
                 continue
             return self._full_url(value)
         return ""
@@ -186,13 +196,7 @@ class ManhwaHub:
             if not manga_id:
                 continue
 
-            container = anchor.find_parent(
-                lambda tag: tag.name in {"div", "article", "li"}
-                and any(
-                    part in " ".join(tag.get("class") or []).lower()
-                    for part in ("item", "post", "entry", "page-item-detail", "manga", "card")
-                )
-            )
+            container = anchor.find_parent(_is_card_container)
 
             image_node = anchor.select_one("img")
             if image_node is None and container is not None:
@@ -248,10 +252,11 @@ class ManhwaHub:
         keywords = [k.lower() for k in heading_keywords]
         excludes = tuple(k.lower() for k in exclude_keywords)
 
-        headings = soup.select("h2, h1") + [
+        headings = list(soup.select("h1, h2"))
+        headings.extend(
             h for h in soup.select("h3, h4")
-            if h.name in {"h3", "h4"} and len(h.get_text(" ", strip=True)) <= 48
-        ]
+            if len(h.get_text(" ", strip=True)) <= 48
+        )
 
         for heading in headings:
             text = heading.get_text(" ", strip=True)
@@ -269,7 +274,7 @@ class ManhwaHub:
         return []
 
     def _chapter_sort_value(self, chapter_id):
-        match = re.search(r"chapter-([0-9]+(?:\.[0-9]+)?)", str(chapter_id or ""), flags=re.IGNORECASE)
+        match = _CHAPTER_NUM_RE.search(str(chapter_id or ""))
         if match:
             try:
                 return float(match.group(1))
@@ -624,7 +629,7 @@ class ManhwaHub:
             return []
 
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+            return _NORM_RE.sub(" ", (value or "").lower()).strip()
 
         q_norm = _norm(q_raw)
         q_compact = q_norm.replace(" ", "")
@@ -960,8 +965,10 @@ def _manhwahub_reply_rows(row) -> list:
     replies = []
     seen = set()
     pending = list(row.get("replies") or []) if isinstance(row, dict) else []
-    while pending and len(replies) < 40:
-        child = pending.pop(0)
+    cursor = 0
+    while cursor < len(pending) and len(replies) < 40:
+        child = pending[cursor]
+        cursor += 1
         if not isinstance(child, dict):
             continue
         child_id = str(child.get("id") or "")

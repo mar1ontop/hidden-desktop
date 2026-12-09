@@ -23,6 +23,12 @@ class AsuraScans:
     SITE_TAG = "asurascans"
     API_BASE = "https://api.asurascans.com"
     _BATCH_SUFFIX_RE = re.compile(r"-[0-9a-f]{8}$", re.IGNORECASE)
+    _CHAPTER_NUM_RE = re.compile(r"/chapter/(\d+(?:\.\d+)?)")
+    _IMG_URL_RE = re.compile(r'https://[^"\'<>\s]+\.(?:webp|png|jpg|jpeg)')
+    _RESIZED_IMG_RE = re.compile(r"-\d{2,4}x\d{2,4}\.(?:webp|png|jpg|jpeg)$")
+    _CHAPTER_PREFIX_NUM_RE = re.compile(r"(?:chapter|ch)[-_]?(\d+(?:\.\d+)?)", re.IGNORECASE)
+    _GENERIC_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)")
+    _NONALNUM_RE = re.compile(r"[^a-z0-9]+")
 
     def __init__(self):
         self.domain = "https://asurascans.com"
@@ -153,6 +159,22 @@ class AsuraScans:
             "image": self._absolutize_image(image),
         }
 
+    @staticmethod
+    def _series_slug_from_href(href):
+        value = (href or "").strip().rstrip("/")
+        if "/chapter/" in value.lower():
+            return ""
+        slug = value.split("/")[-1]
+        if not slug or slug.isdigit() or "chapter" in slug.lower():
+            return ""
+        return slug
+
+    @staticmethod
+    def _img_src(img):
+        if img is None:
+            return ""
+        return img.get("src") or img.get("data-src") or img.get("data-lazy-src") or ""
+
     def _first_text(self, soup, selectors):
         for selector in selectors:
             node = soup.select_one(selector)
@@ -173,24 +195,17 @@ class AsuraScans:
     def _extract_series_cards(self, soup):
         cards = []
         for a in soup.select('a[href*="/series/"], a[href*="/comics/"]'):
-            href = (a.get('href') or '').strip().rstrip('/')
-            if '/series/' not in href and '/comics/' not in href:
+            manga_id = self._series_slug_from_href(a.get("href"))
+            if not manga_id:
                 continue
-            if '/chapter/' in href.lower():
-                continue
-            manga_id = href.split('/')[-1]
-            if not manga_id or 'chapter' in manga_id.lower() or manga_id.isdigit():
-                continue
-            img = a.select_one('img')
+            img = a.select_one("img")
             title = (
-                a.get('title') or
-                (img.get('alt') if img else '') or
-                a.get_text(' ', strip=True) or
-                manga_id.replace('-', ' ').title()
+                a.get("title") or
+                (img.get("alt") if img else "") or
+                a.get_text(" ", strip=True) or
+                manga_id.replace("-", " ").title()
             )
-            image = ''
-            if img:
-                image = img.get('src') or img.get('data-src') or img.get('data-lazy-src') or ''
+            image = self._img_src(img)
             card = self._series_card(manga_id, title, image)
             if card:
                 cards.append(card)
@@ -212,11 +227,8 @@ class AsuraScans:
             soup = self._soup_from_response(response)
             seen = set()
             for a in soup.select('a[href*="/comics/"]'):
-                href = (a.get('href') or '').strip().rstrip('/')
-                if '/comics/' not in href or '/chapter/' in href.lower():
-                    continue
-                manga_id = href.split('/')[-1]
-                if not manga_id or manga_id.isdigit() or 'chapter' in manga_id.lower():
+                manga_id = self._series_slug_from_href(a.get("href"))
+                if not manga_id:
                     continue
                 canonical_id = self._normalize_manga_id(manga_id)
                 if not canonical_id or canonical_id in seen:
@@ -262,11 +274,8 @@ class AsuraScans:
                     series_link = container.select_one('a[href*="/comics/"], a[href*="/series/"]')
                     if not series_link:
                         continue
-                    href = series_link.get('href', '')
-                    if '/chapter/' in href.lower():
-                        continue
-                    manga_id = href.rstrip('/').split('/')[-1]
-                    if not manga_id or manga_id.isdigit() or 'chapter' in manga_id.lower():
+                    manga_id = self._series_slug_from_href(series_link.get("href"))
+                    if not manga_id:
                         continue
                     canonical_id = self._normalize_manga_id(manga_id)
                     if not canonical_id or canonical_id in seen:
@@ -301,13 +310,8 @@ class AsuraScans:
             else:
                 a_tags = links.select('a[href*="/comics/"]') + links.select('a[href*="/series/"]')
                 for a in a_tags:
-                    href = a.get('href', '')
-                    if '/series/' not in href and '/comics/' not in href:
-                        continue
-                    if '/chapter/' in href.lower():
-                        continue
-                    manga_id = href.rstrip('/').split('/')[-1]
-                    if not manga_id or manga_id.isdigit() or 'chapter' in manga_id.lower():
+                    manga_id = self._series_slug_from_href(a.get("href"))
+                    if not manga_id:
                         continue
                     canonical_id = self._normalize_manga_id(manga_id)
                     if not canonical_id or canonical_id in seen:
@@ -576,8 +580,6 @@ class AsuraScans:
             image = self._first_attr(soup, [
                 'meta[property="og:image"]',
                 'meta[name="twitter:image"]',
-                '.series-image img',
-                '.entry-content img',
             ], 'content')
             if not image:
                 image = self._first_attr(soup, ['.series-image img', '.entry-content img', 'img'], 'src')
@@ -664,7 +666,7 @@ class AsuraScans:
             href = (a.get('href', '') or '').strip()
             if '/chapter/' not in href:
                 continue
-            ch_match = re.search(r'/chapter/(\d+(?:\.\d+)?)', href)
+            ch_match = self._CHAPTER_NUM_RE.search(href)
             if not ch_match:
                 continue
             ch_id = ch_match.group(1)
@@ -749,10 +751,10 @@ class AsuraScans:
         value = str(chapter_id or "").strip()
         if not value:
             return ""
-        match = re.search(r"(?:chapter|ch)[-_]?(\d+(?:\.\d+)?)", value, re.IGNORECASE)
+        match = self._CHAPTER_PREFIX_NUM_RE.search(value)
         if match:
             return match.group(1)
-        match = re.search(r"(\d+(?:\.\d+)?)", value)
+        match = self._GENERIC_NUM_RE.search(value)
         return match.group(1) if match else value
 
     def _pages_from_asura_api(self, manga_id, chapter_id):
@@ -800,11 +802,11 @@ class AsuraScans:
                 response = self._get(f"/series/{series_id}/chapter/{chapter_id}")
 
             html_text = response.text.replace("&quot;", '"').replace('\\"', '"')
-            for u in re.findall(r'https://[^"\'<>\s]+\.(?:webp|png|jpg|jpeg)', html_text):
+            for u in self._IMG_URL_RE.findall(html_text):
                 low = u.lower()
                 if any(skip in low for skip in NON_CONTENT_IMAGE_SKIP):
                     continue
-                if re.search(r"-\d{2,4}x\d{2,4}\.(?:webp|png|jpg|jpeg)$", low):
+                if self._RESIZED_IMG_RE.search(low):
                     continue
                 if u not in pages:
                     pages.append(u)
@@ -829,8 +831,10 @@ class AsuraScans:
         if not q_raw:
             return []
 
+        _non_alnum = self._NONALNUM_RE
+
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+            return _non_alnum.sub(" ", (value or "").lower()).strip()
 
         q_norm = _norm(q_raw)
         q_compact = q_norm.replace(" ", "")

@@ -149,7 +149,7 @@ public sealed class BridgeChapterDetailsDto
         }
 
         var resolved = new List<SubtitleTrack>(Math.Min(_subtitles.Count, MaxSubtitleTracks));
-        var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenUrls = new HashSet<string>(MaxSubtitleTracks, StringComparer.OrdinalIgnoreCase);
         foreach (var track in _subtitles)
         {
             if (resolved.Count >= MaxSubtitleTracks)
@@ -157,10 +157,15 @@ public sealed class BridgeChapterDetailsDto
                 break;
             }
 
-            var url = ScraperBridgeJson.TrimOrEmpty(track.ResolveUrl());
-            if (string.IsNullOrWhiteSpace(url)
+            if (track is null)
+            {
+                continue;
+            }
+
+            var url = track.ResolveUrl();
+            if (url.Length == 0
                 || url.Length > MaxSubtitleUrlLength
-                || url.Any(char.IsControl)
+                || ScraperBridgeJson.ContainsControlChars(url)
                 || !seenUrls.Add(url))
             {
                 continue;
@@ -169,8 +174,8 @@ public sealed class BridgeChapterDetailsDto
             resolved.Add(new SubtitleTrack
             {
                 Url = url,
-                Language = LimitSubtitleText(track.ResolveLanguage()),
-                Label = LimitSubtitleText(track.ResolveLabel()),
+                Language = TruncateSubtitleText(track.ResolveLanguage()),
+                Label = TruncateSubtitleText(track.ResolveLabel()),
                 IsDefault = track.ResolveIsDefault(),
             });
         }
@@ -178,10 +183,9 @@ public sealed class BridgeChapterDetailsDto
         return resolved;
     }
 
-    private static string LimitSubtitleText(string? value)
+    private static string TruncateSubtitleText(string trimmedValue)
     {
-        var trimmed = ScraperBridgeJson.TrimOrEmpty(value);
-        return trimmed.Length <= MaxSubtitleLabelLength ? trimmed : trimmed[..MaxSubtitleLabelLength];
+        return trimmedValue.Length <= MaxSubtitleLabelLength ? trimmedValue : trimmedValue[..MaxSubtitleLabelLength];
     }
 }
 

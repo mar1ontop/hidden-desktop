@@ -9,6 +9,17 @@ namespace Nf10.Desktop.Utilities;
 internal static class DialogEntranceMotion
 {
     private static readonly Duration EntranceDuration = TimeSpan.FromMilliseconds(200);
+    private static IEasingFunction? _cachedEasing;
+
+    private static IEasingFunction ResolveEasing()
+    {
+        if (_cachedEasing is null)
+        {
+            _cachedEasing = Application.Current?.TryFindResource("EaseOutCubic") as IEasingFunction;
+        }
+
+        return _cachedEasing ?? new CubicEase { EasingMode = EasingMode.EaseOut };
+    }
 
     public static void Play(
         FrameworkElement target,
@@ -28,8 +39,7 @@ internal static class DialogEntranceMotion
             return;
         }
 
-        var easing = Application.Current?.TryFindResource("EaseOutCubic") as IEasingFunction
-            ?? new CubicEase { EasingMode = EasingMode.EaseOut };
+        var easing = ResolveEasing();
         target.Opacity = 0;
         target.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, EntranceDuration)
         {

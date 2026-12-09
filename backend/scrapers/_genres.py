@@ -43,6 +43,7 @@ def clean_tags(raw, *, limit=24, max_len=40):
     """Dedupe and sanitize a raw tag sequence. Returns a list of str."""
     tags: list[str] = []
     seen: set[str] = set()
+    cap = max(1, limit)
     for item in raw or []:
         text = _WS_RE.sub(" ", str(item or "")).strip(" \t\r\n-,;|")
         if not text or len(text) > max_len:
@@ -52,7 +53,7 @@ def clean_tags(raw, *, limit=24, max_len=40):
             continue
         seen.add(lowered)
         tags.append(text)
-        if len(tags) >= max(1, limit):
+        if len(tags) >= cap:
             break
     return tags
 
@@ -99,18 +100,19 @@ def from_labeled_rows(soup, *, labels=_LABELS, limit=24):
         return []
     for row in rows:
         try:
-            links = row.select("a")[:32]
-            if not links and "," not in row.get_text(" ", strip=True):
-                continue
-            head = (row.get_text(" ", strip=True) or "")[:64].lower()
+            text = row.get_text(" ", strip=True) or ""
+            head = text[:64].lower()
             if not any(head.startswith(label) for label in labels):
                 continue
+            links = row.select("a")[:32]
+            if not links and "," not in text:
+                continue
             for link in links:
-                text = link.get_text(strip=True)
-                if text:
-                    found.append(text)
+                link_text = link.get_text(strip=True)
+                if link_text:
+                    found.append(link_text)
             if not links:
-                tail = re.split(r":", row.get_text(" ", strip=True), maxsplit=1)
+                tail = text.split(":", 1)
                 if len(tail) == 2:
                     found.extend(part.strip() for part in tail[1].split(","))
             if found:

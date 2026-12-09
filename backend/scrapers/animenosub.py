@@ -74,6 +74,9 @@ class AnimeNoSub(BaseHttpScraper):
     )
     _BYSE_CODE_RE = re.compile(r"/e/([A-Za-z0-9_-]{6,40})", re.I)
     _IFRAME_SRC_RE = re.compile(r'<iframe[^>]+src=["\']([^"\']+)["\']', re.I)
+    _SERIES_PATH_RE = re.compile(r"/?anime/([^/]+)/?", re.I)
+    _EP_NUM_RE = re.compile(r"episode[-\s]*(\d+(?:\.\d+)?)", re.I)
+    _SERVER_ID_CLEAN_RE = re.compile(r"[^a-z0-9_-]")
 
     def __init__(self):
         super().__init__()
@@ -113,7 +116,7 @@ class AnimeNoSub(BaseHttpScraper):
         if not raw:
             return ""
         path = urlparse(raw).path if "://" in raw else raw.split("?", 1)[0].split("#", 1)[0]
-        match = re.fullmatch(r"/?anime/([^/]+)/?", path or "", re.I)
+        match = self._SERIES_PATH_RE.fullmatch(path or "")
         slug = match.group(1).strip() if match else ""
         return slug if self._SLUG_RE.fullmatch(slug) else ""
 
@@ -252,11 +255,11 @@ class AnimeNoSub(BaseHttpScraper):
             )
             desc_el = soup.select_one(".entry-content[itemprop='description'], .synp .entry-content, .desc")
             description = self._clean_text(desc_el.get_text(" ", strip=True) if desc_el else "")
-            genres = [
-                self._clean_text(a.get_text(" ", strip=True))
-                for a in soup.select(".genxed a, .spe a[href*='/genres/']")
-                if self._clean_text(a.get_text(" ", strip=True))
-            ]
+            genres = []
+            for a in soup.select(".genxed a, .spe a[href*='/genres/']"):
+                value = self._clean_text(a.get_text(" ", strip=True))
+                if value:
+                    genres.append(value)
             if genres:
                 genre_line = f"Genres: {', '.join(dict.fromkeys(genres))}"
                 description = f"{description}\n\n{genre_line}".strip() if description else genre_line
@@ -294,7 +297,7 @@ class AnimeNoSub(BaseHttpScraper):
             num_text = self._clean_text(num_el.get_text(" ", strip=True) if num_el else "")
             ep_title = self._clean_text(title_el.get_text(" ", strip=True) if title_el else "")
             if not num_text:
-                m = re.search(r"episode[-\s]*(\d+(?:\.\d+)?)", f"{ep_title} {ep_slug}", re.I)
+                m = self._EP_NUM_RE.search(f"{ep_title} {ep_slug}")
                 num_text = m.group(1) if m else ""
             name = f"Episode {num_text}" if num_text else (ep_title or ep_slug.replace("-", " ").title())
             episodes.append({"id": ep_slug, "name": name})
@@ -309,7 +312,7 @@ class AnimeNoSub(BaseHttpScraper):
             strip_variant_prefix=True,
             max_options=32,
         ):
-            server_id = re.sub(r"[^a-z0-9_-]", "", item["label"].lower())[:24]
+            server_id = self._SERVER_ID_CLEAN_RE.sub("", item["label"].lower())[:24]
             if not server_id:
                 continue
             mirrors.append({
@@ -430,10 +433,18 @@ class AnimeNoSub(BaseHttpScraper):
         data = json.loads(response_text(resp))
         decrypted = decrypt_byse_playback(data.get("playback") or {})
         sources = [s for s in (decrypted.get("sources") or []) if isinstance(s, dict)]
-        sources.sort(
-            key=lambda s: (int(s.get("height") or 0), int(s.get("bitrate_kbps") or 0)),
-            reverse=True,
-        )
+        def _source_rank(source: dict) -> tuple[int, int]:
+            try:
+                height = int(str(source.get("height") or 0).strip() or 0)
+            except (TypeError, ValueError):
+                height = 0
+            try:
+                bitrate = int(str(source.get("bitrate_kbps") or 0).strip() or 0)
+            except (TypeError, ValueError):
+                bitrate = 0
+            return (height, bitrate)
+
+        sources.sort(key=_source_rank, reverse=True)
         stream_url = ""
         for src in sources:
             candidate = self._safe_external_url(src.get("url"))

@@ -28,7 +28,7 @@ internal static class BoundedFileReader
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete,
-                bufferSize: 4096,
+                bufferSize: 64 * 1024,
                 FileOptions.SequentialScan);
             if (stream.Length < 0 || stream.Length > maxBytes || stream.Length > int.MaxValue)
             {
@@ -87,7 +87,7 @@ internal static class BoundedFileReader
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete,
-                bufferSize: 4096,
+                bufferSize: 64 * 1024,
                 FileOptions.SequentialScan);
             if (stream.Length > maxBytes)
             {
@@ -98,10 +98,10 @@ internal static class BoundedFileReader
                 stream,
                 Encoding.UTF8,
                 detectEncodingFromByteOrderMarks: true,
-                bufferSize: 4096,
+                bufferSize: 16 * 1024,
                 leaveOpen: false);
-            var builder = new StringBuilder(Math.Min(maxBytes, 4096));
-            var buffer = new char[4096];
+            var builder = new StringBuilder(Math.Min(maxBytes, 16 * 1024));
+            var buffer = new char[16 * 1024];
             var totalUtf8Bytes = 0;
 
             while (true)

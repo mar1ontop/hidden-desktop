@@ -11,21 +11,20 @@ public enum AnimeAudioFilter
 }
 
 
-public static class AnimeFilterHelper
+public static partial class AnimeFilterHelper
 {
-    private static readonly Regex DubKeywordRegex = new(
-        @"(?:\b(?:dub|dubbed)\b|\(dub\)|\b\[dub\]|(?:^|-)dub(?:bed)?$)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    [GeneratedRegex(@"(?:\b(?:dub|dubbed)\b|\(dub\)|\b\[dub\]|(?:^|-)dub(?:bed)?$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DubKeywordRegex();
 
 
     public static bool IsDub(string? title, string? hint = null)
     {
-        if (!string.IsNullOrWhiteSpace(title) && DubKeywordRegex.IsMatch(title))
+        if (!string.IsNullOrWhiteSpace(title) && DubKeywordRegex().IsMatch(title))
         {
             return true;
         }
 
-        if (!string.IsNullOrWhiteSpace(hint) && DubKeywordRegex.IsMatch(hint))
+        if (!string.IsNullOrWhiteSpace(hint) && DubKeywordRegex().IsMatch(hint))
         {
             return true;
         }

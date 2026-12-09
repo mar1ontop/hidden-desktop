@@ -208,6 +208,25 @@ class CacheManager:
             return orjson.loads(blob)
         return json.loads(blob.decode("utf-8"))
 
+    @staticmethod
+    def _load_entry_dict(cache_file, *, unlink_on_corrupt=False):
+        """Read and parse one cache file. None when missing, oversized, or corrupt."""
+        try:
+            blob = CacheManager._read_cache_blob(cache_file)
+            if blob is None:
+                return None
+            data = CacheManager._deserialize_cache_blob(blob)
+            if not isinstance(data, dict):
+                raise ValueError("cache entry is not an object")
+            return data
+        except Exception:
+            if unlink_on_corrupt:
+                try:
+                    cache_file.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            return None
+
     def _memory_get(self, cache_key, now):
         with self._memory_lock:
             entry = self._memory_cache.get(cache_key)
@@ -285,14 +304,10 @@ class CacheManager:
         if cache_file is None:
             return None
 
+        data = self._load_entry_dict(cache_file, unlink_on_corrupt=True)
+        if data is None:
+            return None
         try:
-            blob = self._read_cache_blob(cache_file)
-            if blob is None:
-                return None
-            data = self._deserialize_cache_blob(blob)
-            if not isinstance(data, dict):
-                raise ValueError("cache entry is not an object")
-
             stored_ttl = self._policy_ttl(data.get("ttl", self.ttl), method_name)
             timestamp = data.get("timestamp", 0)
             if stored_ttl is None or self._entry_is_expired(now, timestamp, stored_ttl):
@@ -310,8 +325,8 @@ class CacheManager:
                 pass
             return None
 
-    def delete(self, method_name, scraper_name, *args, **kwargs):
-        cache_key = self._generate_key(method_name, scraper_name, *args, **kwargs)
+    def delete(self, method_name, scraper_name, *args, _cache_key=None, **kwargs):
+        cache_key = _cache_key or self._generate_key(method_name, scraper_name, *args, **kwargs)
         self._memory_delete(cache_key)
         cache_file = self._get_cache_file(cache_key)
         if cache_file is None:
@@ -346,12 +361,9 @@ class CacheManager:
                         if (now - entry.stat().st_mtime) < min_possible_ttl:
                             continue
                         path = Path(entry.path)
-                        blob = self._read_cache_blob(path)
-                        if blob is None:
+                        data = self._load_entry_dict(path)
+                        if data is None:
                             continue
-                        data = self._deserialize_cache_blob(blob)
-                        if not isinstance(data, dict):
-                            raise ValueError("cache entry is not an object")
                         stored_ttl = self._policy_ttl(data.get("ttl", self.ttl), data.get("method", ""))
                         if stored_ttl is None or self._entry_is_expired(now, data.get("timestamp", 0), stored_ttl):
                             path.unlink(missing_ok=True)
@@ -512,7 +524,9 @@ def cached(method_name=None, ttl_seconds=None, cache_empty=False):
             if cached_value is not None:
                 if cache_empty or not _is_effectively_empty(cached_value):
                     return cached_value
-                cache_manager.delete(cache_key_name, scraper_name, *args, **kwargs)
+                cache_manager.delete(
+                    cache_key_name, scraper_name, *args, _cache_key=cache_key, **kwargs
+                )
 
             result = func(self, *args, **kwargs)
             if (

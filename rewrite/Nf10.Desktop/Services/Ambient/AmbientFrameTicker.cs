@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Windows.Media;
 
 namespace Nf10.Desktop.Services.Ambient;
@@ -7,6 +8,7 @@ internal static class AmbientFrameTicker
 {
     private static readonly object _gate = new();
     private static EventHandler? _subscribers;
+    private static EventHandler[] _snapshot = [];
     private static bool _attached;
 
     public static void Subscribe(EventHandler handler)
@@ -14,6 +16,7 @@ internal static class AmbientFrameTicker
         lock (_gate)
         {
             _subscribers += handler;
+            _snapshot = ToSnapshot(_subscribers);
             if (!_attached)
             {
                 CompositionTarget.Rendering += OnTick;
@@ -27,6 +30,7 @@ internal static class AmbientFrameTicker
         lock (_gate)
         {
             _subscribers -= handler;
+            _snapshot = ToSnapshot(_subscribers);
             if (_subscribers is null && _attached)
             {
                 CompositionTarget.Rendering -= OnTick;
@@ -35,24 +39,33 @@ internal static class AmbientFrameTicker
         }
     }
 
+    private static EventHandler[] ToSnapshot(EventHandler? subscribers)
+    {
+        if (subscribers is null)
+            return [];
+        var entries = subscribers.GetInvocationList();
+        var snapshot = new EventHandler[entries.Length];
+        for (var i = 0; i < entries.Length; i++)
+            snapshot[i] = (EventHandler)entries[i];
+        return snapshot;
+    }
+
     private static DateTime _lastTickErrorUtc = DateTime.MinValue;
 
     private static void OnTick(object? sender, EventArgs e)
     {
-        EventHandler? subscribers;
-        lock (_gate)
-        {
-            subscribers = _subscribers;
-        }
-
-        if (subscribers is null)
+        // The snapshot is rebuilt only on (un)subscribe, so the per-frame tick
+        // allocates nothing and takes no lock. A stale entry races exactly as
+        // the previous locked delegate copy did.
+        var snapshot = Volatile.Read(ref _snapshot);
+        if (snapshot.Length == 0)
             return;
 
-        foreach (var entry in subscribers.GetInvocationList())
+        foreach (var entry in snapshot)
         {
             try
             {
-                ((EventHandler)entry).Invoke(sender, e);
+                entry.Invoke(sender, e);
             }
             catch (Exception ex)
             {

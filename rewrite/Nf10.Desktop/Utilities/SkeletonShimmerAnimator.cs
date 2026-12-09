@@ -223,16 +223,24 @@ internal static class SkeletonShimmerAnimator
 
     private static List<Border> GetPanelShimmers(string panelTag)
     {
-        List<Border> targets;
+        List<Border> snapshot;
         lock (_shimmerGate)
         {
             _activeShimmers.RemoveWhere(b => !b.IsLoaded);
-            targets = _activeShimmers.ToList();
+            snapshot = _activeShimmers.ToList();
         }
 
-        return targets.Where(shimmer =>
-            _shimmerMetadata.TryGetValue(shimmer, out var meta)
-            && string.Equals(meta.PanelTag, panelTag, StringComparison.Ordinal)).ToList();
+        var targets = new List<Border>(snapshot.Count);
+        foreach (var shimmer in snapshot)
+        {
+            if (_shimmerMetadata.TryGetValue(shimmer, out var meta)
+                && string.Equals(meta.PanelTag, panelTag, StringComparison.Ordinal))
+            {
+                targets.Add(shimmer);
+            }
+        }
+
+        return targets;
     }
 
     public static void SetShimmerPanel(Border shimmer, string panelTag)
@@ -843,7 +851,8 @@ internal static class SkeletonShimmerAnimator
 
     private static void EnsureRoundedClip(Border shimmer)
     {
-        var host = FindRoundedClipHost(shimmer);
+        var (roundedHost, nearestHost) = FindClipHosts(shimmer);
+        var host = roundedHost;
         CornerRadius effectiveRadius;
         if (host is not null)
         {
@@ -853,7 +862,7 @@ internal static class SkeletonShimmerAnimator
         {
 
 
-            host = FindNearestBorderHost(shimmer);
+            host = nearestHost;
             if (host is null || !host.ClipToBounds
                 || !_shimmerMetadata.TryGetValue(shimmer, out var meta)
                 || !HasRoundedCorners(meta.ExpectedRadius))
@@ -939,30 +948,30 @@ internal static class SkeletonShimmerAnimator
         _roundedClipTracking.Remove(host);
     }
 
-    private static Border? FindRoundedClipHost(FrameworkElement shimmer)
+    private static Border? FindRoundedClipHost(FrameworkElement shimmer) =>
+        FindClipHosts(shimmer).Rounded;
+
+    private static Border? FindNearestBorderHost(FrameworkElement shimmer) =>
+        FindClipHosts(shimmer).Nearest;
+
+    private static (Border? Rounded, Border? Nearest) FindClipHosts(FrameworkElement shimmer)
     {
+        Border? nearest = null;
         foreach (var current in EnumerateAncestors(shimmer))
         {
-            if (current is Border border && HasRoundedCorners(border.CornerRadius))
+            if (current is not Border border)
             {
-                return border;
+                continue;
+            }
+
+            nearest ??= border;
+            if (HasRoundedCorners(border.CornerRadius))
+            {
+                return (border, nearest);
             }
         }
 
-        return null;
-    }
-
-    private static Border? FindNearestBorderHost(FrameworkElement shimmer)
-    {
-        foreach (var current in EnumerateAncestors(shimmer))
-        {
-            if (current is Border border)
-            {
-                return border;
-            }
-        }
-
-        return null;
+        return (null, nearest);
     }
 
     private static IEnumerable<DependencyObject> EnumerateAncestors(DependencyObject start)

@@ -12,6 +12,29 @@ from ._http import is_ssrf_blocked_url, make_soup, response_text, upgrade_cover_
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 from ._megaplay import resolve_megaplay_stream, resolve_megavid_stream
 
+_SERIES_HREF_RE = re.compile(r'/series/([^/?#]+)')
+_EPISODE_SLUG_RE = re.compile(r'/([^/?#]+)-episode-\d+')
+_EPISODE_LABEL_RE = re.compile(r'\b(?:Episode|Ep)\.?\s*(\d+)\b', re.I)
+_SUB_COUNT_RE = re.compile(r'\b(\d+)\s*Sub\b', re.I)
+_SLUG_HASH_RE = re.compile(r'-[a-z0-9]{4,6}$')
+_EP_LINK_RE = re.compile(
+    r'href=["\']([^"\']+episode[-/]?(\d+)(?:[.-](\d+))?[^"\']*)["\']',
+    re.I,
+)
+_CHAPTER_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)")
+_SOCIAL_HREF_TOKENS = ('/feed/', 'facebook', 'twitter', 'whatsapp', 'pinterest', 'telegram')
+
+
+def _is_poster_image(src: str) -> bool:
+    if not src:
+        return False
+    lower = src.lower()
+    return (
+        (".jpg" in lower or ".png" in lower or ".webp" in lower or ".jpeg" in lower)
+        and "logo" not in lower
+        and ".js" not in lower
+    )
+
 
 class Miruro:
     SITE_TAG = "miruro"
@@ -20,6 +43,8 @@ class Miruro:
 
     def __init__(self):
         self.domain = self.BASE_URL.rstrip("/")
+        self._host = (urlparse(self.domain).hostname or "miruro.ro").lower()
+        self._host_path_re = re.compile(re.escape(self._host) + r"/([^/?#]+)/?$", re.I)
         self.session, self.cf_session, _ua = build_sessions(
             self.SITE_TAG,
             f"{self.domain}/",
@@ -92,16 +117,15 @@ class Miruro:
 
     def _slug_from_href(self, href: str) -> str:
         h = (href or "").strip()
-        if any(bad in h for bad in ['/feed/', 'facebook', 'twitter', 'whatsapp', 'pinterest', 'telegram']):
+        if any(bad in h for bad in _SOCIAL_HREF_TOKENS):
             return ""
-        m = re.search(r'/series/([^/?#]+)', h)
+        m = _SERIES_HREF_RE.search(h)
         if m:
             return m.group(1).rstrip("/")
-        m_ep = re.search(r'/([^/?#]+)-episode-\d+', h)
+        m_ep = _EPISODE_SLUG_RE.search(h)
         if m_ep:
             return m_ep.group(1).rstrip("/")
-        host = (urlparse(self.domain).hostname or "miruro.ro").lower()
-        m_path = re.search(re.escape(host) + r"/([^/?#]+)/?$", h, re.I)
+        m_path = self._host_path_re.search(h)
         if m_path:
             p = m_path.group(1)
             if p not in ['series', 'search', 'genre', 'anime', 'manga']:
@@ -110,22 +134,12 @@ class Miruro:
 
     @staticmethod
     def _clean_slug_title(slug: str) -> str:
-        clean = re.sub(r'-[a-z0-9]{4,6}$', '', slug)
+        clean = _SLUG_HASH_RE.sub('', slug)
         return clean.replace("-", " ").title()
 
     def _cards_from_soup(self, soup, limit: int = 48) -> list[dict]:
         seen: set[str] = set()
         cards: list[dict] = []
-
-        def _is_poster_image(src: str) -> bool:
-            if not src:
-                return False
-            lower = src.lower()
-            return (
-                (".jpg" in lower or ".png" in lower or ".webp" in lower or ".jpeg" in lower)
-                and "logo" not in lower
-                and ".js" not in lower
-            )
 
         for slide in soup.select("div.slide-item"):
             a = slide.select_one("a[href]")
@@ -180,11 +194,11 @@ class Miruro:
 
             card_text = article.get_text(" ", strip=True) if article else ""
             latest_ep = ""
-            ep_m = re.search(r'\b(?:Episode|Ep)\.?\s*(\d+)\b', f"{title} {card_text}", re.I)
+            ep_m = _EPISODE_LABEL_RE.search(f"{title} {card_text}")
             if ep_m:
                 latest_ep = f"Episode {ep_m.group(1)}"
             else:
-                sub_m = re.search(r'\b(\d+)\s*Sub\b', card_text, re.I)
+                sub_m = _SUB_COUNT_RE.search(card_text)
                 if sub_m:
                     latest_ep = f"Episode {sub_m.group(1)}"
 
@@ -220,7 +234,7 @@ class Miruro:
 
             card_text = a.parent.get_text(" ", strip=True) if a.parent else ""
             latest_ep = ""
-            ep_m = re.search(r'\b(?:Episode|Ep)\.?\s*(\d+)\b', f"{title} {card_text}", re.I)
+            ep_m = _EPISODE_LABEL_RE.search(f"{title} {card_text}")
             if ep_m:
                 latest_ep = f"Episode {ep_m.group(1)}"
 
@@ -252,18 +266,15 @@ class Miruro:
             cards = self._cards_from_soup(soup, limit=40)
             tokens = [t for t in re.split(r'\s+', q.lower()) if len(t) > 1]
 
-            def rank(c: dict) -> tuple:
-                t = (str(c.get("title") or "") + " " + str(c.get("id") or "")).lower()
-                miss = sum(1 for tok in tokens if tok not in t)
-                return (miss, c.get("title") or "")
-
-            cards.sort(key=rank)
-            if tokens:
-                cards = [
-                    c for c in cards
-                    if any(tok in (str(c.get("title") or "") + " " + str(c.get("id") or "")).lower() for tok in tokens)
-                ]
-            return cards
+            scored = []
+            for card in cards:
+                haystack = (str(card.get("title") or "") + " " + str(card.get("id") or "")).lower()
+                if tokens and not any(tok in haystack for tok in tokens):
+                    continue
+                miss = sum(1 for tok in tokens if tok not in haystack)
+                scored.append((miss, card.get("title") or "", card))
+            scored.sort(key=lambda item: (item[0], item[1]))
+            return [card for _, _, card in scored]
         except Exception:
             return []
 
@@ -346,10 +357,7 @@ class Miruro:
 
         if html:
             try:
-                ep_links = re.findall(
-                    r'href=["\']([^"\']+episode[-/]?(\d+)(?:[.-](\d+))?[^"\']*)["\']',
-                    html, re.I
-                )
+                ep_links = _EP_LINK_RE.findall(html)
                 seen: set[str] = set()
                 for href, ep_major, ep_minor in ep_links:
                     if any(
@@ -371,7 +379,7 @@ class Miruro:
                     })
 
                 def _sort_num(e):
-                    m = re.search(r"(\d+(?:\.\d+)?)", e["name"])
+                    m = _CHAPTER_NUM_RE.search(e["name"])
                     try:
                         return float(m.group(1)) if m else 0.0
                     except ValueError:

@@ -13,6 +13,11 @@ class KuraManga(BaseHttpScraper):
         "search", "login", "register", "about", "contact", "privacy", "dmca",
         "genres", "genre", "page", "assets", "favicon.ico",
     }
+    _SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]{1,80}")
+    _WS_RE = re.compile(r"\s+")
+    _LD_JSON_RE = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.I | re.S)
+    _DIGIT_RE = re.compile(r"\d")
+    _IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)")
 
     def _slug(self, href):
         path = (urlparse(href or "").path or "").strip("/")
@@ -21,7 +26,7 @@ class KuraManga(BaseHttpScraper):
         slug = path.split("?")[0].strip().lower()
         if not slug or slug in self._SKIP or slug.startswith("page"):
             return ""
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,80}", slug):
+        if not self._SLUG_RE.fullmatch(slug):
             return ""
         return slug
 
@@ -33,7 +38,7 @@ class KuraManga(BaseHttpScraper):
             slug = (slug or "").strip().strip("/").lower()
             if not slug or slug in seen or slug in self._SKIP:
                 return
-            title = re.sub(r"\s+", " ", title or "").strip()
+            title = self._WS_RE.sub(" ", title or "").strip()
             if not title:
                 title = slug.replace("-", " ").title()
             if len(title) < 2:
@@ -46,11 +51,7 @@ class KuraManga(BaseHttpScraper):
                 "image": self._absolutize(image),
             })
 
-        for block in re.findall(
-            r'<script type="application/ld\+json">(.*?)</script>',
-            html or "",
-            flags=re.I | re.S,
-        ):
+        for block in self._LD_JSON_RE.findall(html or ""):
             try:
                 payload = json.loads(block)
             except Exception:
@@ -116,9 +117,10 @@ class KuraManga(BaseHttpScraper):
         except Exception:
             return []
         tokens = [part for part in re.sub(r"[^a-z0-9]+", " ", q.lower()).split() if part]
+        haystacks = [f"{card['title']} {card['id']}".lower() for card in cards]
         matched = [
-            card for card in cards
-            if any(token in f"{card['title']} {card['id']}".lower() for token in tokens)
+            card for card, hay in zip(cards, haystacks)
+            if any(token in hay for token in tokens)
         ]
         return (matched or cards)[:30]
 
@@ -153,7 +155,7 @@ class KuraManga(BaseHttpScraper):
                 chapter_id = path.split("/", 1)[-1]
                 if not chapter_id or chapter_id in seen:
                     continue
-                if not re.search(r"\d", chapter_id):
+                if not self._DIGIT_RE.search(chapter_id):
                     continue
                 seen.add(chapter_id)
                 chapters.append({
@@ -175,7 +177,7 @@ class KuraManga(BaseHttpScraper):
                 low = src.lower()
                 if not src or "logo" in low or "avatar" in low or "favicon" in low:
                     continue
-                if not re.search(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", low):
+                if not self._IMG_EXT_RE.search(low):
                     continue
                 full = self._absolutize(src)
                 if full and full not in pages:
@@ -222,6 +224,9 @@ class KuraManga(BaseHttpScraper):
         if not host or not key:
             return {"supported": False, "comments": [], "has_more": False}
         return _kura_comment_feed(self._get, host, key, manga_num, offset=offset, limit=limit)
+
+
+_KEY_CLEAN_RE = re.compile(r"[^A-Za-z0-9_-]")
 
 
 _KURA_PARENT_SELECT = (
@@ -329,7 +334,7 @@ def _kura_attach_replies(get, host, headers, manga_num, parents, offset: int = 0
     for row in payload:
         if not isinstance(row, dict):
             continue
-        parent_key = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("parent_id") or ""))[:80]
+        parent_key = _KEY_CLEAN_RE.sub("", str(row.get("parent_id") or ""))[:80]
         parent = by_key.get(parent_key)
         reply = _kura_row(row)
         if parent is not None and reply:
@@ -341,7 +346,7 @@ def _kura_row(row) -> dict | None:
 
     if not isinstance(row, dict):
         return None
-    key = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("id") or ""))[:80]
+    key = _KEY_CLEAN_RE.sub("", str(row.get("id") or ""))[:80]
     text = _plain(str(row.get("content") or ""))
     if not key or not text or not _KEY_OK_RE.fullmatch(key):
         return None

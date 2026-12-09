@@ -30,6 +30,21 @@ def _resolve_aes_key_bytes() -> bytes:
     return _AES_KEY_BYTES
 _THUMBNAIL_CDN = "https://wp.youtube-anime.com/aln.youtube-anime.com/"
 _URL_RE = re.compile(r"^https?://", re.I)
+_BR_RE = re.compile(r"<br\s*/?>", re.I)
+_TAG_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
+_CHAPTER_REF_FULL_RE = re.compile(r"^chapter-(.+?)-(sub|raw)$", re.I)
+_CHAPTER_REF_PREFIX_RE = re.compile(r"^chapter-(.+)$", re.I)
+_CHAPTER_SORT_RE = re.compile(r"^chapter-(-?\d+(?:\.\d+)?)(?:-(?:sub|raw))?$", re.I)
+_THUMB_NAME_RE = re.compile(r"^(.*?)([\w-]+)\.(jpg|png|jpeg|webp)$", re.I)
+_EPISODE_INFO_QUERY = """
+query($showId: String!, $episodeNumStart: Float!, $episodeNumEnd: Float!) {
+  episodeInfos(showId: $showId, episodeNumStart: $episodeNumStart, episodeNumEnd: $episodeNumEnd) {
+    thumbnails
+    pictureUrlsProcessed
+  }
+}
+""".strip()
 
 _POPULAR_QUERY = """
 query (
@@ -221,16 +236,17 @@ query (
 def _decrypt_tobeparsed(encoded: str) -> dict[str, Any]:
     if not encoded or _AES is None:
         return {}
-
-    raw = base64.b64decode(encoded)
-    if len(raw) < 29:
+    try:
+        raw = base64.b64decode(encoded)
+        if len(raw) < 29:
+            return {}
+        nonce = raw[1:13]
+        ciphertext = raw[13:]
+        cipher = _AES.new(_resolve_aes_key_bytes(), _AES.MODE_GCM, nonce=nonce)
+        plain = cipher.decrypt_and_verify(ciphertext[:-16], ciphertext[-16:])
+        payload = json.loads(plain.decode("utf-8"))
+    except Exception:
         return {}
-
-    nonce = raw[1:13]
-    ciphertext = raw[13:]
-    cipher = _AES.new(_resolve_aes_key_bytes(), _AES.MODE_GCM, nonce=nonce)
-    plain = cipher.decrypt_and_verify(ciphertext[:-16], ciphertext[-16:])
-    payload = json.loads(plain.decode("utf-8"))
     return payload if isinstance(payload, dict) else {}
 
 
@@ -277,9 +293,9 @@ class AllManga:
     @staticmethod
     def _clean_text(value: str, limit: int = 600) -> str:
         text = html.unescape(str(value or ""))
-        text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
-        text = re.sub(r"<[^>]+>", " ", text)
-        text = re.sub(r"\s+", " ", text).strip()
+        text = _BR_RE.sub("\n", text)
+        text = _TAG_RE.sub(" ", text)
+        text = _WS_RE.sub(" ", text).strip()
         return text[:limit] if text else ""
 
     def _normalize_thumbnail(self, src: str) -> str:
@@ -345,11 +361,11 @@ class AllManga:
         if not raw:
             return "", translation
 
-        match = re.match(r"^chapter-(.+?)-(sub|raw)$", raw, flags=re.I)
+        match = _CHAPTER_REF_FULL_RE.match(raw)
         if match:
             return match.group(1), match.group(2).lower()
 
-        match = re.match(r"^chapter-(.+)$", raw, flags=re.I)
+        match = _CHAPTER_REF_PREFIX_RE.match(raw)
         if match:
             return match.group(1), translation
 
@@ -358,11 +374,7 @@ class AllManga:
     @staticmethod
     def _chapter_sort_key(value: Any) -> float:
         raw = str(value or "").strip()
-        match = re.match(
-            r"^chapter-(-?\d+(?:\.\d+)?)(?:-(?:sub|raw))?$",
-            raw,
-            flags=re.IGNORECASE,
-        )
+        match = _CHAPTER_SORT_RE.match(raw)
         if match:
             try:
                 return float(match.group(1))
@@ -563,16 +575,8 @@ class AllManga:
 
         try:
             ep_num = float(chapter_num)
-            ep_query = """
-            query($showId: String!, $episodeNumStart: Float!, $episodeNumEnd: Float!) {
-              episodeInfos(showId: $showId, episodeNumStart: $episodeNumStart, episodeNumEnd: $episodeNumEnd) {
-                thumbnails
-                pictureUrlsProcessed
-              }
-            }
-            """
             ep_data = self._gql(
-                ep_query,
+                _EPISODE_INFO_QUERY,
                 {
                     "showId": f"manga@{mid}",
                     "episodeNumStart": ep_num,
@@ -586,7 +590,7 @@ class AllManga:
                 processed = info.get("pictureUrlsProcessed")
                 if thumbnails and processed:
                     thumb_url = thumbnails[0]
-                    match = re.search(r'^(.*?)([\w-]+)\.(jpg|png|jpeg|webp)$', thumb_url, re.I)
+                    match = _THUMB_NAME_RE.search(thumb_url)
                     if match:
                         base_path = match.group(1)
                         ext = match.group(3)

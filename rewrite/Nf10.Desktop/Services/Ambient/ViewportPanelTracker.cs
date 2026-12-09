@@ -344,6 +344,21 @@ internal sealed class ViewportPanelTracker
         return Comparer<double>.Default.Compare(candidate.ViewportFraction, best.ViewportFraction);
     }
 
+    private static VisiblePanelRegion FindRegionByUrl(IReadOnlyList<VisiblePanelRegion> regions, string? pageUrl)
+    {
+        // Explicit loop instead of FirstOrDefault: this runs per scroll update and
+        // the lambda + iterator previously allocated on every call.
+        if (string.IsNullOrWhiteSpace(pageUrl))
+            return default;
+        for (var i = 0; i < regions.Count; i++)
+        {
+            if (string.Equals(regions[i].PageUrl, pageUrl, StringComparison.OrdinalIgnoreCase))
+                return regions[i];
+        }
+
+        return default;
+    }
+
     public AmbientPanelTrackingDecision EvaluateReadingState(
         IReadOnlyList<VisiblePanelRegion> regions,
         string? stableCurrentUrl,
@@ -355,7 +370,7 @@ internal sealed class ViewportPanelTracker
             return new AmbientPanelTrackingDecision(stableCurrentUrl, null, null, 0, 0, 0, 0, scrollDirection >= 0 ? 1 : -1, false);
 
         var direction = scrollDirection >= 0 ? 1 : -1;
-        var stable = regions.FirstOrDefault(r => string.Equals(r.PageUrl, stableCurrentUrl, StringComparison.OrdinalIgnoreCase));
+        var stable = FindRegionByUrl(regions, stableCurrentUrl);
         var hasStable = IsValidPageUrl(stable.PageUrl);
         var challenger = FindMaxRelevanceRegion(regions, requireViewportCenter: true);
         if (!IsValidPageUrl(challenger.PageUrl))
@@ -364,7 +379,7 @@ internal sealed class ViewportPanelTracker
             {
                 var stableNext = GetAdjacentUrl(stableCurrentUrl, direction, scrollOffset, viewportHeight);
                 var stableNextNext = GetAdjacentUrl(stableNext, direction, scrollOffset, viewportHeight);
-                var stableNextRegion = regions.FirstOrDefault(r => string.Equals(r.PageUrl, stableNext, StringComparison.OrdinalIgnoreCase));
+                var stableNextRegion = FindRegionByUrl(regions, stableNext);
                 return new AmbientPanelTrackingDecision(
                     stableCurrentUrl,
                     stableNext,
@@ -399,7 +414,7 @@ internal sealed class ViewportPanelTracker
 
         var next = GetAdjacentUrl(current.PageUrl, direction, scrollOffset, viewportHeight);
         var nextNext = GetAdjacentUrl(next, direction, scrollOffset, viewportHeight);
-        var nextRegion = regions.FirstOrDefault(r => string.Equals(r.PageUrl, next, StringComparison.OrdinalIgnoreCase));
+        var nextRegion = FindRegionByUrl(regions, next);
         var distance = DistanceToPanel(next, scrollOffset, viewportHeight, direction);
 
         return new AmbientPanelTrackingDecision(

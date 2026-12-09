@@ -192,6 +192,47 @@ internal static class TooltipReadability
         }
     }
 
+    private static bool TryResolveScreenMetrics(
+        Visual anchor,
+        out Point deviceOrigin,
+        out double scaleX,
+        out double scaleY,
+        out System.Drawing.Rectangle workArea)
+    {
+        deviceOrigin = default;
+        scaleX = 1d;
+        scaleY = 1d;
+        workArea = default;
+        try
+        {
+            deviceOrigin = anchor.PointToScreen(new Point(0, 0));
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+
+        var source = PresentationSource.FromVisual(anchor);
+        var toDevice = source?.CompositionTarget?.TransformToDevice;
+        scaleX = toDevice?.M11 ?? 1d;
+        scaleY = toDevice?.M22 ?? 1d;
+        if (scaleX < 0.1)
+        {
+            scaleX = 1d;
+        }
+
+        if (scaleY < 0.1)
+        {
+            scaleY = 1d;
+        }
+
+        var screen = WinFormsScreen.FromPoint(new System.Drawing.Point(
+            (int)Math.Round(deviceOrigin.X),
+            (int)Math.Round(deviceOrigin.Y)));
+        workArea = screen.WorkingArea;
+        return true;
+    }
+
     private static bool TryRoom(FrameworkElement owner, out double room, out bool placeTop)
     {
         room = 320;
@@ -201,28 +242,11 @@ internal static class TooltipReadability
             return false;
         }
 
-        Point origin;
-        try
-        {
-            origin = owner.PointToScreen(new Point(0, 0));
-        }
-        catch (InvalidOperationException)
+        if (!TryResolveScreenMetrics(owner, out var origin, out _, out var scaleY, out var area))
         {
             return false;
         }
 
-        var source = PresentationSource.FromVisual(owner);
-        var toDevice = source?.CompositionTarget?.TransformToDevice;
-        var scaleY = toDevice?.M22 ?? 1d;
-        if (scaleY < 0.1)
-        {
-            scaleY = 1d;
-        }
-
-        var screen = WinFormsScreen.FromPoint(new System.Drawing.Point(
-            (int)Math.Round(origin.X),
-            (int)Math.Round(origin.Y)));
-        var area = screen.WorkingArea;
         var anchorHeight = owner.ActualHeight > 1 ? owner.ActualHeight * scaleY : 24d;
         const double margin = 12d;
         var below = area.Bottom - (origin.Y + anchorHeight) - margin;
@@ -250,35 +274,12 @@ internal static class TooltipReadability
             return false;
         }
 
-        Point device;
-        try
-        {
-            device = owner.PointToScreen(new Point(0, 0));
-        }
-        catch (InvalidOperationException)
+        if (!TryResolveScreenMetrics(owner, out var device, out var scaleX, out var scaleY, out var area))
         {
             return false;
         }
 
-        var source = PresentationSource.FromVisual(owner);
-        var toDevice = source?.CompositionTarget?.TransformToDevice;
-        var scaleX = toDevice?.M11 ?? 1d;
-        var scaleY = toDevice?.M22 ?? 1d;
-        if (scaleX < 0.1)
-        {
-            scaleX = 1d;
-        }
-
-        if (scaleY < 0.1)
-        {
-            scaleY = 1d;
-        }
-
         originDip = new Point(device.X / scaleX, device.Y / scaleY);
-        var screen = WinFormsScreen.FromPoint(new System.Drawing.Point(
-            (int)Math.Round(device.X),
-            (int)Math.Round(device.Y)));
-        var area = screen.WorkingArea;
         left = area.Left / scaleX;
         top = area.Top / scaleY;
         right = area.Right / scaleX;
@@ -381,28 +382,11 @@ internal static class TooltipReadability
     private static void FitToScreen(ToolTip tip)
     {
         var anchor = tip.PlacementTarget as Visual ?? tip;
-        Point origin;
-        try
-        {
-            origin = anchor.PointToScreen(new Point(0, 0));
-        }
-        catch (InvalidOperationException)
+        if (!TryResolveScreenMetrics(anchor, out var origin, out _, out var scaleY, out var area))
         {
             return;
         }
 
-        var source = PresentationSource.FromVisual(anchor);
-        var toDevice = source?.CompositionTarget?.TransformToDevice;
-        var scaleY = toDevice?.M22 ?? 1d;
-        if (scaleY < 0.1)
-        {
-            scaleY = 1d;
-        }
-
-        var screen = WinFormsScreen.FromPoint(new System.Drawing.Point(
-            (int)Math.Round(origin.X),
-            (int)Math.Round(origin.Y)));
-        var area = screen.WorkingArea;
         var anchorHeight = 24d;
         if (tip.PlacementTarget is FrameworkElement element && element.ActualHeight > 1)
         {
@@ -427,37 +411,13 @@ internal static class TooltipReadability
             return;
         }
 
-        PresentationSource? source;
-        Point origin;
-        try
-        {
-            source = PresentationSource.FromVisual(tip);
-            origin = tip.PointToScreen(new Point(0, 0));
-        }
-        catch (InvalidOperationException)
+        if (!TryResolveScreenMetrics(tip, out var origin, out var scaleX, out var scaleY, out var area))
         {
             return;
         }
 
-        var toDevice = source?.CompositionTarget?.TransformToDevice;
-        var scaleX = toDevice?.M11 ?? 1d;
-        var scaleY = toDevice?.M22 ?? 1d;
-        if (scaleX < 0.1)
-        {
-            scaleX = 1d;
-        }
-
-        if (scaleY < 0.1)
-        {
-            scaleY = 1d;
-        }
-
         var pixelWidth = tip.ActualWidth * scaleX;
         var pixelHeight = tip.ActualHeight * scaleY;
-        var screen = WinFormsScreen.FromPoint(new System.Drawing.Point(
-            (int)Math.Round(origin.X),
-            (int)Math.Round(origin.Y)));
-        var area = screen.WorkingArea;
         const int margin = 8;
         var dx = 0d;
         var dy = 0d;

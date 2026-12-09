@@ -1,5 +1,6 @@
 import argparse
 import atexit
+import base64
 import ipaddress
 import json
 import re
@@ -12,6 +13,8 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from urllib.parse import urljoin, urlparse
 
+import requests
+
 try:
     import orjson as _orjson
 except ImportError:
@@ -22,8 +25,18 @@ if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 
 import scrapers
-from scrapers._cf import blocked_empty_result, clear_cloudflare_block_seen
+from scrapers._cf import (
+    blocked_empty_result,
+    clear_cloudflare_block_seen,
+    is_cloudflare_block,
+    refresh_saved_cookies,
+)
 from scrapers._errors import CloudflareBlockedError, SsrfBlockedError
+from scrapers._http import (
+    get_pinned_public_response,
+    is_supported_image_payload,
+    normalize_chapter_page_urls,
+)
 
 
 _SCRAPER_CACHE = OrderedDict()
@@ -49,6 +62,9 @@ _EPISODE_VARIANTS_CACHE = OrderedDict()
 _EPISODE_VARIANTS_CACHE_TTL_SECONDS = 120
 _EPISODE_VARIANTS_CACHE_MAX_ENTRIES = 512
 _CACHE_LOCK = threading.RLock()
+_DOWNLOAD_DNS_CACHE: OrderedDict = OrderedDict()
+_DOWNLOAD_DNS_CACHE_TTL_SECONDS = 20.0
+_DOWNLOAD_DNS_CACHE_MAX_ENTRIES = 256
 _MAX_INTERACTIVE_LINE_CHARS = 4_194_304
 _MAX_IMAGE_DOWNLOAD_BYTES = 12 * 1024 * 1024
 _MAX_SITE_TAG_CHARS = 128
@@ -619,9 +635,6 @@ def _install_clearance_hook(session) -> None:
         return
 
     def _reject_cloudflare_response(response, *_args, **_kwargs):
-        from scrapers._cf import is_cloudflare_block
-        from scrapers._errors import CloudflareBlockedError
-
         if is_cloudflare_block(response):
             raise CloudflareBlockedError("Cloudflare blocked request")
         return response
@@ -632,8 +645,6 @@ def _install_clearance_hook(session) -> None:
 
 def _refresh_scraper_clearance(scraper) -> None:
     """Cached scrapers keep the session created at startup. Reload clearance before use."""
-    import requests
-
     session = getattr(scraper, "session", None)
     if not isinstance(session, requests.Session):
         return
@@ -642,8 +653,6 @@ def _refresh_scraper_clearance(scraper) -> None:
     if not site_tag or not referer:
         return
     try:
-        from scrapers._cf import refresh_saved_cookies
-
         refresh_saved_cookies(session, site_tag, referer)
         _install_clearance_hook(session)
     except Exception as exc:
@@ -730,6 +739,16 @@ def _is_blocked_ip(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bo
 
 
 def _resolve_host_ips(hostname: str):
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        cached = _DOWNLOAD_DNS_CACHE.get(hostname)
+        if cached is not None:
+            ts, addresses = cached
+            if now - ts <= _DOWNLOAD_DNS_CACHE_TTL_SECONDS:
+                _DOWNLOAD_DNS_CACHE.move_to_end(hostname)
+                return list(addresses)
+            _DOWNLOAD_DNS_CACHE.pop(hostname, None)
+
     try:
         infos = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
     except OSError:
@@ -741,6 +760,13 @@ def _resolve_host_ips(hostname: str):
             addresses.append(ipaddress.ip_address(info[4][0]))
         except ValueError:
             continue
+    # Only successful resolutions are memoized; a transient DNS failure must
+    # not block the host until the TTL expires.
+    if addresses:
+        with _CACHE_LOCK:
+            _DOWNLOAD_DNS_CACHE[hostname] = (now, list(addresses))
+            while len(_DOWNLOAD_DNS_CACHE) > _DOWNLOAD_DNS_CACHE_MAX_ENTRIES:
+                _DOWNLOAD_DNS_CACHE.popitem(last=False)
     return addresses
 
 
@@ -1410,8 +1436,6 @@ def cmd_get_latest_chapter_labels(args):
 
 
 def _clean_chapter_details_payload(payload: dict) -> dict:
-    from scrapers._http import normalize_chapter_page_urls
-
     cleaned = {}
     for output_key, source_keys, maximum in (
         ("id", ("id", "chapterId", "chapter_id"), _MAX_CARD_IDENTIFIER_CHARS),
@@ -1664,15 +1688,10 @@ def _read_response_body_capped(resp, max_bytes=_MAX_IMAGE_DOWNLOAD_BYTES):
 
 
 def _has_supported_image_signature(body: bytes, content_type: str = "") -> bool:
-    from scrapers._http import is_supported_image_payload
-
     return is_supported_image_payload(body, content_type)
 
 
 def _safe_get_image(url, session, timeout=8, headers=None, max_redirects=8):
-    import base64
-    from scrapers._http import get_pinned_public_response
-
     current = str(url or "").strip()
     extra_headers = headers or {}
     for _ in range(max_redirects + 1):
@@ -1727,8 +1746,6 @@ def _clamp_image_download_result(result):
     if len(data) > max_b64:
         return {"ok": False, "error": "image exceeds size limit"}
     try:
-        import base64
-
         body = base64.b64decode(data, validate=True)
     except (TypeError, ValueError):
         return {"ok": False, "error": "invalid image response"}

@@ -48,7 +48,7 @@ public static class ScraperBridgeJson
 
     public static string NormalizePayload(string? json)
     {
-        if (string.IsNullOrWhiteSpace(json))
+        if (string.IsNullOrEmpty(json))
         {
             return string.Empty;
         }
@@ -57,7 +57,22 @@ public static class ScraperBridgeJson
     }
 
 
-    public static string TrimOrEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? string.Empty : s.Trim();
+    // string.Trim() already maps whitespace-only input to "" and returns the same
+    // instance when nothing needs trimming, so no IsNullOrWhiteSpace pre-scan is needed.
+    public static string TrimOrEmpty(string? s) => s is null ? string.Empty : s.Trim();
+
+    internal static bool ContainsControlChars(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsControl(value[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
 
     public static bool TryGetBridgeError(string? json, out string? message)
@@ -273,9 +288,10 @@ public static class ScraperBridgeJson
     }
 
 
-    public static bool IsPlaceholderCoverUrl(string? url)
+    public static bool IsPlaceholderCoverUrl(string? url) => IsPlaceholderCoverUrlCore(TrimOrEmpty(url));
+
+    private static bool IsPlaceholderCoverUrlCore(string trimmed)
     {
-        var trimmed = TrimOrEmpty(url);
         if (trimmed.Length == 0)
         {
             return true;
@@ -285,7 +301,6 @@ public static class ScraperBridgeJson
         {
             return true;
         }
-
 
         foreach (var token in PlaceholderCoverTokens)
         {
@@ -307,13 +322,13 @@ public static class ScraperBridgeJson
     {
 
         var t = TrimOrEmpty(image);
-        if (t.Length > 0 && !IsPlaceholderCoverUrl(t)) return t;
+        if (t.Length > 0 && !IsPlaceholderCoverUrlCore(t)) return t;
         t = TrimOrEmpty(imageUrl);
-        if (t.Length > 0 && !IsPlaceholderCoverUrl(t)) return t;
+        if (t.Length > 0 && !IsPlaceholderCoverUrlCore(t)) return t;
         t = TrimOrEmpty(cover);
-        if (t.Length > 0 && !IsPlaceholderCoverUrl(t)) return t;
+        if (t.Length > 0 && !IsPlaceholderCoverUrlCore(t)) return t;
         t = TrimOrEmpty(thumbnail);
-        if (t.Length > 0 && !IsPlaceholderCoverUrl(t)) return t;
+        if (t.Length > 0 && !IsPlaceholderCoverUrlCore(t)) return t;
 
         return string.Empty;
     }

@@ -427,6 +427,14 @@ def _build_registry() -> dict[str, type]:
                 scraper_class, site_tag = _resolve_site_tag(module, module_name)
             except _NoScraperAdapterError:
                 continue
+            except RuntimeError as ex:
+                print(
+                    f"[scrapers] WARNING: custom scraper '{module_name}' "
+                    f"quarantined ({ex}).",
+                    file=sys.stderr,
+                )
+                _QUARANTINED_CUSTOM_SCRAPERS[module_name] = str(ex)[:200]
+                continue
 
             if site_tag in registry:
                 print(

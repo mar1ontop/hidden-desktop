@@ -9,6 +9,8 @@ from ._http import NON_CONTENT_IMAGE_SKIP, make_soup, response_text
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 
 _FALLBACK_IMAGE_RE = re.compile(r'https://[^"\'<>\s]+\.(?:webp|png|jpg|jpeg)', re.IGNORECASE)
+_SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+_READER_IMG_SELECTORS = ".reading-content img, .chapter-content img, #readerarea img, .page-break img"
 
 
 class Rizzcomic:
@@ -112,7 +114,7 @@ class Rizzcomic:
             return []
 
         def _norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+            return _SEARCH_NORM_RE.sub(" ", (value or "").lower()).strip()
 
         q_norm = _norm(q)
         tokens = [t for t in q_norm.split(" ") if t]
@@ -248,7 +250,8 @@ class Rizzcomic:
                 headers={"Referer": f"{self.domain}/series/{series_id}"},
             )
             soup = make_soup(response_text(resp))
-            for img in soup.select(".reading-content img, .chapter-content img, #readerarea img, .page-break img, img"):
+            scoped_imgs = soup.select(_READER_IMG_SELECTORS)
+            for img in scoped_imgs or soup.select("img"):
                 src = self._full_url(img.get("data-src") or img.get("src") or "")
                 if not src:
                     continue

@@ -105,12 +105,9 @@ internal static class ApplicationCacheCoordinator
         {
             AppLogger.Warn("cache", $"UI cache coordination failed during shutdown: {ex.GetType().Name}");
         }
-        catch (TaskCanceledException ex)
-        {
-            AppLogger.Warn("cache", $"UI cache coordination canceled during shutdown: {ex.GetType().Name}");
-        }
         catch (OperationCanceledException ex)
         {
+            // Also covers TaskCanceledException with the identical handling.
             AppLogger.Warn("cache", $"UI cache coordination canceled during shutdown: {ex.GetType().Name}");
         }
     }

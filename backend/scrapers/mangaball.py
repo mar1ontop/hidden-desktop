@@ -17,6 +17,7 @@ class Mangaball(_MangaballBase):
     )
     _TITLE_ID_RE = re.compile(r"/covers/([0-9a-f]{20,})/", re.IGNORECASE)
     _OBJECT_ID_RE = re.compile(r"[0-9a-f]{20,}\Z", re.IGNORECASE)
+    _EN_LANGS = frozenset({"en", "en-us", "en-gb"})
 
     def __init__(self):
         super().__init__()
@@ -223,7 +224,7 @@ class Mangaball(_MangaballBase):
             if not isinstance(chapter, dict):
                 continue
             lang = str(chapter.get("lang") or chapter.get("language") or "").lower()
-            if lang and lang not in ("en", "en-us", "en-gb"):
+            if lang and lang not in self._EN_LANGS:
                 continue
             chapter_key = str(chapter.get("id") or "").strip()
             if not chapter_key:
@@ -256,26 +257,27 @@ class Mangaball(_MangaballBase):
                 "GET", f"{self.domain}/chapter-detail/{chapter_key}"
             )
             text = resp.text or ""
+            seen = set()
             for match in self._STORAGE_IMG_RE.finditer(text):
                 url = match.group(0).rstrip("\\").strip()
-                if not url or url.startswith("data:"):
+                if not url or url.startswith("data:") or url in seen:
                     continue
                 low = url.lower()
                 if any(skip in low for skip in NON_CONTENT_IMAGE_SKIP):
                     continue
-                if url not in pages:
-                    pages.append(url)
+                seen.add(url)
+                pages.append(url)
             if not pages:
                 soup = make_soup(text)
-                for img in soup.select(".chapter-image img, .reading-content img, img"):
+                for img in soup.select("img"):
                     src = (img.get("data-src") or img.get("src") or "").strip()
-                    if not src or src.startswith("data:"):
+                    if not src or src.startswith("data:") or src in seen:
                         continue
                     low = src.lower()
                     if any(skip in low for skip in NON_CONTENT_IMAGE_SKIP):
                         continue
-                    if src not in pages:
-                        pages.append(src)
+                    seen.add(src)
+                    pages.append(src)
         except Exception:
             pass
         return {"id": chapter_key, "mangaId": slug, "pages": pages}

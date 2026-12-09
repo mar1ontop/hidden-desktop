@@ -450,6 +450,8 @@ public static class VenvBootstrapService
         using var archive = ZipFile.OpenRead(zipFullPath);
         var entryCount = 0;
         long extractedBytes = 0;
+        var buffer = new byte[64 * 1024];
+        string? lastCreatedDirectory = null;
         foreach (var entry in archive.Entries)
         {
             ct.ThrowIfCancellationRequested();
@@ -480,6 +482,7 @@ public static class VenvBootstrapService
             if (string.IsNullOrEmpty(entry.Name))
             {
                 Directory.CreateDirectory(targetPath);
+                lastCreatedDirectory = targetPath;
                 continue;
             }
 
@@ -488,7 +491,12 @@ public static class VenvBootstrapService
                 throw new InvalidDataException("Python runtime archive exceeds the allowed extracted size.");
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+            var entryDirectory = Path.GetDirectoryName(targetPath)!;
+            if (!string.Equals(entryDirectory, lastCreatedDirectory, StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(entryDirectory);
+                lastCreatedDirectory = entryDirectory;
+            }
             using var source = entry.Open();
             using var destination = new FileStream(
                 targetPath,
@@ -497,7 +505,6 @@ public static class VenvBootstrapService
                 FileShare.None,
                 bufferSize: 64 * 1024,
                 FileOptions.SequentialScan);
-            var buffer = new byte[64 * 1024];
             while (true)
             {
                 ct.ThrowIfCancellationRequested();

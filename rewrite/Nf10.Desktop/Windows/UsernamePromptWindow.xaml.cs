@@ -8,7 +8,10 @@ namespace Nf10.Desktop;
 
 public partial class UsernamePromptWindow : Window
 {
-    private static readonly Regex InvalidUsernameChars = new("[^a-zA-Z0-9_]", RegexOptions.Compiled);
+    [GeneratedRegex("[^a-zA-Z0-9_]")]
+    private static partial Regex InvalidUsernameCharsRegex();
+
+    private static string StripInvalidUsernameChars(string value) => InvalidUsernameCharsRegex().Replace(value, string.Empty);
 
     public string? ChosenUsername { get; private set; }
 
@@ -36,7 +39,7 @@ public partial class UsernamePromptWindow : Window
             return string.Empty;
         }
 
-        var sanitized = InvalidUsernameChars.Replace(suggestedUsername.Trim(), string.Empty);
+        var sanitized = StripInvalidUsernameChars(suggestedUsername.Trim());
         if (sanitized.Length > 32)
         {
             sanitized = sanitized[..32];

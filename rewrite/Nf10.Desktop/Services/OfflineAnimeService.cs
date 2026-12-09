@@ -71,6 +71,19 @@ public sealed class OfflineAnimeService
     {
         ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".avif", ".apng", ".img",
     };
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+    private static readonly Regex SourceTagRegex = new(
+        @"<source[^>]+src=[""'](https?://[^""']+)[""']",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex VideoTokenRegex = new(
+        @"VIDEO_TOKEN\s*=\s*[""']([a-f0-9]{16,})[""']",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex AnimeStreamUrlRegex = new(
+        @"https?://(?:my\.)?1anime\.site/stream/([a-f0-9]{16,})",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex MediaFileUrlRegex = new(
+        @"https?://[^\s""'<>\\]+?\.(?:mp4|webm|m3u8)[^\s""'<>\\]*",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly object _gate = new();
     private sealed class EpisodeDownloadGate
@@ -841,6 +854,7 @@ public sealed class OfflineAnimeService
     {
         if (string.IsNullOrWhiteSpace(html)) return null;
         var candidates = new List<string>();
+        var seenCandidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         void Add(string? url)
         {
@@ -848,40 +862,28 @@ public sealed class OfflineAnimeService
             url = url.Trim().Replace("\\/", "/").Replace("\\u0026", "&");
             if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
             if (!LooksLikeMediaUrl(url)) return;
-            if (candidates.Any(c => string.Equals(c, url, StringComparison.OrdinalIgnoreCase))) return;
+            if (!seenCandidates.Add(url)) return;
             candidates.Add(url);
         }
 
-        foreach (Match m in Regex.Matches(
-                     html,
-                     @"<source[^>]+src=[""'](https?://[^""']+)[""']",
-                     RegexOptions.IgnoreCase))
+        foreach (Match m in SourceTagRegex.Matches(html))
         {
             Add(m.Groups[1].Value);
         }
 
-        foreach (Match m in Regex.Matches(
-                     html,
-                     @"VIDEO_TOKEN\s*=\s*[""']([a-f0-9]{16,})[""']",
-                     RegexOptions.IgnoreCase))
+        foreach (Match m in VideoTokenRegex.Matches(html))
         {
             var token = m.Groups[1].Value;
             Add($"https://my.1anime.site/stream/{token}");
             Add($"https://1anime.site/stream/{token}");
         }
 
-        foreach (Match m in Regex.Matches(
-                     html,
-                     @"https?://(?:my\.)?1anime\.site/stream/([a-f0-9]{16,})",
-                     RegexOptions.IgnoreCase))
+        foreach (Match m in AnimeStreamUrlRegex.Matches(html))
         {
             Add(m.Value);
         }
 
-        foreach (Match m in Regex.Matches(
-                     html,
-                     @"https?://[^\s""'<>\\]+?\.(?:mp4|webm|m3u8)[^\s""'<>\\]*",
-                     RegexOptions.IgnoreCase))
+        foreach (Match m in MediaFileUrlRegex.Matches(html))
         {
             Add(m.Value);
         }
@@ -889,7 +891,7 @@ public sealed class OfflineAnimeService
 
         string? ScorePick()
         {
-            int Score(string u)
+            static int Score(string u)
             {
                 var low = u.ToLowerInvariant();
                 var s = 0;
@@ -902,10 +904,19 @@ public sealed class OfflineAnimeService
                 return s;
             }
 
-            return candidates
-                .Where(c => Score(c) > 0)
-                .OrderByDescending(Score)
-                .FirstOrDefault();
+            string? best = null;
+            var bestScore = 0;
+            foreach (var candidate in candidates)
+            {
+                var score = Score(candidate);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = candidate;
+                }
+            }
+
+            return best;
         }
 
         return ScorePick();
@@ -1542,7 +1553,7 @@ public sealed class OfflineAnimeService
             AtomicFileWriter.WriteJsonAtomic(
                 _indexPath,
                 _store,
-                new JsonSerializerOptions { WriteIndented = true },
+                IndentedJsonOptions,
                 createBackup: true);
         }
         catch (Exception ex)

@@ -19,6 +19,7 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         @"(?:^|[\s|\-–—])(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?(?:\s*(?:v|vol\.?)\s*\d+)?[^\|]*)$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex SearchTokenRegex = new("[a-z0-9]+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex CacheFileIdSanitizeRegex = new(@"[^a-zA-Z0-9._-]", RegexOptions.Compiled);
     private static readonly HashSet<string> SearchStopWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "a", "an", "the", "of", "in", "and", "to", "for", "is", "on", "at",
@@ -3875,8 +3876,66 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         }
 
         var normalized = value.Trim().ToLowerInvariant();
-        var chars = normalized.Select(ch => char.IsLetterOrDigit(ch) ? ch : ' ').ToArray();
-        return string.Join(' ', new string(chars).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        var span = normalized.AsSpan();
+        var hasSeparator = false;
+        foreach (var ch in span)
+        {
+            if (!char.IsLetterOrDigit(ch))
+            {
+                hasSeparator = true;
+                break;
+            }
+        }
+
+        if (!hasSeparator)
+        {
+            return normalized;
+        }
+
+        var outputLength = 0;
+        var pendingSpace = false;
+        var started = false;
+        foreach (var ch in span)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                if (pendingSpace && started)
+                {
+                    outputLength++;
+                }
+
+                pendingSpace = false;
+                started = true;
+                outputLength++;
+            }
+            else
+            {
+                pendingSpace = true;
+            }
+        }
+
+        return string.Create(outputLength, normalized, static (dest, src) =>
+        {
+            var count = 0;
+            var pending = false;
+            foreach (var ch in src)
+            {
+                if (char.IsLetterOrDigit(ch))
+                {
+                    if (pending && count > 0)
+                    {
+                        dest[count++] = ' ';
+                    }
+
+                    pending = false;
+                    dest[count++] = ch;
+                }
+                else
+                {
+                    pending = true;
+                }
+            }
+        });
     }
 
     private static List<string> TokenizeSearchText(string normalized)
@@ -4216,7 +4275,7 @@ public sealed class PythonScraperService : IScraperService, IDisposable
     }
 
     private static string SanitizeCacheFileId(string? mangaId) =>
-        Regex.Replace((mangaId ?? string.Empty).Trim(), @"[^a-zA-Z0-9._-]", "_");
+        CacheFileIdSanitizeRegex.Replace((mangaId ?? string.Empty).Trim(), "_");
 
     private static string GetSeriesCachePath(string cacheDir, string cacheLabel, string site, string? mangaId)
     {
@@ -4653,9 +4712,6 @@ public sealed class PythonScraperService : IScraperService, IDisposable
         return string.IsNullOrWhiteSpace(chapterPart) ? null : chapterPart;
     }
 
-    private static bool IsLikelyInvalidCard(BridgeMangaCardDto? card) =>
-        BridgeModelMapper.IsLikelyInvalidCard(card);
-
     private static IReadOnlyList<string> ResolveEnabledHomeFeedSites()
     {
         var prefs = UserPreferencesService.Instance;
@@ -5072,19 +5128,18 @@ public sealed class PythonScraperService : IScraperService, IDisposable
 
         var inspectLength = Math.Min(512, bytes.Length);
         var head = System.Text.Encoding.UTF8.GetString(bytes, 0, inspectLength)
-            .TrimStart('\uFEFF', ' ', '\t', '\r', '\n')
-            .ToLowerInvariant();
+            .TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
 
         if (head.Length == 0)
         {
             return false;
         }
 
-        return head.StartsWith("<!doctype html", StringComparison.Ordinal) ||
-               head.StartsWith("<html", StringComparison.Ordinal) ||
-               head.Contains("<head", StringComparison.Ordinal) ||
-               head.Contains("just a moment", StringComparison.Ordinal) ||
-               head.Contains("cf-browser-verification", StringComparison.Ordinal);
+        return head.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase) ||
+               head.StartsWith("<html", StringComparison.OrdinalIgnoreCase) ||
+               head.Contains("<head", StringComparison.OrdinalIgnoreCase) ||
+               head.Contains("just a moment", StringComparison.OrdinalIgnoreCase) ||
+               head.Contains("cf-browser-verification", StringComparison.OrdinalIgnoreCase);
     }
 
 }

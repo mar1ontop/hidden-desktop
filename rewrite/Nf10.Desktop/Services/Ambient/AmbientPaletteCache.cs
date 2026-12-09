@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Collections.Concurrent;
 using Nf10.Desktop;
 
@@ -97,23 +96,17 @@ internal sealed class AmbientPaletteCache : IDisposable
         if (!IsValidKey(region.PageUrl))
             return false;
 
-        var rented = ArrayPool<(AmbientPalette Palette, double Weight)>.Shared.Rent(3);
-        try
-        {
-            var count = 0;
-            TryAddSliceEntry(region, PanelSubRegion.Top, rented, ref count);
-            TryAddSliceEntry(region, PanelSubRegion.Center, rented, ref count);
-            TryAddSliceEntry(region, PanelSubRegion.Bottom, rented, ref count);
-            if (count == 0)
-                return TryGetPagePalette(region.PageUrl, out palette);
+        // At most three slice entries; keep this per-frame lookup off the pool.
+        Span<(AmbientPalette Palette, double Weight)> entries = stackalloc (AmbientPalette Palette, double Weight)[3];
+        var count = 0;
+        TryAddSliceEntry(region, PanelSubRegion.Top, entries, ref count);
+        TryAddSliceEntry(region, PanelSubRegion.Center, entries, ref count);
+        TryAddSliceEntry(region, PanelSubRegion.Bottom, entries, ref count);
+        if (count == 0)
+            return TryGetPagePalette(region.PageUrl, out palette);
 
-            palette = AmbientPalette.BlendWeighted(rented.AsSpan(0, count));
-            return IsStorablePalette(palette);
-        }
-        finally
-        {
-            ArrayPool<(AmbientPalette Palette, double Weight)>.Shared.Return(rented);
-        }
+        palette = AmbientPalette.BlendWeighted(entries[..count]);
+        return IsStorablePalette(palette);
     }
 
     public void StoreSlice(string pageUrl, PanelSubRegion slice, AmbientPalette palette)
@@ -446,7 +439,7 @@ internal sealed class AmbientPaletteCache : IDisposable
                 return false;
             }
 
-            TrimIfNeeded();
+            // StoreSlice below already trims after every insert; no pre-trim needed.
             foreach (var (slice, palette) in sliceMap)
             {
                 if (!IsStorablePalette(palette))
@@ -484,7 +477,7 @@ internal sealed class AmbientPaletteCache : IDisposable
         }
 
         var toRemove = _pageCache.Keys
-            .Where(key => !pinnedSnapshot.Contains(key) && !pinnedSnapshot.Contains(BaseCacheKey(key)))
+            .Where(key => !pinnedSnapshot.Contains(key) && !IsPinnedBaseKey(pinnedSnapshot, key))
             .OrderBy(LastAccessTicks)
             .ToList();
 
@@ -507,7 +500,7 @@ internal sealed class AmbientPaletteCache : IDisposable
     private void TryAddSliceEntry(
         VisiblePanelRegion region,
         PanelSubRegion slice,
-        (AmbientPalette Palette, double Weight)[] entries,
+        Span<(AmbientPalette Palette, double Weight)> entries,
         ref int count)
     {
         var overlap = region.GetSliceOverlap(slice);
@@ -544,7 +537,8 @@ internal sealed class AmbientPaletteCache : IDisposable
         => _lastAccessTicks.TryGetValue(key, out var accessed) ? accessed : 0L;
 
     private void Touch(string key)
-        => _lastAccessTicks[key] = DateTime.UtcNow.Ticks;
+        // Ordering only; the monotonic tick count is cheaper than a clock read on this hot path.
+        => _lastAccessTicks[key] = Environment.TickCount64;
 
     private static bool IsValidKey(string? pageUrl)
         => !string.IsNullOrWhiteSpace(pageUrl);
@@ -575,6 +569,13 @@ internal sealed class AmbientPaletteCache : IDisposable
     {
         var separator = key.IndexOf('#');
         return separator >= 0 ? key[..separator] : key;
+    }
+
+    private static bool IsPinnedBaseKey(HashSet<string> pinned, string key)
+    {
+        // Full-page keys were already looked up directly; only slice keys need a base check.
+        var separator = key.IndexOf('#');
+        return separator >= 0 && pinned.Contains(key[..separator]);
     }
 
     private static int IndexOfUrl(IReadOnlyList<string> orderedUrls, string anchorUrl)

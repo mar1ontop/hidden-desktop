@@ -94,7 +94,7 @@ internal static class PerfTelemetry
 
                 if (snapshot.Count % 10 == 0)
                 {
-                    perfLogLine = $"[perf] {normalizedMetric}: last={snapshot.LastMs:0.0}ms avg={snapshot.MeanMs:0.0}ms max={snapshot.MaxMs:0.0}ms n={snapshot.Count}";
+                    perfLogLine = $"{normalizedMetric}: last={snapshot.LastMs:0.0}ms avg={snapshot.MeanMs:0.0}ms max={snapshot.MaxMs:0.0}ms n={snapshot.Count}";
                 }
             }
         }
@@ -106,7 +106,7 @@ internal static class PerfTelemetry
 
         if (perfLogLine != null)
         {
-            AppLogger.Debug("perf", perfLogLine.Replace("[perf] ", string.Empty, StringComparison.Ordinal));
+            AppLogger.Debug("perf", perfLogLine);
         }
     }
 

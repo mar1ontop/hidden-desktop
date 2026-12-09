@@ -15,6 +15,19 @@ namespace Nf10.Desktop;
 internal static class EmptyStatePanelFactory
 {
     private static readonly Thickness DefaultMargin = new(2, 8, 2, 0);
+    private static readonly Geometry ErrorIconGeometry = FreezeIcon("M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z");
+    private static readonly Geometry SearchIconGeometry = FreezeIcon("M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z");
+
+    private static Geometry FreezeIcon(string data)
+    {
+        var geometry = Geometry.Parse(data);
+        if (geometry.CanFreeze)
+        {
+            geometry.Freeze();
+        }
+
+        return geometry;
+    }
 
     public static FrameworkElement CreateOfflineMain(
         (string Label, Action Handler)? viewDownloadsAction = null)
@@ -270,8 +283,10 @@ internal static class EmptyStatePanelFactory
     private static bool LooksLikeErrorDetail(string? detail)
     {
         if (string.IsNullOrWhiteSpace(detail)) return false;
-        var d = detail.ToLowerInvariant();
-        return d.Contains("fail") || d.Contains("error") || d.Contains("could not") || d.Contains("unable");
+        return detail.Contains("fail", StringComparison.OrdinalIgnoreCase)
+            || detail.Contains("error", StringComparison.OrdinalIgnoreCase)
+            || detail.Contains("could not", StringComparison.OrdinalIgnoreCase)
+            || detail.Contains("unable", StringComparison.OrdinalIgnoreCase);
     }
 
     private static FrameworkElement CreateIcon(bool isError)
@@ -299,12 +314,12 @@ internal static class EmptyStatePanelFactory
 
         if (isError)
         {
-            path.Data = Geometry.Parse("M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z");
+            path.Data = ErrorIconGeometry;
             path.SetResourceReference(System.Windows.Shapes.Path.FillProperty, "ThemeStatusErrorBrush");
         }
         else
         {
-            path.Data = Geometry.Parse("M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z");
+            path.Data = SearchIconGeometry;
             path.SetResourceReference(System.Windows.Shapes.Path.FillProperty, "ThemeTextCFCFCFBrush");
         }
 

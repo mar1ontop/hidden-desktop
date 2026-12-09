@@ -15,6 +15,8 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 import requests
 from requests.adapters import HTTPAdapter
 
+from ._errors import CloudflareBlockedError
+
 try:
     from urllib3.exceptions import MaxRetryError, ResponseError
     from urllib3.util.retry import Retry
@@ -62,10 +64,27 @@ _SSRF_DNS_CACHE: OrderedDict[str, tuple[float, bool]] = OrderedDict()
 _SSRF_DNS_CACHE_LOCK = threading.Lock()
 
 
+_PINNED_SSL_CONTEXT: ssl.SSLContext | None = None
+_PINNED_SSL_LOCK = threading.Lock()
+
+
+def _pinned_ssl_context() -> ssl.SSLContext:
+    """Share one CA-loaded context across pinned connections (thread-safe)."""
+    global _PINNED_SSL_CONTEXT
+    if _PINNED_SSL_CONTEXT is None:
+        with _PINNED_SSL_LOCK:
+            if _PINNED_SSL_CONTEXT is None:
+                _PINNED_SSL_CONTEXT = ssl.create_default_context(
+                    cafile=requests.certs.where()
+                )
+    return _PINNED_SSL_CONTEXT
+
+
 class _PinnedHttpsConnection(http.client.HTTPSConnection):
     def __init__(self, address: str, port: int, server_hostname: str, timeout: float):
-        context = ssl.create_default_context(cafile=requests.certs.where())
-        super().__init__(address, port=port, timeout=timeout, context=context)
+        super().__init__(
+            address, port=port, timeout=timeout, context=_pinned_ssl_context()
+        )
         self._server_hostname = server_hostname
 
     def connect(self):
@@ -195,6 +214,7 @@ def is_non_content_image(url: str) -> bool:
 
 _WP_RESIZE_SUFFIX_RE = re.compile(r"-\d{2,4}x\d{2,4}(\.(?:webp|png|jpe?g))(?=\?|$)", re.I)
 _LOW_RES_QUERY_KEYS = ("w", "width", "h", "height", "resize", "fit", "quality", "q")
+_LOW_RES_PATH_TOKENS = ("/thumb/", "/thumbnail/", "/small/", "/preview/")
 
 
 def _strip_wp_resize_suffix(url: str) -> str:
@@ -209,7 +229,7 @@ def is_low_res_image_url(url: str) -> bool:
         return True
     if _WP_RESIZE_SUFFIX_RE.search(lowered):
         return True
-    if any(token in lowered for token in ("/thumb/", "/thumbnail/", "/small/", "/preview/")):
+    if any(token in lowered for token in _LOW_RES_PATH_TOKENS):
         return True
     return False
 
@@ -226,19 +246,25 @@ def _strip_low_res_query_params(url: str) -> str:
     return urlunparse(parsed._replace(query=urlencode(kept)))
 
 
+_THUMB_PATH_TOKEN_RE = re.compile(r"/(?:thumb|thumbnail|small|preview)/", re.I)
+
+
 def upgrade_page_url_quality(url: str) -> str:
     value = normalize_asset_url((url or "").strip())
     if not value:
         return ""
     upgraded = _strip_low_res_query_params(value)
     upgraded = _strip_wp_resize_suffix(upgraded)
-    for token in ("/thumb/", "/thumbnail/", "/small/", "/preview/"):
-        upgraded = re.sub(re.escape(token), "/", upgraded, flags=re.I)
-    return upgraded
+    return _THUMB_PATH_TOKEN_RE.sub("/", upgraded)
 
 
 _TMDB_RESIZE_RE = re.compile(r"/t/p/(?:w\d+|w\d+_and_h\d+_[a-z]+)/", re.I)
 _MAL_RESIZE_RE = re.compile(r"/r/\d+x\d+/", re.I)
+
+
+_COVER_QUERY_STRIP_RE = re.compile(r"[?&](?:strip|ssl)=[^&]+", re.I)
+_QUERY_AMP_FIX_RE = re.compile(r"\?&+")
+_TRAILING_QUERY_RE = re.compile(r"[?&]$")
 
 
 def upgrade_cover_url(url: str, base_url: str = "") -> str:
@@ -255,11 +281,14 @@ def upgrade_cover_url(url: str, base_url: str = "") -> str:
         value = _MAL_RESIZE_RE.sub("/", value)
 
     value = _strip_low_res_query_params(value)
-    value = re.sub(r"[?&](?:strip|ssl)=[^&]+", "", value, flags=re.I)
-    value = re.sub(r"\?&+", "?", value)
-    value = re.sub(r"[?&]$", "", value)
+    value = _COVER_QUERY_STRIP_RE.sub("", value)
+    value = _QUERY_AMP_FIX_RE.sub("?", value)
+    value = _TRAILING_QUERY_RE.sub("", value)
 
     return _strip_wp_resize_suffix(value)
+
+
+_CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 
 def _is_blocked_ip_address(addr) -> bool:
@@ -275,7 +304,7 @@ def _is_blocked_ip_address(addr) -> bool:
             or addr.is_multicast
             or addr.is_unspecified
             or (isinstance(addr, ipaddress.IPv4Address)
-                and addr in ipaddress.ip_network("100.64.0.0/10"))
+                and addr in _CGNAT_NETWORK)
         )
     except Exception:
         return True
@@ -591,12 +620,13 @@ def response_text(resp) -> str:
 
 
 _TAG_RE = re.compile(r"<[^>]+>")
+_WS_COLLAPSE_RE = re.compile(r"\s+")
 
 
 def strip_html_fast(value: str | None) -> str:
     text = _TAG_RE.sub(" ", str(value or ""))
     text = unescape(text)
-    return re.sub(r"\s+", " ", text).strip()
+    return _WS_COLLAPSE_RE.sub(" ", text).strip()
 
 
 def last_srcset_candidate(srcset) -> str:
@@ -760,6 +790,28 @@ def normalize_chapter_page_urls(pages: list) -> list:
     return ordered
 
 
+_CF_BLOCK_PREDICATE = None
+
+
+def _cf_block_predicate():
+    global _CF_BLOCK_PREDICATE
+    if _CF_BLOCK_PREDICATE is None:
+        from ._cf import _looks_like_cloudflare_block as _predicate
+        _CF_BLOCK_PREDICATE = _predicate
+    return _CF_BLOCK_PREDICATE
+
+
+_CF_REDIRECT_REQUEST = None
+
+
+def _cf_redirect_request():
+    global _CF_REDIRECT_REQUEST
+    if _CF_REDIRECT_REQUEST is None:
+        from ._cf import _request_with_validated_redirects as _request
+        _CF_REDIRECT_REQUEST = _request
+    return _CF_REDIRECT_REQUEST
+
+
 def _confirmed_cloudflare_status_response(response, error) -> bool:
     """Header-only check. The body stays unread so requests can still decode it."""
     if response is None or error is not None or Retry is None:
@@ -772,7 +824,7 @@ def _confirmed_cloudflare_status_response(response, error) -> bool:
         except Exception:
             return False
     try:
-        from ._cf import _looks_like_cloudflare_block
+        predicate = _cf_block_predicate()
     except Exception:
         return False
     try:
@@ -784,7 +836,7 @@ def _confirmed_cloudflare_status_response(response, error) -> bool:
         header_map = {str(key): str(value) for key, value in headers.items()}
     except Exception:
         header_map = {}
-    return _looks_like_cloudflare_block(status, "", header_map)
+    return predicate(status, "", header_map)
 
 
 if Retry is not None:
@@ -883,17 +935,36 @@ def _timeout_budget(timeout):
         return None
 
 
-def _reject_cloudflare_response(response):
-    from ._cf import is_cloudflare_block
-    from ._errors import CloudflareBlockedError
+_CF_BLOCK_CHECK = None
 
+
+def _cf_is_blocked(response) -> bool:
+    """Challenge detector via cached lazy import (avoids a _cf import cycle)."""
+    global _CF_BLOCK_CHECK
+    if _CF_BLOCK_CHECK is None:
+        from ._cf import is_cloudflare_block as _check
+        _CF_BLOCK_CHECK = _check
+    return bool(_CF_BLOCK_CHECK(response))
+
+
+def _reject_cloudflare_response(response):
     if response is None:
         return response
     try:
-        blocked = is_cloudflare_block(response)
+        blocked = _cf_is_blocked(response)
     except Exception:
         return response
     if blocked:
+        try:
+            response.close()
+        except Exception:
+            pass
+        raise CloudflareBlockedError("Cloudflare blocked request")
+    return response
+
+
+def _hook_reject_cloudflare_response(response, *_args, **_kwargs):
+    if _cf_is_blocked(response):
         try:
             response.close()
         except Exception:
@@ -908,20 +979,7 @@ def _install_cloudflare_hook(session) -> None:
     hooks = getattr(session, "hooks", None)
     if not isinstance(hooks, dict):
         return
-
-    def _reject_cloudflare_response(response, *_args, **_kwargs):
-        from ._cf import is_cloudflare_block
-        from ._errors import CloudflareBlockedError
-
-        if is_cloudflare_block(response):
-            try:
-                response.close()
-            except Exception:
-                pass
-            raise CloudflareBlockedError("Cloudflare blocked request")
-        return response
-
-    hooks.setdefault("response", []).append(_reject_cloudflare_response)
+    hooks.setdefault("response", []).append(_hook_reject_cloudflare_response)
     session._nf10_cf_hook = True
 
 
@@ -942,8 +1000,6 @@ def _install_redirect_guard(session) -> None:
                 original_request(method, url, allow_redirects=False, **kwargs)
             )
 
-        from ._cf import _request_with_validated_redirects
-
         timeout = kwargs.pop("timeout", None)
         budget = _timeout_budget(timeout)
         if budget is None:
@@ -953,7 +1009,7 @@ def _install_redirect_guard(session) -> None:
             hop_timeout = budget if budget > 0 else TimeoutPolicy.PAGE_FETCH_SECONDS
             deadline = time.monotonic() + max(hop_timeout, 1.0) * 9
         return _reject_cloudflare_response(
-            _request_with_validated_redirects(
+            _cf_redirect_request()(
                 session,
                 method,
                 url,

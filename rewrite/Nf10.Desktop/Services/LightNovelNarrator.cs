@@ -106,6 +106,13 @@ public static class LightNovelNarrator
         @"(?<![\p{L}\p{N}])['’‘]+|['’‘]+(?![\p{L}\p{N}])",
         RegexOptions.Compiled);
 
+    // Compiled + shared: the static Regex.* overloads re-parsed these patterns on
+    // every chapter split and every synthesized chunk.
+    private static readonly Regex ParagraphSplitRegex = new(@"\n\s*\n+", RegexOptions.Compiled);
+    private static readonly Regex SpeechWhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex SpeechSpaceBeforePunctuationRegex = new(@"\s+([.,!?;:])", RegexOptions.Compiled);
+    private static readonly Regex SpeechLetterOrDigitRegex = new(@"[\p{L}\p{N}]", RegexOptions.Compiled);
+
     /// <summary>Blank line between paragraphs. Timed, so it does not grow while the next paragraph is built.</summary>
     public static readonly TimeSpan ParagraphPause = TimeSpan.FromSeconds(UserPreferencesService.DefaultLightNovelNarratorParagraphPauseSeconds);
 
@@ -162,7 +169,27 @@ public static class LightNovelNarrator
     private static string PiperDirectory =>
         Path.Combine(ProjectPaths.DataDirectory(ProjectPaths.ResolveRepoRoot()), "narrator", "piper");
 
-    public static bool IsInstalled => IsVoiceFolderValid(ModelDirectory);
+    private static int _installedCache = -1;
+    private static long _installedCacheTicks;
+    private const long InstalledCacheTtlTicks = 5 * TimeSpan.TicksPerSecond;
+
+    public static bool IsInstalled
+    {
+        get
+        {
+            // Checked per synthesized chunk; the folder walk is 5 IO stats, so memoize
+            // briefly. Install/delete paths invalidate below.
+            var cached = Volatile.Read(ref _installedCache);
+            if (cached >= 0 && DateTime.UtcNow.Ticks - Volatile.Read(ref _installedCacheTicks) < InstalledCacheTtlTicks)
+                return cached != 0;
+            var valid = IsVoiceFolderValid(ModelDirectory);
+            Volatile.Write(ref _installedCache, valid ? 1 : 0);
+            Volatile.Write(ref _installedCacheTicks, DateTime.UtcNow.Ticks);
+            return valid;
+        }
+    }
+
+    private static void InvalidateInstalledCache() => Volatile.Write(ref _installedCache, -1);
 
     public static async Task DeleteInstalledAsync(CancellationToken cancellationToken = default)
     {
@@ -189,6 +216,7 @@ public static class LightNovelNarrator
         }
         finally
         {
+            InvalidateInstalledCache();
             ModelLifecycleGate.Release();
         }
     }
@@ -296,6 +324,7 @@ public static class LightNovelNarrator
         finally
         {
             TryDeleteDirectory(stagingRoot);
+            InvalidateInstalledCache();
             ModelLifecycleGate.Release();
         }
     }
@@ -436,12 +465,12 @@ public static class LightNovelNarrator
             return [];
         }
 
-        var paragraphs = Regex.Split(text.Replace("\r\n", "\n").Replace('\r', '\n'), @"\n\s*\n+");
+        var paragraphs = ParagraphSplitRegex.Split(text.Replace("\r\n", "\n").Replace('\r', '\n'));
         var chunks = new List<NarrationChunk>();
         var pauseBeforeParagraph = false;
         foreach (var paragraph in paragraphs)
         {
-            var cleaned = Regex.Replace(paragraph, @"\s+", " ").Trim();
+            var cleaned = SpeechWhitespaceRegex.Replace(paragraph, " ").Trim();
             if (cleaned.Length < 2)
             {
                 continue;
@@ -689,10 +718,10 @@ public static class LightNovelNarrator
             .Replace('\uFF0C', ',');
         cleaned = SpeechQuoteRegex.Replace(cleaned, " ");
         cleaned = SpeechLooseQuoteRegex.Replace(cleaned, " ");
-        cleaned = Regex.Replace(cleaned, @"\s+", " ");
-        cleaned = Regex.Replace(cleaned, @"\s+([.,!?;:])", "$1");
+        cleaned = SpeechWhitespaceRegex.Replace(cleaned, " ");
+        cleaned = SpeechSpaceBeforePunctuationRegex.Replace(cleaned, "$1");
         cleaned = cleaned.Trim();
-        if (!Regex.IsMatch(cleaned, @"[\p{L}\p{N}]"))
+        if (!SpeechLetterOrDigitRegex.IsMatch(cleaned))
         {
             return string.Empty;
         }
@@ -1651,6 +1680,18 @@ public static class LightNovelNarrator
         }
     }
 
+    private static int _audioDirectoryEnsured;
+
+    private static void EnsureAudioDirectory(string directory)
+    {
+        // CreateDirectory on an existing dir still costs a syscall per chunk.
+        // The race is benign: the call is idempotent.
+        if (Volatile.Read(ref _audioDirectoryEnsured) != 0)
+            return;
+        Directory.CreateDirectory(directory);
+        Volatile.Write(ref _audioDirectoryEnsured, 1);
+    }
+
     internal static SpeechClip? Synthesize(NarratorVoice voice, string text, double speechSpeed)
     {
         if (!IsInstalled)
@@ -1673,7 +1714,7 @@ public static class LightNovelNarrator
         var effectiveSpeed = (float)UserPreferencesService.ClampLightNovelNarratorSpeed(speechSpeed);
         var cacheKey = SpeechCacheKey(voice.Id, effectiveSpeed, spoken);
         var directory = Path.Combine(Path.GetTempPath(), "hidden-narrator-audio");
-        Directory.CreateDirectory(directory);
+        EnsureAudioDirectory(directory);
         var path = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".wav");
         if (TryGetCachedSpeech(cacheKey, out var cached))
         {
@@ -2685,11 +2726,13 @@ public static class LightNovelNarrator
         writer.Write((short)16);
         writer.Write(Encoding.ASCII.GetBytes("data"));
         writer.Write(dataBytes);
-        foreach (var sample in samples)
-        {
-            var clamped = Math.Clamp(sample, -1f, 1f);
-            writer.Write((short)Math.Round(clamped * short.MaxValue));
-        }
+        // One bulk write instead of a BinaryWriter call per sample.
+        var pcm = new short[samples.Length];
+        for (var i = 0; i < samples.Length; i++)
+            pcm[i] = (short)Math.Round(Math.Clamp(samples[i], -1f, 1f) * short.MaxValue);
+        var pcmBytes = new byte[pcm.Length * 2];
+        Buffer.BlockCopy(pcm, 0, pcmBytes, 0, pcmBytes.Length);
+        writer.Write(pcmBytes);
     }
 
     private static void CopyDirectory(string source, string destination)

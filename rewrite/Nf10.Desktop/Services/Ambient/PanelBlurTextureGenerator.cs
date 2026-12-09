@@ -45,6 +45,13 @@ internal static class PanelBlurTextureGenerator
             return cachedEntry.Bitmap;
         }
 
+        // Join a running generation without allocating a candidate + CTS pair.
+        // A completed entry falls through to the loop below, which retires it.
+        if (InFlight.TryGetValue(cacheKey, out var joined) && !joined.Task.Value.IsCompleted)
+        {
+            return await joined.Task.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         while (true)
         {
             var coreLifetime = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -328,45 +335,44 @@ internal static class PanelBlurTextureGenerator
                 float scaleY = (float)TextureSize / decodedBitmap.Height;
                 var matrix = SKMatrix.CreateScale(scaleX, scaleY);
 
-            using var bitmapShader = SKShader.CreateBitmap(
-                decodedBitmap,
-                SKShaderTileMode.Clamp,
-                SKShaderTileMode.Clamp,
-                matrix);
+                using var bitmapShader = SKShader.CreateBitmap(
+                    decodedBitmap,
+                    SKShaderTileMode.Clamp,
+                    SKShaderTileMode.Clamp,
+                    matrix);
 
-            using var blurFilter = SKImageFilter.CreateBlur(BlurSigma, BlurSigma);
-            using var paint = new SKPaint
-            {
-                Shader = bitmapShader,
-                ImageFilter = blurFilter,
-                FilterQuality = SKFilterQuality.High,
-                IsAntialias = true,
-            };
+                using var blurFilter = SKImageFilter.CreateBlur(BlurSigma, BlurSigma);
+                using var paint = new SKPaint
+                {
+                    Shader = bitmapShader,
+                    ImageFilter = blurFilter,
+                    FilterQuality = SKFilterQuality.High,
+                    IsAntialias = true,
+                };
 
-            canvas.DrawRect(0, 0, TextureSize, TextureSize, paint);
-            canvas.Flush();
+                canvas.DrawRect(0, 0, TextureSize, TextureSize, paint);
+                canvas.Flush();
 
+                using var image = surface.Snapshot();
+                using var pixmap = image.PeekPixels();
+                if (pixmap is null)
+                    return null;
 
-            using var image = surface.Snapshot();
-            using var pixmap = image.PeekPixels();
-            if (pixmap is null)
-                return null;
+                var pixelBytes = new byte[TextureSize * TextureSize * 4];
+                System.Runtime.InteropServices.Marshal.Copy(pixmap.GetPixels(), pixelBytes, 0, pixelBytes.Length);
 
-            var pixelBytes = new byte[TextureSize * TextureSize * 4];
-            System.Runtime.InteropServices.Marshal.Copy(pixmap.GetPixels(), pixelBytes, 0, pixelBytes.Length);
+                var bitmapSource = BitmapSource.Create(
+                    TextureSize,
+                    TextureSize,
+                    96,
+                    96,
+                    System.Windows.Media.PixelFormats.Pbgra32,
+                    null,
+                    pixelBytes,
+                    TextureSize * 4);
+                bitmapSource.Freeze();
 
-            var bitmapSource = BitmapSource.Create(
-                TextureSize,
-                TextureSize,
-                96,
-                96,
-                System.Windows.Media.PixelFormats.Pbgra32,
-                null,
-                pixelBytes,
-                TextureSize * 4);
-            bitmapSource.Freeze();
-
-            return bitmapSource;
+                return bitmapSource;
         }
         }
         catch (OperationCanceledException) { throw; }

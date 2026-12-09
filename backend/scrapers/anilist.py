@@ -18,6 +18,18 @@ query ($search: String, $sort: [MediaSort]) {
   }
 }
 """
+_TAG_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
+_REVIEWS_QUERY = """
+query ($id: Int, $page: Int) {
+  Media(id: $id, type: MANGA) {
+    reviews(sort: RATING_DESC, page: $page, perPage: 30) {
+      pageInfo { hasNextPage }
+      nodes { id summary ratingAmount user { name } }
+    }
+  }
+}
+""".strip()
 
 
 class Anilist:
@@ -39,8 +51,8 @@ class Anilist:
 
     @staticmethod
     def _clean(value):
-        text = re.sub(r"<[^>]+>", " ", unescape(str(value or "")))
-        return re.sub(r"\s+", " ", text).strip()
+        text = _TAG_RE.sub(" ", unescape(str(value or "")))
+        return _WS_RE.sub(" ", text).strip()
 
     def _media(self, search=None, sort=None):
         variables = {"sort": sort or ["POPULARITY_DESC"]}
@@ -130,21 +142,11 @@ class Anilist:
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):
-        from ._errors import CloudflareBlockedError
         key = self._clean(manga_id)
         if not key.isdigit():
             return {"supported": False, "comments": [], "has_more": False}
         page = (max(0, int(offset or 0)) // 30) + 1
-        query = """
-        query ($id: Int, $page: Int) {
-          Media(id: $id, type: MANGA) {
-            reviews(sort: RATING_DESC, page: $page, perPage: 30) {
-              pageInfo { hasNextPage }
-              nodes { id summary ratingAmount user { name } }
-            }
-          }
-        }
-        """
+        query = _REVIEWS_QUERY
         try:
             response = self._request(
                 "POST",

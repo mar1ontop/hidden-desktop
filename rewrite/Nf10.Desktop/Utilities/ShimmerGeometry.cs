@@ -12,11 +12,10 @@ internal static class ShimmerGeometry
             return Geometry.Empty;
 
         var limit = Math.Min(size.Width, size.Height) / 2;
-        double Corner(double value) => double.IsFinite(value) ? Math.Clamp(value, 0, limit) : 0;
-        var tl = Corner(radius.TopLeft);
-        var tr = Corner(radius.TopRight);
-        var br = Corner(radius.BottomRight);
-        var bl = Corner(radius.BottomLeft);
+        var tl = ClampCorner(radius.TopLeft, limit);
+        var tr = ClampCorner(radius.TopRight, limit);
+        var br = ClampCorner(radius.BottomRight, limit);
+        var bl = ClampCorner(radius.BottomLeft, limit);
         if (tl == tr && tl == br && tl == bl)
         {
             var rectangle = new RectangleGeometry(new Rect(size), tl, tl);
@@ -48,4 +47,7 @@ internal static class ShimmerGeometry
         geometry.Freeze();
         return geometry;
     }
+
+    private static double ClampCorner(double value, double limit) =>
+        double.IsFinite(value) ? Math.Clamp(value, 0, limit) : 0;
 }

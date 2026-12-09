@@ -71,14 +71,18 @@ class BoxManhwa:
 
         for anchor in soup.select("a[href]"):
             href = (anchor.get("href") or "").strip()
-            if not href or href.startswith(("http://", "https://", "//", "#", "javascript:")):
+            if not href or href.startswith(("#", "javascript:")):
+                continue
+            if href.startswith(("http://", "https://", "//")):
                 if not href.startswith(self.domain):
                     continue
-            path = (urlparse(self._full_url(href)).path or "").strip("/")
+                path = (urlparse(href).path or "").strip("/")
+            else:
+                path = href.split("?", 1)[0].split("#", 1)[0].strip("/")
             if not path or "/" in path:
                 continue
             slug = path.lower()
-            if slug in self._BLOCKED_SLUGS or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
+            if slug in self._BLOCKED_SLUGS or not _CARD_SLUG_RE.fullmatch(slug):
                 continue
 
             title = (
@@ -296,6 +300,9 @@ class BoxManhwa:
 
 
 _TITLE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+_WS_RE = re.compile(r"\s+")
+_DIGIT_RE = re.compile(r"\d+")
+_CARD_SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 _CURSOR_RE = re.compile(r"^[A-Za-z0-9_=+/-]{1,200}$")
 _NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 _UNSUPPORTED = {"supported": False, "comments": [], "has_more": False}
@@ -437,7 +444,7 @@ def _title_comment(row):
     if not text:
         return None
     user = row.get("user") if isinstance(row.get("user"), dict) else {}
-    author = re.sub(r"\s+", " ", str(user.get("name") or "")).strip()
+    author = _WS_RE.sub(" ", str(user.get("name") or "")).strip()
     likes = _bounded_likes(row.get("likes"))
     if likes is None:
         likes = _bounded_likes(row.get("likes_count"))
@@ -461,7 +468,7 @@ def _bounded_likes(value):
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, str):
-        match = re.search(r"\d+", value)
+        match = _DIGIT_RE.search(value)
         if not match:
             return None
         value = match.group(0)

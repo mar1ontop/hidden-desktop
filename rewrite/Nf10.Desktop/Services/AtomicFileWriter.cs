@@ -17,6 +17,7 @@ public static class AtomicFileWriter
     internal const long DefaultMaxReadBytes = 8L * 1024 * 1024;
     private const int PathSwapStripeCount = 64;
     private static readonly object[] PathSwapStripes = CreatePathSwapStripes();
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     private static object[] CreatePathSwapStripes()
     {
@@ -42,7 +43,7 @@ public static class AtomicFileWriter
             throw new ArgumentException("Target path cannot be null or empty.", nameof(targetPath));
         }
 
-        encoding ??= new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        encoding ??= Utf8NoBom;
         var bytes = encoding.GetBytes(content ?? string.Empty);
         WriteBytesAtomic(targetPath, bytes, createBackup, maxRetries);
     }

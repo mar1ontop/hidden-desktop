@@ -11,6 +11,8 @@ from ._errors import SsrfBlockedError
 from ._cf import download_image_with_sessions, is_cloudflare_block
 from .cache import cached
 
+_WS_RE = re.compile(r"\s+")
+
 
 class BaseHttpScraper:
 
@@ -85,7 +87,7 @@ class BaseHttpScraper:
         return _http.make_soup(_http.response_text(resp))
 
     def _clean_text(self, value: str | None) -> str:
-        return re.sub(r"\s+", " ", unescape(str(value or ""))).strip()
+        return _WS_RE.sub(" ", unescape(str(value or ""))).strip()
 
     def _absolutize(self, image: str) -> str:
         return _http.normalize_asset_url(image, self.domain or self.BASE_URL)

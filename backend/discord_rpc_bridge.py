@@ -16,6 +16,7 @@ PUBLIC_LOGO_URL = os.environ.get(
     "https://wsrv.nl/?url=https%3A%2F%2Ffiles.catbox.moe%2F54rhfx.png&w=512&h=512&fit=contain&output=png",
 )
 FALLBACK_DISCORD_CLIENT_ID = "1489808092425359360"
+_WS_RE = re.compile(r"\s+")
 
 SOURCE_DISPLAY_NAMES = {
     "asurascans": "AsuraScans",
@@ -65,7 +66,7 @@ def clean_text(value: Optional[str], fallback: str, max_len: int = 128) -> str:
     if value is None:
         return fallback
 
-    text = re.sub(r"\s+", " ", str(value)).strip()
+    text = _WS_RE.sub(" ", str(value)).strip()
     if not text:
         text = fallback
     return text[:max_len]
@@ -178,6 +179,55 @@ def _drain_stdin_remainder(max_chunks: int = 256) -> None:
         chunk = sys.stdin.readline(MAX_STDIN_LINE_CHARS + 1)
         if not chunk or chunk.endswith("\n"):
             return
+
+
+def _handle_media_command(cmd, payload, rpc, logo_asset_key, idle_image,
+                          current_state, state_start_time, last_update_key):
+    """Shared presence update for the reading/watching commands."""
+    watching = cmd == "watching"
+    verb = "Watching" if watching else "Reading"
+    marker_tag = "watch" if watching else "read"
+    if watching:
+        title = clean_text(payload.get("title"), "Unknown Anime", 128)
+        unit = format_episode(payload.get("episode") or payload.get("chapter"))
+    else:
+        title = clean_text(payload.get("title"), "Unknown Manga", 128)
+        unit = format_chapter(payload.get("chapter"))
+    source = prettify_source(payload.get("source"))
+    cover = normalize_image_key(payload.get("cover", ""))
+
+    state_text = f"{verb} {unit} • {source}" if source else f"{verb} {unit}"
+
+    marker = f"{marker_tag}|{title}|{unit}|{source}"
+    if current_state != marker:
+        state_start_time = int(time.time())
+        current_state = marker
+
+    image_key = cover or idle_image
+    update_key = (
+        cmd,
+        title,
+        state_text[:128],
+        image_key,
+        title,
+        logo_asset_key,
+        state_start_time,
+    )
+    last_update_key, changed = _emit_presence_update(
+        rpc,
+        update_key,
+        last_update_key,
+        details=f"{verb} {title}"[:128],
+        state=state_text[:128],
+        large_image=image_key,
+        large_text=title,
+        small_image=logo_asset_key,
+        small_text="Hidden" if logo_asset_key else None,
+        start=state_start_time,
+    )
+    if changed:
+        _log(f"[Discord RPC] Updated to {cmd}: {title} - {unit}")
+    return current_state, state_start_time, last_update_key
 
 
 def main():
@@ -317,90 +367,17 @@ def main():
                     if changed:
                         kind = "episode list" if anime else "chapter list"
                         _log(f"[Discord RPC] Updated to {kind}: {title}")
-                elif cmd == "reading":
-                    title = clean_text(payload.get("title"), "Unknown Manga", 128)
-                    chapter = format_chapter(payload.get("chapter"))
-                    source = prettify_source(payload.get("source"))
-                    cover = normalize_image_key(payload.get("cover", ""))
-                    
-                    state_text = f"Reading {chapter} • {source}" if source else f"Reading {chapter}"
-                    
-                    reading_marker = f"read|{title}|{chapter}|{source}"
-                    if current_state != reading_marker:
-                        state_start_time = int(time.time())
-                        current_state = reading_marker
-                    
-                    image_key = cover or idle_image
-
-                    update_key = (
-                        "reading",
-                        title,
-                        state_text[:128],
-                        image_key,
-                        title,
-                        logo_asset_key,
-                        state_start_time,
-                    )
-
-                    last_update_key, changed = _emit_presence_update(
+                elif cmd in ("reading", "watching"):
+                    current_state, state_start_time, last_update_key = _handle_media_command(
+                        cmd,
+                        payload,
                         rpc,
-                        update_key,
-                        last_update_key,
-                        details=f"Reading {title}"[:128],
-                        state=state_text[:128],
-                        large_image=image_key,
-                        large_text=title,
-                        small_image=logo_asset_key,
-                        small_text="Hidden" if logo_asset_key else None,
-                        start=state_start_time,
-                    )
-                    if changed:
-                        _log(f"[Discord RPC] Updated to reading: {title} - {chapter}")
-                elif cmd == "watching":
-                    title = clean_text(payload.get("title"), "Unknown Anime", 128)
-                    episode = format_episode(
-                        payload.get("episode") or payload.get("chapter")
-                    )
-                    source = prettify_source(payload.get("source"))
-                    cover = normalize_image_key(payload.get("cover", ""))
-
-                    state_text = (
-                        f"Watching {episode} • {source}"
-                        if source
-                        else f"Watching {episode}"
-                    )
-
-                    watching_marker = f"watch|{title}|{episode}|{source}"
-                    if current_state != watching_marker:
-                        state_start_time = int(time.time())
-                        current_state = watching_marker
-
-                    image_key = cover or idle_image
-
-                    update_key = (
-                        "watching",
-                        title,
-                        state_text[:128],
-                        image_key,
-                        title,
                         logo_asset_key,
+                        idle_image,
+                        current_state,
                         state_start_time,
-                    )
-
-                    last_update_key, changed = _emit_presence_update(
-                        rpc,
-                        update_key,
                         last_update_key,
-                        details=f"Watching {title}"[:128],
-                        state=state_text[:128],
-                        large_image=image_key,
-                        large_text=title,
-                        small_image=logo_asset_key,
-                        small_text="Hidden" if logo_asset_key else None,
-                        start=state_start_time,
                     )
-                    if changed:
-                        _log(f"[Discord RPC] Updated to watching: {title} - {episode}")
                 elif cmd == "clear":
                     rpc.clear()
                     last_update_key = None

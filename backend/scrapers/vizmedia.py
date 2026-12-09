@@ -7,6 +7,9 @@ from ._cf import build_sessions, request_with_fallback
 from ._errors import CloudflareBlockedError
 from ._http import make_soup, response_text
 
+_WS_RE = re.compile(r"\s+")
+_SKIP_CARD_TITLES = frozenset({"read preview", "order now", "add to cart", "see more"})
+
 
 class VizMedia:
     SITE_TAG = "vizmedia"
@@ -31,7 +34,7 @@ class VizMedia:
 
     @staticmethod
     def _clean(value):
-        return re.sub(r"\s+", " ", unescape(str(value or ""))).strip()
+        return _WS_RE.sub(" ", unescape(str(value or ""))).strip()
 
     def _cards(self, soup, limit=24):
         cards = []
@@ -47,7 +50,7 @@ class VizMedia:
             title = self._clean(anchor.get_text(" ", strip=True))
             if len(title) < 2 and img is not None:
                 title = self._clean(img.get("alt") or img.get("title"))
-            if len(title) < 2 or title.lower() in {"read preview", "order now", "add to cart", "see more"}:
+            if len(title) < 2 or title.lower() in _SKIP_CARD_TITLES:
                 continue
             seen.add(manga_id)
             image = ""

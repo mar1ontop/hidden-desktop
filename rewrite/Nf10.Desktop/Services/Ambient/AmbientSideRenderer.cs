@@ -572,35 +572,51 @@ internal sealed class AmbientSideRenderer : IDisposable
 
     private static void SetSideGradientColors(AmbientSideLayer layer, AmbientPalette palette, int durationMs = 0, bool trackSmallSteps = false)
     {
+        var alphas = GetScaledAlphas();
         ApplySideGradient(
             layer.LeftDominant, layer.LeftSecondary, layer.LeftAccent, layer.LeftEdge,
-            palette.DeepLeft, palette.DominantLeft, palette.AccentLeft, palette.DominantLeft, durationMs, trackSmallSteps);
+            palette.DeepLeft, palette.DominantLeft, palette.AccentLeft, palette.DominantLeft, alphas, durationMs, trackSmallSteps);
         ApplySideGradient(
             layer.RightDominant, layer.RightSecondary, layer.RightAccent, layer.RightEdge,
-            palette.DeepRight, palette.DominantRight, palette.AccentRight, palette.DominantRight, durationMs, trackSmallSteps);
+            palette.DeepRight, palette.DominantRight, palette.AccentRight, palette.DominantRight, alphas, durationMs, trackSmallSteps);
     }
 
-    private static byte ScaleAlpha(byte baseAlpha)
+    private readonly record struct ScaledSideAlphas(
+        byte SideOuter, byte SideDeep, byte SideAccent, byte SideDominant,
+        byte GutterOuter, byte GutterMid, byte Gutter);
+
+    private static ScaledSideAlphas GetScaledAlphas()
     {
+        // One preference read + factor per paint instead of one per gradient stop.
         var intensity = UserPreferencesService.Instance.AmbientIntensity;
         var factor = Math.Clamp(intensity / 0.55, 0.25, 1.6);
-        return (byte)Math.Clamp((int)Math.Round(baseAlpha * factor), 0, 255);
+        static byte Scale(byte baseAlpha, double factor)
+            => (byte)Math.Clamp((int)Math.Round(baseAlpha * factor), 0, 255);
+        return new ScaledSideAlphas(
+            Scale(SideOuterAlpha, factor),
+            Scale(SideDeepAlpha, factor),
+            Scale(SideAccentAlpha, factor),
+            Scale(SideDominantAlpha, factor),
+            Scale(GutterOuterAlpha, factor),
+            Scale(GutterMidAlpha, factor),
+            Scale(GutterAlpha, factor));
     }
 
     private static void ApplySideGradient(
         GradientStop outer, GradientStop mid, GradientStop inner, GradientStop edge,
-        Color deep, Color midColor, Color accent, Color dominant, int durationMs = 0, bool trackSmallSteps = false)
+        Color deep, Color midColor, Color accent, Color dominant, ScaledSideAlphas alphas, int durationMs = 0, bool trackSmallSteps = false)
     {
-        SetStop(outer, AmbientColorEngine.WithAlpha(deep, ScaleAlpha(SideOuterAlpha)), durationMs, trackSmallSteps);
-        SetStop(mid, AmbientColorEngine.WithAlpha(midColor, ScaleAlpha(SideDeepAlpha)), durationMs, trackSmallSteps);
-        SetStop(inner, AmbientColorEngine.WithAlpha(accent, ScaleAlpha(SideAccentAlpha)), durationMs, trackSmallSteps);
-        SetStop(edge, AmbientColorEngine.WithAlpha(dominant, ScaleAlpha(SideDominantAlpha)), durationMs, trackSmallSteps);
+        SetStop(outer, AmbientColorEngine.WithAlpha(deep, alphas.SideOuter), durationMs, trackSmallSteps);
+        SetStop(mid, AmbientColorEngine.WithAlpha(midColor, alphas.SideDeep), durationMs, trackSmallSteps);
+        SetStop(inner, AmbientColorEngine.WithAlpha(accent, alphas.SideAccent), durationMs, trackSmallSteps);
+        SetStop(edge, AmbientColorEngine.WithAlpha(dominant, alphas.SideDominant), durationMs, trackSmallSteps);
     }
 
     private static void ApplyGutterColorsToLayer(AmbientSideLayer layer, AmbientPalette palette, int durationMs = 0, bool trackSmallSteps = false)
     {
-        PaintGutter(layer.LeftGutter, isLeft: true, palette.DeepLeft, palette.DominantLeft, palette.AccentLeft, durationMs, trackSmallSteps);
-        PaintGutter(layer.RightGutter, isLeft: false, palette.DeepRight, palette.DominantRight, palette.AccentRight, durationMs, trackSmallSteps);
+        var alphas = GetScaledAlphas();
+        PaintGutter(layer.LeftGutter, isLeft: true, palette.DeepLeft, palette.DominantLeft, palette.AccentLeft, alphas, durationMs, trackSmallSteps);
+        PaintGutter(layer.RightGutter, isLeft: false, palette.DeepRight, palette.DominantRight, palette.AccentRight, alphas, durationMs, trackSmallSteps);
     }
 
     private static void PaintGutter(
@@ -609,6 +625,7 @@ internal sealed class AmbientSideRenderer : IDisposable
         Color deep,
         Color mid,
         Color accent,
+        ScaledSideAlphas alphas,
         int durationMs,
         bool trackSmallSteps)
     {
@@ -619,9 +636,9 @@ internal sealed class AmbientSideRenderer : IDisposable
         if (brush.GradientStops.Count < 3)
             return;
 
-        SetStop(brush.GradientStops[0], AmbientColorEngine.WithAlpha(deep, ScaleAlpha(GutterOuterAlpha)), durationMs, trackSmallSteps);
-        SetStop(brush.GradientStops[1], AmbientColorEngine.WithAlpha(mid, ScaleAlpha(GutterMidAlpha)), durationMs, trackSmallSteps);
-        SetStop(brush.GradientStops[2], AmbientColorEngine.WithAlpha(accent, ScaleAlpha(GutterAlpha)), durationMs, trackSmallSteps);
+        SetStop(brush.GradientStops[0], AmbientColorEngine.WithAlpha(deep, alphas.GutterOuter), durationMs, trackSmallSteps);
+        SetStop(brush.GradientStops[1], AmbientColorEngine.WithAlpha(mid, alphas.GutterMid), durationMs, trackSmallSteps);
+        SetStop(brush.GradientStops[2], AmbientColorEngine.WithAlpha(accent, alphas.Gutter), durationMs, trackSmallSteps);
     }
 
     private static LinearGradientBrush EnsureAndGetGutterBrush(Border gutter, bool isLeft)

@@ -439,7 +439,12 @@ internal static class ClearedSessionFetcher
                 return false;
             }
 
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            if (!BoundedFileReader.TryReadUtf8Text(path, 2_500_000, out var pageJson))
+            {
+                return false;
+            }
+
+            using var document = JsonDocument.Parse(pageJson);
             var root = document.RootElement;
             if (!root.TryGetProperty("settled", out var settled) || settled.ValueKind != JsonValueKind.True)
             {
@@ -489,7 +494,7 @@ internal static class ClearedSessionFetcher
             return "";
         }
 
-        var hash = Convert.ToHexString(SHA256.HashData(Utf8.GetBytes(canonical))).ToLowerInvariant()[..20];
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Utf8.GetBytes(canonical)))[..20];
         return $"cf_page_{tag}_{hash}.json";
     }
 
@@ -528,12 +533,12 @@ internal static class ClearedSessionFetcher
 
     private static bool IsChallengeHtml(string html)
     {
-        var sample = html.Length > 16000 ? html[..16000] : html;
-        var lower = sample.ToLowerInvariant();
-        return lower.Contains("just a moment", StringComparison.Ordinal)
-               || lower.Contains("cf-browser-verification", StringComparison.Ordinal)
-               || lower.Contains("challenge-platform", StringComparison.Ordinal)
-               || lower.Contains("attention required", StringComparison.Ordinal);
+        // Span search: no 16K substring + lowercase copies per captured page.
+        ReadOnlySpan<char> sample = html.Length > 16000 ? html.AsSpan(0, 16000) : html.AsSpan();
+        return sample.IndexOf("just a moment", StringComparison.OrdinalIgnoreCase) >= 0
+               || sample.IndexOf("cf-browser-verification", StringComparison.OrdinalIgnoreCase) >= 0
+               || sample.IndexOf("challenge-platform", StringComparison.OrdinalIgnoreCase) >= 0
+               || sample.IndexOf("attention required", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static void ScheduleIdleRelease()

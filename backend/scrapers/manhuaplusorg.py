@@ -6,6 +6,21 @@ from ._base import BaseHttpScraper
 from ._http import is_non_content_image, make_soup, response_text
 
 
+_IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", flags=re.IGNORECASE)
+_CHAPTER_ID_RE = re.compile(r"CHAPTER_ID\s*=\s*['\"]?(\d+)")
+_MANGA_ID_RE = re.compile(r"MANGA_ID\s*=\s*['\"]?(\d+)")
+_COMMENT_ID_RE = re.compile(r"(\d{1,40})")
+_READER_SKIP_TOKENS = frozenset({
+    "/uploads/covers/",
+    "/themes/",
+    "logo",
+    "emoji",
+    "loading",
+    "favicon",
+    "quantserve",
+})
+
+
 class ManhuaplusOrg(BaseHttpScraper):
     SITE_TAG = "manhuaplusorg"
     BASE_URL = "https://www.manhuaplus.org"
@@ -15,7 +30,7 @@ class ManhuaplusOrg(BaseHttpScraper):
     def _cards(self, soup):
         cards = []
         seen = set()
-        for anchor in soup.select("a[href]"):
+        for anchor in soup.select("a[href*='/manga/']"):
             match = self._SERIES_RE.match(urlparse(anchor.get("href") or "").path or "")
             if not match:
                 continue
@@ -104,7 +119,7 @@ class ManhuaplusOrg(BaseHttpScraper):
         seen = set()
         try:
             soup = self._get_soup(f"/manga/{slug}")
-            for anchor in soup.select("a[href]"):
+            for anchor in soup.select("a[href*='/manga/']"):
                 match = self._CHAPTER_RE.match(urlparse(anchor.get("href") or "").path or "")
                 if not match or match.group(1) != slug:
                     continue
@@ -125,17 +140,9 @@ class ManhuaplusOrg(BaseHttpScraper):
         lowered = full.lower()
         if not full.startswith(("http://", "https://")) or full in pages:
             return
-        if any(token in lowered for token in (
-            "/uploads/covers/",
-            "/themes/",
-            "logo",
-            "emoji",
-            "loading",
-            "favicon",
-            "quantserve",
-        )):
+        if any(token in lowered for token in _READER_SKIP_TOKENS):
             return
-        if not re.search(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", lowered):
+        if not _IMG_EXT_RE.search(lowered):
             return
         if len(pages) < 300:
             pages.append(full)
@@ -150,7 +157,8 @@ class ManhuaplusOrg(BaseHttpScraper):
         for img in soup.select("img"):
             data_src = (img.get("data-src") or "").strip()
             src = (img.get("src") or "").strip()
-            if "loading" in data_src.lower() or data_src.lower().endswith(".gif"):
+            data_low = data_src.lower()
+            if "loading" in data_low or data_low.endswith(".gif"):
                 candidate = src
             else:
                 candidate = data_src or src
@@ -169,7 +177,7 @@ class ManhuaplusOrg(BaseHttpScraper):
             response = self._get(f"/manga/{slug}/{chapter}")
             response.raise_for_status()
             html = response_text(response)
-            match = re.search(r"CHAPTER_ID\s*=\s*['\"]?(\d+)", html or "")
+            match = _CHAPTER_ID_RE.search(html or "")
             if match:
                 listing = self._get(f"/ajax/image/list/chap/{match.group(1)}")
                 payload = {}
@@ -205,7 +213,7 @@ class ManhuaplusOrg(BaseHttpScraper):
             return {"supported": False, "comments": [], "has_more": False}
         _raise_if_cloudflare(response)
         html = response_text(response)
-        match = re.search(r"MANGA_ID\s*=\s*['\"]?(\d+)", html or "")
+        match = _MANGA_ID_RE.search(html or "")
         if not match:
             parsed = comments_from_html(html, offset=offset, limit=limit)
             return _with_disqus(
@@ -318,7 +326,7 @@ def _manhuaplus_parents(html: str) -> list:
 def _manhuaplus_row(node) -> dict | None:
     from ._comments import _KEY_OK_RE, _clean, _plain
 
-    match = re.search(r"(\d{1,40})", str(node.get("id") or ""))
+    match = _COMMENT_ID_RE.search(str(node.get("id") or ""))
     key = match.group(1) if match else ""
     if not key or not _KEY_OK_RE.fullmatch(key):
         return None

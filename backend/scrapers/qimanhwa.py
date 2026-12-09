@@ -9,6 +9,9 @@ from ._http import make_soup, response_text
 from ._genres import append_marker, first_nonempty, from_api_items, from_labeled_rows, from_ld_json, from_link_selectors
 from ._time_utils import relative_time_label
 
+_WS_RE = re.compile(r"\s+")
+_SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+
 
 def parse_qimanhwa_comments(payload, replies_by_parent=None, offset: int = 0, limit: int = 30) -> dict:
     """Map GET /api/v1/series/{slug}/comments. Replies come from GET /comments/{id}/replies."""
@@ -92,7 +95,7 @@ class QiManhwa:
     @staticmethod
     def _clean_text(value):
         text = unescape(str(value or ""))
-        return re.sub(r"\s+", " ", text).strip()
+        return _WS_RE.sub(" ", text).strip()
 
     @staticmethod
     def _humanize_slug(value):
@@ -352,37 +355,33 @@ class QiManhwa:
                         make_soup(desc_html).get_text(" ", strip=True)
                     )
 
+            page_soup = None
             if not details.get("description") or not details.get("image"):
                 page = self._request("GET", f"{self.domain}/series/{details['id']}")
-                soup = make_soup(response_text(page))
+                page_soup = make_soup(response_text(page))
 
                 if not details.get("title"):
-                    h1 = soup.select_one("h1")
+                    h1 = page_soup.select_one("h1")
                     if h1:
                         details["title"] = self._clean_text(h1.get_text(" ", strip=True))
 
                 if not details.get("description"):
-                    meta = soup.select_one('meta[name="description"]')
+                    meta = page_soup.select_one('meta[name="description"]')
                     if meta and meta.get("content"):
                         details["description"] = self._clean_text(meta.get("content"))
 
                 if not details.get("image"):
-                    img = soup.select_one('img[src*="/upload/"]')
+                    img = page_soup.select_one('img[src*="/upload/"]')
                     if img:
                         details["image"] = self._clean_text(img.get("src") or img.get("data-src"))
 
             tags = list(payload_tags)
-            if not tags:
-                try:
-                    fallback_soup = soup
-                except NameError:
-                    fallback_soup = None
-                if fallback_soup is not None:
-                    tags = first_nonempty(
-                        from_labeled_rows(fallback_soup),
-                        from_link_selectors(fallback_soup, ["a[href*='/genre/']", ".genres a"]),
-                        from_ld_json(fallback_soup),
-                    )
+            if not tags and page_soup is not None:
+                tags = first_nonempty(
+                    from_labeled_rows(page_soup),
+                    from_link_selectors(page_soup, ["a[href*='/genre/']", ".genres a"]),
+                    from_ld_json(page_soup),
+                )
             details["description"] = append_marker(details.get("description") or "", tags, max_chars=0)
         except Exception:
             pass
@@ -562,7 +561,7 @@ class QiManhwa:
             return []
 
         def norm(value):
-            return re.sub(r"[^a-z0-9]+", " ", self._clean_text(value).lower()).strip()
+            return _SEARCH_NORM_RE.sub(" ", self._clean_text(value).lower()).strip()
 
         query_norm = norm(raw_query)
         tokens = [token for token in query_norm.split(" ") if token]
