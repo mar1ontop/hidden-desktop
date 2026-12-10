@@ -1,3 +1,4 @@
+import html
 import re
 
 from urllib.parse import quote_plus, urlparse
@@ -18,6 +19,58 @@ from ._http import last_srcset_candidate, make_soup, normalize_chapter_page_urls
 
 
 _THUMB_SIZE_SUFFIX_RE = re.compile(r"-(?:110x150|175x238|193x278|350x476)")
+_GENERIC_HEADINGS = frozenset({
+    "manga", "manhwa", "manhua", "home", "read", "comic", "comics", "webtoon",
+})
+_CHROME_COVER_RE = re.compile(
+    r"logo|favicon|gravatar\.com|site-logo|apple-touch-icon|android-chrome|"
+    r"/icons?/|sprite|placeholder|-social\.|/social\.|social\.(?:webp|png|jpe?g)",
+    re.I,
+)
+_TITLE_SEPARATOR_RE = re.compile(r"\s[-–—]\s")
+
+
+def _cover_is_site_chrome(url: str) -> bool:
+    return bool(_CHROME_COVER_RE.search(url or ""))
+
+
+def _og_title_needs_heading(title: str, host: str) -> bool:
+    raw = title or ""
+    text = html.unescape(raw).strip()
+    if not text:
+        return False
+    if any(token in text for token in ("|", "•")) or "&#" in raw:
+        return True
+    if text.lower().startswith("read ") or text.startswith("["):
+        return True
+    label = (host or "").lower().removeprefix("www.").split(".")[0].replace("-", "")
+    compact = re.sub(r"[^a-z0-9]", "", text.lower())
+    return bool(label and len(label) >= 5 and label in compact and _TITLE_SEPARATOR_RE.search(text))
+
+
+def _prefer_heading_title(og_title: str, heading: str) -> str:
+    og = html.unescape((og_title or "").strip())
+    heading = html.unescape((heading or "").strip())
+    if heading.lower() in _GENERIC_HEADINGS or len(heading) < 2:
+        return og
+    if not og:
+        return heading
+    if heading.lower() in og.lower() and len(heading) + 6 <= len(og):
+        return heading
+    # The document title is often a shortened "Name | Site" while the h1 is the full name.
+    if "|" in heading or "•" in heading or heading.lower().startswith("read ") or len(heading) > 160:
+        return og
+    lead = re.split(r"\s*[|•]\s*|\s[-–—]\s", og, maxsplit=1)[0].strip()
+    if len(lead) >= 8 and lead.lower() in heading.lower():
+        return heading
+    return og
+
+
+def _strip_on_site_suffix(title: str, host: str) -> str:
+    label = (host or "").lower().removeprefix("www.").split(".")[0]
+    if not label or len(label) < 5:
+        return title
+    return re.sub(rf"\s+on\s+{re.escape(label)}\s*$", "", title or "", flags=re.I).strip()
 
 
 class MadaraScraper:
@@ -145,13 +198,25 @@ class MadaraScraper:
                     continue
                 seen.add(mid)
                 title_node = item.select_one("h3.h5 a, h3 a, .post-title, .item-title")
+                img = item.select_one("img")
                 title = (
                     (title_node.get_text(strip=True) if title_node else "")
                     or a.get("title")
                     or a.get_text(strip=True)
                     or mid.replace("-", " ").title()
                 )
-                image = self._get_image(item.select_one("img"))
+                alt = (img.get("alt") or "").strip() if img is not None else ""
+                if (
+                    len(title) > 90
+                    and alt
+                    and alt.lower() not in _GENERIC_HEADINGS
+                    and len(alt) + 12 < len(title)
+                    and alt.lower() in title.lower()
+                ):
+                    title = alt
+                host = urlparse(self.base_url or "").hostname or ""
+                title = _strip_on_site_suffix(html.unescape(title), host) or title
+                image = self._get_image(img)
                 cards.append({"id": mid, "mangaId": mid, "title": title, "image": image})
                 if len(cards) >= limit:
                     return cards
@@ -208,7 +273,7 @@ class MadaraScraper:
                 continue
         return []
 
-    @cached("madara_search_v2", ttl_seconds=600, cache_empty=True)
+    @cached("madara_search_v3", ttl_seconds=600, cache_empty=True)
     def search_manga(self, query):
         if not query or len(query.strip()) < 2:
             return []
@@ -253,7 +318,7 @@ class MadaraScraper:
                 break
         return home_sections_from_rows(cards)
 
-    @cached("madara_home_v2", ttl_seconds=7200)
+    @cached("madara_home_v3", ttl_seconds=7200)
     def get_home_page_sections(self):
         cards = []
         try:
@@ -300,17 +365,23 @@ class MadaraScraper:
             "featured": featured,
         }
 
-    @cached("madara_manga_details_v1", ttl_seconds=86400)
+    @cached("madara_manga_details_v2", ttl_seconds=86400)
     def get_manga_details(self, manga_id):
         try:
             url = f"{self.base_url}/{self.directory_path}/{manga_id}/"
             soup = self._get_soup(url)
             og_title = soup.select_one('meta[property="og:title"]')
-            if og_title and og_title.get("content"):
-                title = og_title.get("content", "").strip() or manga_id
+            og_text = og_title.get("content", "").strip() if og_title and og_title.get("content") else ""
+            title_el = soup.select_one("h1, .post-title h1, .entry-title")
+            heading = title_el.get_text(strip=True) if title_el else ""
+            host = urlparse(self.base_url or "").hostname or ""
+            if og_text and _og_title_needs_heading(og_text, host):
+                title = _prefer_heading_title(og_text, heading) or manga_id
+            elif og_text:
+                title = og_text
             else:
-                title_el = soup.select_one("h1, .post-title h1, .entry-title")
-                title = title_el.get_text(strip=True) if title_el else manga_id
+                title = heading or manga_id
+            title = _strip_on_site_suffix(html.unescape(title), host) or manga_id
             desc = ""
             og_desc = soup.select_one('meta[property="og:description"], meta[name="description"]')
             if og_desc and og_desc.get("content"):
@@ -321,7 +392,7 @@ class MadaraScraper:
                     desc = desc_el.get_text(" ", strip=True)[:600]
             image = ""
             og = soup.select_one('meta[property="og:image"], meta[name="twitter:image"]')
-            if og and og.get("content"):
+            if og and og.get("content") and not _cover_is_site_chrome(og.get("content")):
                 image = og.get("content").strip()
             if not image:
                 img = soup.select_one(".summary_image img, .tab-summary img, .wp-post-image")

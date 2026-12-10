@@ -169,6 +169,43 @@ public sealed class OfflineLightNovelService
         }
     }
 
+    public long GetSeriesByteCount(string site, string seriesId)
+    {
+        lock (_gate)
+        {
+            EnsureLoadedNoLock();
+            long total = 0;
+            foreach (var row in _store!.Chapters)
+            {
+                if (!SameSeries(row, site, seriesId))
+                {
+                    continue;
+                }
+
+                var path = AbsoluteTextPath(row);
+                if (string.IsNullOrEmpty(path))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var info = new FileInfo(path);
+                    if (info.Exists)
+                    {
+                        total += info.Length;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // A chapter that cannot be measured stays out of the series total.
+                }
+            }
+
+            return total;
+        }
+    }
+
     public bool TryReadChapter(string site, string seriesId, string chapterId, out string text)
     {
         text = string.Empty;

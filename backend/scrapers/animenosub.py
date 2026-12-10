@@ -199,6 +199,8 @@ class AnimeNoSub(BaseHttpScraper):
         page_offset = safe_offset % page_size
         try:
             cards = self._extract_cards(self._get_page_soup(f"/anime/?page={page}&order=update"), limit=page_size)
+        except CloudflareBlockedError:
+            raise
         except Exception:
             cards = []
 
@@ -270,6 +272,8 @@ class AnimeNoSub(BaseHttpScraper):
                 "image": upgrade_cover_url(image),
                 "source": self.SITE_TAG,
             }
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return {
                 "id": slug,

@@ -249,10 +249,15 @@ class AnimeGg(BaseHttpScraper):
                 self._get_soup("/popular-series?sortBy=createdAt&sortDirection=DESC"),
                 limit=36,
             )
+        except CloudflareBlockedError:
+            raise
         except Exception:
             pass
         try:
             popular = self._extract_cards(self._get_soup("/popular-series"), limit=24)
+        except CloudflareBlockedError:
+            if not updated:
+                raise
         except Exception:
             pass
         return {"updated": updated, "popular": popular}
@@ -264,6 +269,8 @@ class AnimeGg(BaseHttpScraper):
         try:
             soup = self._get_soup(f"/search/?q={quote_plus(q)}")
             cards = self._extract_cards(soup, limit=40)
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return []
 
@@ -333,6 +340,8 @@ class AnimeGg(BaseHttpScraper):
                 "image": upgrade_cover_url(image),
                 "source": self.SITE_TAG,
             }
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return {
                 "id": mid,

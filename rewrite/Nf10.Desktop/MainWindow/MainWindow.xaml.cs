@@ -1972,16 +1972,14 @@ public partial class MainWindow : Window
 
     private void CommitActiveSlotColor(string hex)
     {
-        if (_activeThemeColorSlot >= 3)
-        {
-
-            SetThemeGradientSlotColor(_activeThemeColorSlot, hex);
-        }
-        else
+        // Slot 1 is the centre stop, and the main accent picker edits that stop.
+        // Left, right, second accent, and sidebar must not replace the accent.
+        if (_activeThemeColorSlot == 1)
         {
             UserPreferencesService.Instance.AccentColor = hex;
-            SetThemeGradientSlotColor(_activeThemeColorSlot, hex);
         }
+
+        SetThemeGradientSlotColor(_activeThemeColorSlot, hex);
     }
 
     private void OnThemeGradientSwatchClick(object sender, RoutedEventArgs e)

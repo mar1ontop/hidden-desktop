@@ -170,6 +170,8 @@ class Kaa(BaseHttpScraper):
             data = self._get_json("/api/show/recent", params={"page": page})
             cards = self._cards_from_list(data.get("result"), limit=page_size)
             had_next = bool(data.get("hadNext"))
+        except CloudflareBlockedError:
+            raise
         except Exception:
             cards = []
             had_next = False
@@ -220,6 +222,8 @@ class Kaa(BaseHttpScraper):
                 "image": self._poster_url(data.get("poster")),
                 "source": self.SITE_TAG,
             }
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return {
                 "id": slug,

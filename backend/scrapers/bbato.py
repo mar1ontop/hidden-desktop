@@ -6,7 +6,7 @@ from .cache import cached
 from ._cf import build_sessions, request_with_fallback
 from ._errors import CloudflareBlockedError
 from ._http import make_soup
-from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
+from ._genres import append_marker, first_nonempty, from_ld_json
 
 
 _BBATO_EMPTY = "There are no comments yet. Be the first to comment!"
@@ -16,6 +16,10 @@ _COMMENT_KEY_CLEAN_RE = re.compile(r"[^A-Za-z0-9_-]")
 _MANGA_SLUG_RE = re.compile(r"/manga/([^/?#]+)", re.I)
 _READ_CHAPTER_RE = re.compile(r"/read/[^/]+/(chapter-[^/?#]+)", re.I)
 _PAGE_NUM_RE = re.compile(r"/(\d+)\.(?:webp|jpg|jpeg|png)(?:\?|$)", re.I)
+_GENERIC_CARD_TITLES = frozenset({
+    "manga", "manhua", "manhwa", "webtoon", "comic", "comics", "adult", "raw",
+})
+_NAV_CLASS_RE = re.compile(r"nav|menu|dropdown|header|footer", re.I)
 
 
 def parse_bbato_comments(payload, offset=0, limit=30):
@@ -192,17 +196,22 @@ class Bbato:
             return None
         seen.add(slug)
 
+        img = anchor.select_one("img")
+        alt = (img.get("alt") or "").strip() if img is not None else ""
+
+        def _usable(value):
+            text = _WS_RE.sub(" ", (value or "").strip())
+            if not text or text.lower() in _GENERIC_CARD_TITLES:
+                return ""
+            return text
+
         title = (
-            (anchor.get("title") or "").strip()
-            or anchor.get_text(strip=True)
+            _usable(anchor.get("title"))
+            or _usable(anchor.get_text(strip=True))
+            or _usable(alt)
             or slug.replace("-", " ").title()
         )
-        title = _WS_RE.sub(" ", title).strip()
-        if not title:
-            title = slug.replace("-", " ").title()
-
         image = self._cover_url(slug)
-        img = anchor.select_one("img")
         if img is not None:
             image = self._normalize_image(
                 img.get("data-src") or img.get("src") or image
@@ -263,7 +272,26 @@ class Bbato:
         except Exception:
             return []
 
-    @cached("bbato_home_v2", ttl_seconds=7200)
+    def _series_genres(self, soup):
+        """Series genre line. The nav dropdown also starts with 'Genres' and lists the whole catalog."""
+        for row in soup.select("li, p, div, span"):
+            classes = " ".join(row.get("class") or [])
+            if _NAV_CLASS_RE.search(classes):
+                continue
+            text = row.get_text(" ", strip=True)
+            if not text.lower().startswith("genres:"):
+                continue
+            if len(text) > 200:
+                continue
+            links = [anchor.get_text(strip=True) for anchor in row.select("a")]
+            links = [item for item in links if item]
+            if links:
+                return links[:12]
+            tail = text.split(":", 1)[1]
+            return [part.strip() for part in tail.split(",") if part.strip()][:12]
+        return []
+
+    @cached("bbato_home_v3", ttl_seconds=7200)
     def get_home_page_sections(self):
         root_soup = None
         updated, root_soup = self._fetch_cards_from_paths(("/updated", "/"), 40, root_soup)
@@ -301,8 +329,7 @@ class Bbato:
                     break
 
             tags = first_nonempty(
-                from_labeled_rows(soup),
-                from_link_selectors(soup, ["a[href*='/genre/']", ".genres a"]),
+                self._series_genres(soup),
                 from_ld_json(soup),
             )
             desc = append_marker(desc, tags, max_chars=0)

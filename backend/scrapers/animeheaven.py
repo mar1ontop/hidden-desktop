@@ -151,6 +151,8 @@ class AnimeHeaven(BaseHttpScraper):
             safe_limit = 30
         try:
             cards = self._extract_cards(self._get_page_soup("/new.php"), limit=240)
+        except CloudflareBlockedError:
+            raise
         except Exception:
             cards = []
         batch = cards[safe_offset:safe_offset + safe_limit]
@@ -205,6 +207,8 @@ class AnimeHeaven(BaseHttpScraper):
                 "image": upgrade_cover_url(image),
                 "source": self.SITE_TAG,
             }
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return {
                 "id": sid,

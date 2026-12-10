@@ -1,3 +1,4 @@
+import html
 import re
 from urllib.parse import urlparse
 
@@ -46,7 +47,7 @@ _DETAIL_META_KEYS = frozenset(
         "description",
     }
 )
-_TITLE_NOISE_SELECTORS = ".chapter, .vol, .font-meta, .latest-chap"
+_TITLE_NOISE_SELECTORS = ".chapter, .vol, .font-meta, .latest-chap, .desc, .description"
 _WS_RE = re.compile(r"\s+")
 _TITLE_CHAPTER_SUFFIX_RE = re.compile(r"\s*[-–|]\s*chapter\s*\d+.*$", re.I)
 _TITLE_TRAILING_CHAPTER_RE = re.compile(r"\s+chapter\s+\d+\s*$", re.I)
@@ -73,6 +74,53 @@ def _is_placeholder_image_url(candidate: str) -> bool:
         or "spacer.gif" in low
         or "loading6.svg" in low
     )
+
+
+_GENERIC_HEADINGS = frozenset({
+    "manga", "manhwa", "manhua", "home", "read", "comic", "comics", "webtoon",
+})
+_CHROME_COVER_RE = re.compile(
+    r"logo|favicon|gravatar\.com|site-logo|apple-touch-icon|android-chrome|"
+    r"/icons?/|sprite|-social\.|/social\.|social\.(?:webp|png|jpe?g)",
+    re.I,
+)
+_TITLE_SEPARATOR_RE = re.compile(r"\s[-–—]\s")
+
+
+def _cover_is_site_chrome(url: str) -> bool:
+    return bool(_CHROME_COVER_RE.search(url or ""))
+
+
+def _og_title_needs_heading(title: str, host: str) -> bool:
+    raw = title or ""
+    text = html.unescape(raw).strip()
+    if not text:
+        return False
+    if any(token in text for token in ("|", "•")) or "&#" in raw:
+        return True
+    if text.lower().startswith("read ") or text.startswith("["):
+        return True
+    label = (host or "").lower().removeprefix("www.").split(".")[0].replace("-", "")
+    compact = re.sub(r"[^a-z0-9]", "", text.lower())
+    return bool(label and len(label) >= 5 and label in compact and _TITLE_SEPARATOR_RE.search(text))
+
+
+def _prefer_heading_title(og_title: str, heading: str) -> str:
+    og = html.unescape((og_title or "").strip())
+    heading = html.unescape((heading or "").strip())
+    if heading.lower() in _GENERIC_HEADINGS or len(heading) < 2:
+        return og
+    if not og:
+        return heading
+    if heading.lower() in og.lower() and len(heading) + 6 <= len(og):
+        return heading
+    # The document title is often a shortened "Name | Site" while the h1 is the full name.
+    if "|" in heading or "•" in heading or heading.lower().startswith("read ") or len(heading) > 160:
+        return og
+    lead = re.split(r"\s*[|•]\s*|\s[-–—]\s", og, maxsplit=1)[0].strip()
+    if len(lead) >= 8 and lead.lower() in heading.lower():
+        return heading
+    return og
 
 
 class MadaraSiteScraper:
@@ -194,10 +242,14 @@ class MadaraSiteScraper:
         return request_with_fallback(self._sessions, method, url, **kwargs)
 
     def _clean_title(self, raw_title, manga_id):
-        title = (raw_title or "").strip()
+        title = html.unescape((raw_title or "").strip())
         if not title:
             title = str(manga_id).replace("-", " ").replace("_", " ").strip().title()
         title = re.sub(r"\s+scan\s+\d+$", "", title, flags=re.IGNORECASE).strip()
+        host = urlparse(getattr(self, "domain", "") or "").hostname or ""
+        label = host.lower().removeprefix("www.").split(".")[0]
+        if label and len(label) >= 5:
+            title = re.sub(rf"\s+on\s+{re.escape(label)}\s*$", "", title, flags=re.I).strip()
         return title or str(manga_id)
 
     def _clean_image_value(self, value):
@@ -333,7 +385,8 @@ class MadaraSiteScraper:
                 continue
 
             title_node = (
-                item.select_one(".post-title a")
+                item.select_one("span.name")
+                or item.select_one(".post-title a")
                 or item.select_one(".post-title")
                 or item.select_one("h3 a")
                 or item.select_one("h3")
@@ -353,13 +406,22 @@ class MadaraSiteScraper:
             if img is None and item.parent is not None:
                 img = item.parent.select_one("img")
 
-            title = self._clean_title(
+            raw_title = (
                 self._extract_title_text(title_node)
                 or link.get("title")
                 or (img.get("alt") if img else "")
-                or link.get_text(" ", strip=True),
-                manga_id,
+                or link.get_text(" ", strip=True)
             )
+            alt = (img.get("alt") or "").strip() if img is not None else ""
+            if (
+                len(raw_title) > 90
+                and alt
+                and alt.lower() not in _GENERIC_HEADINGS
+                and len(alt) + 12 < len(raw_title)
+                and alt.lower() in raw_title.lower()
+            ):
+                raw_title = alt
+            title = self._clean_title(raw_title, manga_id)
 
             image = self._best_image_url(img)
             if image.startswith("/") or image.startswith("//"):
@@ -408,7 +470,7 @@ class MadaraSiteScraper:
                 break
         return home_sections_from_rows(updated)
 
-    @cached("get_home_page_sections_v5", ttl_seconds=14400)
+    @cached("get_home_page_sections_v7", ttl_seconds=14400)
     def get_home_page_sections(self):
         sections = {"updated": [], "featured": [], "popular": []}
         seen_updated = set()
@@ -655,13 +717,16 @@ class MadaraSiteScraper:
             og_desc = meta.get("og:description") or meta.get("description") or ""
             if og_title:
                 details["title"] = og_title
-            if og_img:
+            if og_img and not _cover_is_site_chrome(og_img):
                 details["image"] = self._full_url(og_img) if og_img.startswith("/") else og_img
             if og_desc:
                 details["description"] = strip_html_fast(og_desc)[:600]
 
+            host = urlparse(getattr(self, "domain", "") or "").hostname or ""
+            title_is_chrome = _og_title_needs_heading(details["title"], host)
             need_soup = (
-                not details["title"]
+                title_is_chrome
+                or not details["title"]
                 or details["title"] == manga_id
                 or not details["image"]
                 or not details["description"]
@@ -669,12 +734,16 @@ class MadaraSiteScraper:
             soup = None
             if need_soup:
                 soup = self._soup(html)
-                if not og_title:
+                if title_is_chrome or not og_title:
                     title_elem = soup.select_one(
                         "h1.manga-title, h1.post-title, h1.entry-title, .post-title h1, .summary__content h1, h1"
                     )
                     if title_elem:
-                        details["title"] = title_elem.get_text(" ", strip=True)
+                        details["title"] = _prefer_heading_title(
+                            details["title"] if og_title else "",
+                            title_elem.get_text(" ", strip=True),
+                        )
+                details["title"] = self._clean_title(details["title"], manga_id)
                 if not details["image"]:
                     img_elem = soup.select_one(
                         ".summary_image img, .summary__image img, .manga-image-container img, "
@@ -726,7 +795,7 @@ class MadaraSiteScraper:
         title = str(details.get("title") or "").strip()
         return bool(title) and title != str(manga_id or "").strip()
 
-    @cached("get_manga_details_v2", ttl_seconds=86400)
+    @cached("get_manga_details_v3", ttl_seconds=86400)
     def get_manga_details(self, manga_id):
         page_url = self._series_page_url(manga_id)
         captured = self._captured_page_html(page_url) if page_url else ""
@@ -1032,7 +1101,7 @@ class MadaraSiteScraper:
             site_hint=self.SITE_TAG or "madara",
         )
 
-    @cached("search_manga_v2", ttl_seconds=600, cache_empty=True)
+    @cached("search_manga_v3", ttl_seconds=600, cache_empty=True)
     def search_manga(self, query):
         q_raw = (query or "").strip()
         if not q_raw:

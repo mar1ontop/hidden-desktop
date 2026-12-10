@@ -367,6 +367,8 @@ class NineAnimeMe:
         try:
             url = f"{self.domain}/series/?status=&type=&order=update&page={upstream_page}"
             cards = self._cards_from_soup(self._get_soup(url), limit=upstream_page_size)
+        except CloudflareBlockedError:
+            raise
         except Exception:
             cards = []
 
@@ -411,6 +413,8 @@ class NineAnimeMe:
                 ]
                 cards = filtered
             return cards
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return []
 
@@ -448,6 +452,8 @@ class NineAnimeMe:
                 "image": image,
                 "source": self.SITE_TAG,
             }
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return {
                 "id": mid,

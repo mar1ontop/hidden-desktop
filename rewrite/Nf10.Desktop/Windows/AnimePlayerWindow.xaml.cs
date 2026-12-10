@@ -96,6 +96,7 @@ public partial class AnimePlayerWindow : Window
 
 
     private int _pendingAppDocumentNavigation;
+    private ulong _acceptedNavigationId;
     private bool _isEpisodeTransitioning;
     private Guid _analyticsSessionToken = Guid.Empty;
     private bool _isEmbedMode;
@@ -701,8 +702,8 @@ public partial class AnimePlayerWindow : Window
                 }
             }
 
-            _mediaReferer = FirstSafeHttpUrl(
-                _play.StreamReferer, _play.EmbedUrl, GetHostOrigin(stream), _play.PageUrl);
+            _mediaReferer = SelectPlaybackReferer(
+                _play.StreamReferer, _play.EmbedUrl, _play.PageUrl, stream);
             AppLogger.Info(
                 "anime.player",
                 $"Online stream site={_play.Site} ep={_play.EpisodeId} target={DescribeExternalUrl(stream)} referer={DescribeExternalUrl(_mediaReferer)}");
@@ -859,11 +860,13 @@ public partial class AnimePlayerWindow : Window
   var v=document.getElementById('v');
   if(!v)return;
   function needsConversion(src){
+    if(/^blob:/i.test(src))return false;
     var path=String(src||'').split('?',1)[0].split('#',1)[0].toLowerCase();
-    return path.length>0&&path.slice(-4)!=='.vtt';
+    return path.slice(-4)==='.srt';
   }
   function srtToVtt(text){
     var body=String(text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+    if(/^\s*<!doctype/i.test(body)||/<\s*html[\s>]/i.test(body))return '';
     if(/^\s*WEBVTT/i.test(body))return body;
     if(body.indexOf('-->')<0)return '';
     body=body.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g,'$1.$2');
@@ -1022,7 +1025,6 @@ public partial class AnimePlayerWindow : Window
       else if((e.key==='p'||e.key==='P')&&!e.ctrlKey)send('prev');
     },true);
   }
-  v.addEventListener('error',function(){send('media-error',{code:v.error?v.error.code:-1});});
   v.addEventListener('playing',function(){send('playing');});
   var lastProgress=0;
   function reportProgress(){var now=Date.now();if(now-lastProgress<5000)return;lastProgress=now;var sub='';try{var tracks=v.textTracks;if(tracks){for(var i=0;i<tracks.length;i++){if(tracks[i]&&tracks[i].mode==='showing'){sub=tracks[i].language||tracks[i].label||'';break;}}}}catch(err){}send('progress',{position:isFinite(v.currentTime)?Math.max(0,v.currentTime):0,duration:isFinite(v.duration)?Math.max(0,v.duration):0,playbackRate:isFinite(v.playbackRate)?v.playbackRate:1,subtitleLanguage:String(sub||'').slice(0,32)});}
@@ -1032,6 +1034,8 @@ public partial class AnimePlayerWindow : Window
   v.addEventListener('ended',function(){send('ended');});
   wireKeys();
 
+  // hls.js reports fatal errors after its own retry. The video element also
+  // fires error while that retry runs, and treating it as fatal aborts playback.
   if(window.Hls&&Hls.isSupported()){
     class KotocdnLoader extends Hls.DefaultConfig.loader {
       constructor(config) {
@@ -1143,6 +1147,7 @@ public partial class AnimePlayerWindow : Window
       }
     });
   }else if(v.canPlayType('application/vnd.apple.mpegurl')){
+    v.addEventListener('error',function(){send('media-error',{code:v.error?v.error.code:-1});});
     v.src=src;
     v.play().catch(function(){ v.muted=true; v.play().catch(function(){}); });
   }else{
@@ -1483,6 +1488,13 @@ public partial class AnimePlayerWindow : Window
             || referer.IdnHost.EndsWith(".strm.cx", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static string? SelectPlaybackReferer(
+        string? streamReferer,
+        string? embedUrl,
+        string? pageUrl,
+        string? streamUrl) =>
+        FirstSafeHttpUrl(streamReferer, embedUrl, pageUrl, GetHostOrigin(streamUrl));
+
     private static string? FirstSafeHttpUrl(params string?[] values)
     {
         foreach (var value in values)
@@ -1806,9 +1818,7 @@ public partial class AnimePlayerWindow : Window
 
 
             if (!_isEmbedMode
-                && (ctx is CoreWebView2WebResourceContext.Media
-                    or CoreWebView2WebResourceContext.XmlHttpRequest
-                    or CoreWebView2WebResourceContext.TextTrack)
+                && IsCleanPlayerGuardedSubresourceContext(ctx)
                 && !IsAllowedCleanPlayerSubresourceUrl(uri))
             {
                 AppLogger.Debug("anime.player", $"Blocked clean-player subresource target={DescribeExternalUrl(uri)}");
@@ -1832,9 +1842,7 @@ public partial class AnimePlayerWindow : Window
             }
 
 
-            var isSafeCaptionTrackRequest = ctx == CoreWebView2WebResourceContext.TextTrack
-                && IsSafeCaptionTrackUrl(uri);
-            if (ShouldBlockUrl(uri) && !isSafeCaptionTrackRequest)
+            if (ShouldBlockPlayerSubresource(ctx, uri))
             {
                 AppLogger.Debug("anime.player.embed", $"Blocked embed subresource target={DescribeExternalUrl(uri)}");
                 e.Response = _core!.Environment.CreateWebResourceResponse(
@@ -1857,7 +1865,7 @@ public partial class AnimePlayerWindow : Window
 
             var isCleanPlayerMediaRequest = !_isEmbedMode
                 && !string.IsNullOrWhiteSpace(_mediaReferer)
-                && (ctx is CoreWebView2WebResourceContext.Media or CoreWebView2WebResourceContext.XmlHttpRequest)
+                && IsCleanPlayerMediaHeaderContext(ctx)
                 && !IsTrustedHlsLibraryUrl(uri)
                 && IsSafeExternalNavigationUrl(uri);
 
@@ -2074,6 +2082,7 @@ public partial class AnimePlayerWindow : Window
             if (string.IsNullOrWhiteSpace(e.Uri)) return;
             if (TryAllowPendingAppDocumentNavigation(e.Uri))
             {
+                _acceptedNavigationId = e.NavigationId;
                 AppLogger.Info("anime.player", "Accepted app-owned player document navigation.");
                 return;
             }
@@ -2101,7 +2110,10 @@ public partial class AnimePlayerWindow : Window
             if (ShouldBlockUrl(e.Uri) && !IsLikelyStreamUrl(e.Uri))
             {
                 e.Cancel = true;
+                return;
             }
+
+            _acceptedNavigationId = e.NavigationId;
         }
         catch { }
     }
@@ -2175,9 +2187,14 @@ public partial class AnimePlayerWindow : Window
         {
             if (!e.IsSuccess)
             {
-                SetPlaybackStatus("Navigation failed.");
-                if (_isEmbedMode || PlayerLoadingOverlay.Visibility == Visibility.Visible)
+                if (ShouldReportPlaybackNavigationFailure(
+                        false,
+                        e.WebErrorStatus,
+                        e.NavigationId,
+                        _acceptedNavigationId)
+                    && (_isEmbedMode || PlayerLoadingOverlay.Visibility == Visibility.Visible))
                 {
+                    SetPlaybackStatus("Navigation failed.");
                     ShowPlayerError("Navigation failed. Check your connection and retry.");
                 }
             }
@@ -2254,15 +2271,66 @@ public partial class AnimePlayerWindow : Window
         return false;
     }
 
+    internal static bool IsCleanPlayerMediaHeaderContext(CoreWebView2WebResourceContext context) =>
+        context is CoreWebView2WebResourceContext.Media
+            or CoreWebView2WebResourceContext.XmlHttpRequest
+            or CoreWebView2WebResourceContext.Fetch;
+
+    internal static bool IsCleanPlayerGuardedSubresourceContext(CoreWebView2WebResourceContext context) =>
+        IsCleanPlayerMediaHeaderContext(context)
+        || context == CoreWebView2WebResourceContext.TextTrack;
+
+    internal static bool IsCaptionFetchContext(CoreWebView2WebResourceContext context) =>
+        context is CoreWebView2WebResourceContext.TextTrack
+            or CoreWebView2WebResourceContext.Fetch
+            or CoreWebView2WebResourceContext.XmlHttpRequest;
+
+    internal static bool IsCaptionTrackRequest(CoreWebView2WebResourceContext context, string? uri) =>
+        IsCaptionFetchContext(context) && IsSafeCaptionTrackUrl(uri);
+
+    internal static bool ShouldBlockPlayerSubresource(CoreWebView2WebResourceContext context, string uri) =>
+        ShouldBlockUrl(uri) && !IsCaptionTrackRequest(context, uri);
+
     internal static bool ShouldAttachMediaHeaders(string uri, CoreWebView2WebResourceContext context)
     {
-
-
         return IsStreamMediaUrl(uri)
-            || ((context is CoreWebView2WebResourceContext.Media or CoreWebView2WebResourceContext.XmlHttpRequest) && IsLikelyStreamUrl(uri))
+            || (IsCleanPlayerMediaHeaderContext(context) && IsLikelyStreamUrl(uri))
+            || (IsCaptionFetchContext(context) && IsSafeCaptionTrackUrl(uri));
+    }
 
+    internal static bool HlsJsPathReportsOnlyFatalPlaybackErrors(string bootScript)
+    {
+        if (string.IsNullOrEmpty(bootScript))
+        {
+            return false;
+        }
 
-            || (context == CoreWebView2WebResourceContext.TextTrack && IsSafeCaptionTrackUrl(uri));
+        var hlsAt = bootScript.IndexOf("Hls.isSupported()", StringComparison.Ordinal);
+        var nativeAt = bootScript.IndexOf("canPlayType(", StringComparison.Ordinal);
+        var fatalAt = bootScript.IndexOf("code:-5", StringComparison.Ordinal);
+        var errorAt = bootScript.IndexOf("addEventListener('error'", StringComparison.Ordinal);
+        return hlsAt >= 0
+            && nativeAt > hlsAt
+            && fatalAt > hlsAt
+            && fatalAt < nativeAt
+            && errorAt > nativeAt
+            && bootScript.LastIndexOf("addEventListener('error'", StringComparison.Ordinal) == errorAt;
+    }
+
+    internal static bool ShouldReportPlaybackNavigationFailure(
+        bool isSuccess,
+        CoreWebView2WebErrorStatus errorStatus,
+        ulong navigationId,
+        ulong acceptedNavigationId)
+    {
+        if (isSuccess || navigationId == 0 || navigationId != acceptedNavigationId)
+        {
+            return false;
+        }
+
+        return errorStatus is not (
+            CoreWebView2WebErrorStatus.OperationCanceled
+            or CoreWebView2WebErrorStatus.ConnectionAborted);
     }
 
 
@@ -2291,8 +2359,27 @@ public partial class AnimePlayerWindow : Window
             return false;
         }
 
-        return uri.AbsolutePath.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase)
+        return IsSupportedCaptionPath(uri.AbsolutePath)
+            && !HostContainsBlockFragment(uri)
             && !IsSpriteCaptionTrack(uri.AbsoluteUri, null);
+    }
+
+    private static bool IsSupportedCaptionPath(string absolutePath) =>
+        absolutePath.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase)
+        || absolutePath.EndsWith(".srt", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HostContainsBlockFragment(Uri uri)
+    {
+        var host = uri.IdnHost.ToLowerInvariant();
+        foreach (var frag in BlockHostFragments)
+        {
+            if (host.Contains(frag, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Thumbnail WebVTT cues are image fragments such as sprite.jpg#xywh=640,0,160,90.
@@ -2311,8 +2398,18 @@ public partial class AnimePlayerWindow : Window
     }
 
 
-    internal static bool ShouldUseAnonymousCrossOrigin(string? captionTracksHtml) =>
-        !string.IsNullOrEmpty(captionTracksHtml);
+    internal static bool ShouldUseAnonymousCrossOrigin(string? captionTracksHtml)
+    {
+        if (string.IsNullOrEmpty(captionTracksHtml))
+        {
+            return false;
+        }
+
+        // Remote WebVTT needs a CORS media element. SubRip is converted to a
+        // same-document blob, so it must not force the video request into CORS.
+        return captionTracksHtml.Contains(".vtt\"", StringComparison.OrdinalIgnoreCase)
+            || captionTracksHtml.Contains(".vtt?", StringComparison.OrdinalIgnoreCase);
+    }
 
     internal static string BuildCaptionTrackHtml(IEnumerable<SubtitleTrack>? sourceTracks)
     {

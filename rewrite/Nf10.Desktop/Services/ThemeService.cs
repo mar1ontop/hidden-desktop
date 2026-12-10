@@ -699,7 +699,17 @@ public static class ThemeService
                         }
                         else
                         {
-                            app.Resources[brushKey] = new LinearGradientBrush(color, endColor, startPoint, endPoint);
+                            app.Resources[brushKey] = new LinearGradientBrush
+                            {
+                                StartPoint = startPoint,
+                                EndPoint = endPoint,
+                                GradientStops = new GradientStopCollection
+                                {
+                                    new GradientStop(leftColor, 0),
+                                    new GradientStop(centerColor, 0.5),
+                                    new GradientStop(rightColor, 1),
+                                },
+                            };
                         }
                     }
                     else

@@ -126,6 +126,11 @@ class Honeytoon:
             seen.add(slug)
             img = anchor.select_one("img")
             title = self._clean_text(anchor.get("title") or anchor.get_text(" ", strip=True))
+            if title.lower() in {"read now", "continue", "start reading", "read", "view"}:
+                alt = ""
+                if img is not None:
+                    alt = self._clean_text(img.get("alt") or img.get("title") or "")
+                title = alt
             if not title:
                 title = slug.replace("-", " ").title()
             image = ""
@@ -143,7 +148,7 @@ class Honeytoon:
                 break
         return cards
 
-    @cached("honeytoon_home_v2", ttl_seconds=7200)
+    @cached("honeytoon_home_v3", ttl_seconds=7200)
     def get_home_page_sections(self):
         sections = {"updated": [], "featured": [], "popular": []}
         for path in ("/", "/ranking"):
@@ -156,7 +161,8 @@ class Honeytoon:
                     if not sections["updated"] and not sections["popular"]:
                         sections["updated"] = self._cards_from_section(soup, ".section")[:80]
                 if not sections["updated"]:
-                    sections["updated"] = self._cards_from_homepage(soup)
+                    preview = self._cards_from_section(soup, "body")
+                    sections["updated"] = (preview or self._cards_from_homepage(soup))[:80]
                 if not sections["popular"] and sections["updated"]:
                     sections["popular"] = sections["updated"][:20]
                 if sections["updated"] or sections["popular"]:

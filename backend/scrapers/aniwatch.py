@@ -471,6 +471,8 @@ class AniWatch:
             description = append_marker(description, tags, max_chars=0)
             return {"id": mid, "title": title, "description": description,
                     "image": upgrade_cover_url(image), "source": self.SITE_TAG}
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return {"id": mid, "title": mid.replace("-", " ").title(), "description": "",
                     "image": "", "source": self.SITE_TAG}
@@ -877,12 +879,16 @@ class AniWatch:
                     raise
                 break
             except Exception:
+                if strict_first:
+                    break
                 continue
             if candidate_stream and not stream_url:
                 stream_url = candidate_stream
                 found_embed = embed
             if candidate_subtitles and not subtitles:
                 subtitles = candidate_subtitles
+            if strict_first:
+                break
             if stream_url and (not wants_subs or subtitles):
                 found_embed = found_embed or embed
                 break

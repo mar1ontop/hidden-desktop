@@ -1,7 +1,16 @@
+import re
 from urllib.parse import unquote, urlparse
 
-from ._http import make_soup
-from ._madara_site import MadaraSiteScraper
+from ._http import NON_CONTENT_IMAGE_SKIP, make_soup
+from ._madara_site import _CHAPTER_IMG_RE, MadaraSiteScraper
+
+
+_JUNK_PAGE_RE = re.compile(
+    r"banner|kurotoon|presentation|close_button|/cropped-|"
+    r"facebook\.com|_\d{6,}_n\.(?:webp|png|jpe?g)|screenshot|"
+    r"images-delivery\.com|sale-orig|official\.png",
+    re.I,
+)
 
 
 class Mangalc(MadaraSiteScraper):
@@ -63,6 +72,24 @@ class Mangalc(MadaraSiteScraper):
             if decoded and decoded in mapping:
                 return mapping[decoded]
         return super()._chapter_page_url(manga_id, chapter_id)
+
+    def _pages_from_chapter_html(self, html):
+        pages = [page for page in super()._pages_from_chapter_html(html) if not _JUNK_PAGE_RE.search(page)]
+        if pages:
+            return pages
+        # The reader selector stops on the promo image and never reaches
+        # chapter files that are only present elsewhere in the document.
+        kept = []
+        seen = set()
+        for url in _CHAPTER_IMG_RE.findall(html or ""):
+            low = url.lower()
+            if url in seen or _JUNK_PAGE_RE.search(url):
+                continue
+            if any(skip in low for skip in NON_CONTENT_IMAGE_SKIP):
+                continue
+            seen.add(url)
+            kept.append(url)
+        return kept
 
 
 SCRAPER_CLASS = Mangalc

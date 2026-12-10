@@ -143,7 +143,13 @@ class JustAnime(BaseHttpScraper):
         try:
             rows: list = []
             for page in (1, 2):
-                payload = self._api("/search", {"query": text[:80], "page": str(page)})
+                try:
+                    payload = self._api("/search", {"query": text[:80], "page": str(page)})
+                except CloudflareBlockedError:
+                    raise
+                except Exception:
+                    # A failed later page must not throw away rows already collected.
+                    break
                 batch = payload.get("results") if isinstance(payload.get("results"), list) else []
                 rows.extend(batch)
                 info = payload.get("pageInfo") if isinstance(payload.get("pageInfo"), dict) else {}
@@ -152,7 +158,12 @@ class JustAnime(BaseHttpScraper):
             if not rows:
                 # Fallback to the suggestions endpoint (5 capped, paginated).
                 for page in (1, 2):
-                    payload = self._api("/search/suggestions", {"query": text[:80], "page": str(page)})
+                    try:
+                        payload = self._api("/search/suggestions", {"query": text[:80], "page": str(page)})
+                    except CloudflareBlockedError:
+                        raise
+                    except Exception:
+                        break
                     batch = payload.get("data") if isinstance(payload.get("data"), list) else []
                     if not batch:
                         break
@@ -189,8 +200,17 @@ class JustAnime(BaseHttpScraper):
             return cached
         rows = []
         seen = set()
+        complete = True
         for page in range(1, 21):
-            payload = self._api(f"/anime/{series_id}/episodes", {"page": str(page)})
+            try:
+                payload = self._api(f"/anime/{series_id}/episodes", {"page": str(page)})
+            except CloudflareBlockedError:
+                raise
+            except Exception:
+                if not rows:
+                    raise
+                complete = False
+                break
             batch = payload.get("episodes") if isinstance(payload.get("episodes"), list) else []
             if not batch:
                 break
@@ -210,7 +230,9 @@ class JustAnime(BaseHttpScraper):
                 break
         if not rows:
             raise ValueError("justanime episode list was empty")
-        self._episodes[series_id] = rows
+        # A partial list is usable now, but a later request should try the missing pages again.
+        if complete:
+            self._episodes[series_id] = rows
         return rows
 
     def _server_map(self, series_id: str, number: str) -> dict:

@@ -274,6 +274,8 @@ class Miruro:
                 scored.append((miss, card.get("title") or "", card))
             scored.sort(key=lambda item: (item[0], item[1]))
             return [card for _, _, card in scored]
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return []
 
@@ -308,6 +310,8 @@ class Miruro:
                 "image": upgrade_cover_url(image, self.domain),
                 "source": self.SITE_TAG,
             }
+        except CloudflareBlockedError:
+            raise
         except Exception:
             return {
                 "id": mid,

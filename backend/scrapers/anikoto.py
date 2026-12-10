@@ -337,7 +337,9 @@ class Anikoto(BaseHttpScraper):
                 return unavailable_playback("Anikoto did not provide a playable server for this episode.")
             if preferred:
                 # Honor an explicit server pick (player dropdown); no silent switching.
-                ordered = [item for item in group if item["id"] == preferred] or [group[0]]
+                ordered = [item for item in group if item["id"] == preferred]
+                if not ordered:
+                    return unavailable_playback("Anikoto does not have that server for this episode.")
             else:
                 ordered = list(group)
             embed = ""

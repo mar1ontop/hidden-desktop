@@ -12,6 +12,7 @@ public enum OfflineMediaKind
 {
     Manga,
     Anime,
+    LightNovel,
 }
 
 
@@ -49,8 +50,10 @@ public sealed class OfflineStorageService
     {
         public int AnimeSeriesCount { get; init; }
         public int AnimeEpisodeCount { get; init; }
-        public int TotalSeriesCount => SeriesCount + AnimeSeriesCount;
-        public int TotalItemCount => ChapterCount + AnimeEpisodeCount;
+        public int LightNovelSeriesCount { get; init; }
+        public int LightNovelChapterCount { get; init; }
+        public int TotalSeriesCount => SeriesCount + AnimeSeriesCount + LightNovelSeriesCount;
+        public int TotalItemCount => ChapterCount + AnimeEpisodeCount + LightNovelChapterCount;
     }
 
     public sealed record IncompleteChapter(
@@ -98,7 +101,8 @@ public sealed class OfflineStorageService
         }
         var mangaSummaries = OfflineChapterService.Instance.GetDownloadedSeries();
         var animeSummaries = OfflineAnimeService.Instance.GetDownloadedSeries();
-        var rows = new List<SeriesStorageRow>(mangaSummaries.Count + animeSummaries.Count);
+        var novelSummaries = OfflineLightNovelService.Instance.GetDownloadedSeries();
+        var rows = new List<SeriesStorageRow>(mangaSummaries.Count + animeSummaries.Count + novelSummaries.Count);
         var mangaBytes = new long[mangaSummaries.Count];
         var animeBytes = new long[animeSummaries.Count];
         var mangaChapterCount = 0;
@@ -157,6 +161,22 @@ public sealed class OfflineStorageService
                 s.LastDownloadedUtc,
                 OfflineMediaKind.Anime));
         }
+        var novelChapterCount = 0;
+        foreach (var s in novelSummaries)
+        {
+            ct.ThrowIfCancellationRequested();
+            var bytes = OfflineLightNovelService.Instance.GetSeriesByteCount(s.Site, s.SeriesId);
+            total += bytes;
+            novelChapterCount += s.ChapterCount;
+            rows.Add(new SeriesStorageRow(
+                s.Site,
+                s.SeriesId,
+                s.Title,
+                s.ChapterCount,
+                bytes,
+                s.LastDownloadedUtc,
+                OfflineMediaKind.LightNovel));
+        }
         if (diskTotal > total)
         {
             total = diskTotal;
@@ -167,6 +187,8 @@ public sealed class OfflineStorageService
         {
             AnimeSeriesCount = animeSummaries.Count,
             AnimeEpisodeCount = animeEpisodeCount,
+            LightNovelSeriesCount = novelSummaries.Count,
+            LightNovelChapterCount = novelChapterCount,
         };
         lock (_snapshotCacheLock)
         {
@@ -208,19 +230,35 @@ public sealed class OfflineStorageService
         ArgumentNullException.ThrowIfNull(snapshot);
 
         var size = FormatBytes(snapshot.TotalBytes);
-        if (snapshot.AnimeSeriesCount <= 0 && snapshot.AnimeEpisodeCount <= 0)
+        var hasAnime = snapshot.AnimeSeriesCount > 0 || snapshot.AnimeEpisodeCount > 0;
+        var hasNovels = snapshot.LightNovelSeriesCount > 0 || snapshot.LightNovelChapterCount > 0;
+        if (!hasAnime && !hasNovels)
         {
-
             return $"{snapshot.SeriesCount} series · {snapshot.ChapterCount} chapters · {size} on disk";
         }
 
-        if (snapshot.SeriesCount <= 0 && snapshot.ChapterCount <= 0)
+        if (snapshot.SeriesCount <= 0 && snapshot.ChapterCount <= 0 && !hasNovels)
         {
             return $"{snapshot.AnimeSeriesCount} anime series · {snapshot.AnimeEpisodeCount} episodes · {size} on disk";
         }
 
-        return $"{snapshot.SeriesCount} manga series · {snapshot.ChapterCount} chapters · " +
-               $"{snapshot.AnimeSeriesCount} anime series · {snapshot.AnimeEpisodeCount} episodes · {size} on disk";
+        var parts = new List<string>();
+        if (snapshot.SeriesCount > 0 || snapshot.ChapterCount > 0)
+        {
+            parts.Add($"{snapshot.SeriesCount} manga series · {snapshot.ChapterCount} chapters");
+        }
+
+        if (hasAnime)
+        {
+            parts.Add($"{snapshot.AnimeSeriesCount} anime series · {snapshot.AnimeEpisodeCount} episodes");
+        }
+
+        if (hasNovels)
+        {
+            parts.Add($"{snapshot.LightNovelSeriesCount} novel series · {snapshot.LightNovelChapterCount} chapters");
+        }
+
+        return string.Join(" · ", parts) + $" · {size} on disk";
     }
 
     public async Task<RepairReport> ScanIntegrityAsync(CancellationToken ct = default)
