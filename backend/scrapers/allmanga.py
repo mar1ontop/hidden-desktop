@@ -36,15 +36,7 @@ _WS_RE = re.compile(r"\s+")
 _CHAPTER_REF_FULL_RE = re.compile(r"^chapter-(.+?)-(sub|raw)$", re.I)
 _CHAPTER_REF_PREFIX_RE = re.compile(r"^chapter-(.+)$", re.I)
 _CHAPTER_SORT_RE = re.compile(r"^chapter-(-?\d+(?:\.\d+)?)(?:-(?:sub|raw))?$", re.I)
-_THUMB_NAME_RE = re.compile(r"^(.*?)([\w-]+)\.(jpg|png|jpeg|webp)$", re.I)
-_EPISODE_INFO_QUERY = """
-query($showId: String!, $episodeNumStart: Float!, $episodeNumEnd: Float!) {
-  episodeInfos(showId: $showId, episodeNumStart: $episodeNumStart, episodeNumEnd: $episodeNumEnd) {
-    thumbnails
-    pictureUrlsProcessed
-  }
-}
-""".strip()
+_DIGIT_RE = re.compile(r"\d")
 
 _POPULAR_QUERY = """
 query (
@@ -552,7 +544,7 @@ class AllManga:
                 row = episode_map.get(num_str)
                 if row:
                     notes = (row.get("notes") or "").strip()
-                    if notes and not re.search(r"\d", notes):
+                    if notes and not _DIGIT_RE.search(notes):
                         name = f"{name}: {notes}"
 
                 chapters.append(
@@ -572,47 +564,6 @@ class AllManga:
         chapter_num, translation = self._parse_chapter_ref(chapter_id)
         if not mid or not chapter_num:
             return {"mangaId": manga_id, "chapterId": chapter_id, "pages": []}
-
-        try:
-            ep_num = float(chapter_num)
-            ep_data = self._gql(
-                _EPISODE_INFO_QUERY,
-                {
-                    "showId": f"manga@{mid}",
-                    "episodeNumStart": ep_num,
-                    "episodeNumEnd": ep_num,
-                }
-            )
-            infos = (ep_data.get("data") or {}).get("episodeInfos") or []
-            if infos:
-                info = infos[0]
-                thumbnails = info.get("thumbnails") or []
-                processed = info.get("pictureUrlsProcessed")
-                if thumbnails and processed:
-                    thumb_url = thumbnails[0]
-                    match = _THUMB_NAME_RE.search(thumb_url)
-                    if match:
-                        base_path = match.group(1)
-                        ext = match.group(3)
-                        base_path = base_path.replace("https://img.youtube-anime.com", _THUMBNAIL_CDN.rstrip("/"))
-                        if not _URL_RE.match(base_path):
-                            if base_path.startswith("//"):
-                                base_path = "https:" + base_path
-                            else:
-                                base_path = f"{_THUMBNAIL_CDN}{base_path.lstrip('/')}"
-                        try:
-                            count = int(processed)
-                            pages = [f"{base_path}{i}.{ext}" for i in range(1, count + 1)]
-                            if pages:
-                                return {
-                                    "mangaId": mid,
-                                    "chapterId": chapter_id,
-                                    "pages": pages,
-                                }
-                        except ValueError:
-                            pass
-        except Exception:
-            pass
 
         try:
             data = self._gql(

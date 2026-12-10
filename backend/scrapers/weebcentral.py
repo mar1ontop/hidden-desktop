@@ -42,6 +42,7 @@ _PROMO_DESC_RE = re.compile(
 
 
 _WEEB_LIKES_RE = re.compile(r"likes:\s*(\d+)")
+_COMMENT_KEY_CLEAN_RE = re.compile(r"[^A-Za-z0-9_-]")
 
 
 def parse_weebcentral_comments(html, offset=0, limit=30):
@@ -71,11 +72,11 @@ def parse_weebcentral_comments(html, offset=0, limit=30):
 
 def _weeb_article(article):
     raw_id = str(article.get("id") or "")
-    key = re.sub(r"[^A-Za-z0-9_-]", "", raw_id.split("comment-", 1)[-1])[:80]
+    key = _COMMENT_KEY_CLEAN_RE.sub("", raw_id.split("comment-", 1)[-1])[:80]
     body = _weeb_owned(article, "p.whitespace-pre-wrap")
-    text = re.sub(r"\s+", " ", (body.get_text(" ", strip=True) if body else "")).strip()[:500]
+    text = _WS_RE.sub(" ", (body.get_text(" ", strip=True) if body else "")).strip()[:500]
     author_node = _weeb_owned(article, "span.font-semibold")
-    author = re.sub(r"\s+", " ", (author_node.get_text(" ", strip=True) if author_node else "")).strip()
+    author = _WS_RE.sub(" ", (author_node.get_text(" ", strip=True) if author_node else "")).strip()
     likes = 0
     for node in article.select("[x-data]"):
         if node.find_parent("article") not in (None, article):

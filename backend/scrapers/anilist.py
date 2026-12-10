@@ -18,6 +18,16 @@ query ($search: String, $sort: [MediaSort]) {
   }
 }
 """
+_DETAILS_QUERY = """
+query ($id: Int) {
+  Media(id: $id, type: MANGA) {
+    id
+    description
+    title { english romaji }
+    coverImage { large }
+  }
+}
+"""
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 _REVIEWS_QUERY = """
@@ -116,9 +126,42 @@ class Anilist:
             cards = []
         return {"updated": cards, "popular": cards[:15], "featured": cards[:12]}
 
-    @cached("anilist_details_v1", ttl_seconds=43200)
+    def _media_by_id(self, media_id):
+        try:
+            media_id = int(str(media_id).strip())
+        except (TypeError, ValueError):
+            return {}
+        try:
+            response = self._request(
+                "POST",
+                self.API,
+                json={"query": _DETAILS_QUERY, "variables": {"id": media_id}},
+            )
+        except Exception:
+            return {}
+        if not response.ok:
+            return {}
+        try:
+            payload = response.json()
+        except Exception:
+            return {}
+        media = ((payload or {}).get("data") or {}).get("Media")
+        return media if isinstance(media, dict) else {}
+
+    @cached("anilist_details_v2", ttl_seconds=43200)
     def get_manga_details(self, manga_id):
         manga_key = self._clean(manga_id)
+        if manga_key.isdigit():
+            media = self._media_by_id(manga_key)
+            if media and str(media.get("id") or "") == manga_key:
+                titles = media.get("title") or {}
+                cover = media.get("coverImage") or {}
+                return {
+                    "id": manga_key,
+                    "title": self._clean(titles.get("english") or titles.get("romaji")) or manga_key,
+                    "description": self._clean(media.get("description"))[:800],
+                    "image": self._clean(cover.get("large")),
+                }
         try:
             rows = self._cards(self._media(search=manga_key, sort=["SEARCH_MATCH"]))
         except Exception:

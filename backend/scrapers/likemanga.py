@@ -2,6 +2,7 @@ import re
 from urllib.parse import urlparse
 
 from .cache import cached
+from ._errors import reraise_cloudflare
 from ._madara_site import MadaraSiteScraper
 from ._time_utils import append_release_label
 from ._http import make_soup
@@ -95,8 +96,8 @@ class Likemanga(MadaraSiteScraper):
 
             if not chapters:
                 chapters = super().get_chapters(manga_id)
-        except Exception:
-            pass
+        except Exception as exc:
+            reraise_cloudflare(exc)
 
         return chapters
 
@@ -139,8 +140,8 @@ class Likemanga(MadaraSiteScraper):
                     desc = f"Genres: {tag_text}"
 
             details["description"] = desc[:600]
-        except Exception:
-            pass
+        except Exception as exc:
+            reraise_cloudflare(exc)
 
         return details
 

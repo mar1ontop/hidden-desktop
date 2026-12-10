@@ -10,7 +10,10 @@ from ._genres import append_marker, first_nonempty, from_api_items, from_labeled
 from ._time_utils import relative_time_label
 
 _WS_RE = re.compile(r"\s+")
+_DASH_RE = re.compile(r"[-_]+")
 _SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+_CHAPTER_TITLE_RE = re.compile(r"^chapter\s+\d", flags=re.IGNORECASE)
+_DATE_TITLE_RE = re.compile(r"\b20\d{2}-\d{2}-\d{2}\b")
 
 
 def parse_qimanhwa_comments(payload, replies_by_parent=None, offset: int = 0, limit: int = 30) -> dict:
@@ -99,7 +102,7 @@ class QiManhwa:
 
     @staticmethod
     def _humanize_slug(value):
-        text = re.sub(r"[-_]+", " ", str(value or "")).strip()
+        text = _DASH_RE.sub(" ", str(value or "")).strip()
         if not text:
             return "Untitled"
         return " ".join(part.capitalize() for part in text.split())
@@ -187,9 +190,9 @@ class QiManhwa:
             return False
         if "/chapters/" in slug_value or slug_value.startswith("chapter-"):
             return False
-        if re.match(r"^chapter\s+\d", title_value, flags=re.IGNORECASE):
+        if _CHAPTER_TITLE_RE.match(title_value):
             return False
-        if re.search(r"\b20\d{2}-\d{2}-\d{2}\b", title_value):
+        if _DATE_TITLE_RE.search(title_value):
             return False
         return True
 

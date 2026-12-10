@@ -15,6 +15,8 @@ from ._base import BaseHttpScraper
 _TITLE_NO_RE = re.compile(r"(?:^|/)title[_-]?no=(\d+)", re.I)
 _EPISODE_NO_RE = re.compile(r"(?:^|/)episode[_-]?no=(\d+)", re.I)
 _VIEWER_PATH_RE = re.compile(r"/ep(?:isode)?-[^/]+/viewer$", re.I)
+_MOTION_DOC_URL_RE = re.compile(r"documentURL:\s*'([^']+)'")
+_MOTION_JPG_PATH_RE = re.compile(r"jpg:\s*'([^']+)\{")
 
 
 class Webtoons(BaseHttpScraper):
@@ -485,8 +487,8 @@ class Webtoons(BaseHttpScraper):
 
     def _motion_toon_pages(self, soup):
         doc_text = str(soup)
-        doc_url_match = re.search(r"documentURL:\s*'([^']+)'", doc_text)
-        motion_path_match = re.search(r"jpg:\s*'([^']+)\{", doc_text)
+        doc_url_match = _MOTION_DOC_URL_RE.search(doc_text)
+        motion_path_match = _MOTION_JPG_PATH_RE.search(doc_text)
         if not doc_url_match or not motion_path_match:
             return []
 

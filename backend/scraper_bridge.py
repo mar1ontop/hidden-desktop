@@ -33,7 +33,6 @@ from scrapers._cf import (
 )
 from scrapers._errors import CloudflareBlockedError, SsrfBlockedError
 from scrapers._http import (
-    get_pinned_public_response,
     is_supported_image_payload,
     normalize_chapter_page_urls,
 )
@@ -1692,6 +1691,8 @@ def _has_supported_image_signature(body: bytes, content_type: str = "") -> bool:
 
 
 def _safe_get_image(url, session, timeout=8, headers=None, max_redirects=8):
+    from scrapers._http import get_pinned_public_response
+
     current = str(url or "").strip()
     extra_headers = headers or {}
     for _ in range(max_redirects + 1):

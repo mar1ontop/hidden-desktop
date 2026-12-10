@@ -7,6 +7,7 @@ from ._cf import build_sessions, request_with_fallback
 from ._http import make_soup, response_text
 
 _WS_RE = re.compile(r"\s+")
+_CHAPTER_PATH_RE = re.compile(r"/chapter/[^\"'<>?#]+/(\d+)", re.IGNORECASE)
 
 
 def parse_novelcool_comments(html, offset=0, limit=30):
@@ -93,7 +94,7 @@ def _novelcool_book_id(html):
 
 class NovelCool:
     SITE_TAG = "novelcool"
-    BASE_URL = "https://www.novelcool.com"
+    BASE_URL = "http://www.novelcool.com"
 
     def __init__(self):
         self.domain = self.BASE_URL
@@ -204,13 +205,7 @@ class NovelCool:
             title, desc, image = slug, "", ""
         return {"id": slug, "title": title, "description": desc[:800], "image": image}
 
-    @cached("novelcool_chapters_v3", ttl_seconds=3600)
-    def get_chapters(self, manga_id):
-        slug = self._clean(manga_id).strip("/")
-        try:
-            soup = self._soup(f"/novel/{slug}.html")
-        except Exception:
-            return []
+    def _chapter_rows_from_soup(self, soup, slug):
         rows = []
         seen = set()
         for item in soup.select(".chapter-item"):
@@ -229,7 +224,7 @@ class NovelCool:
                 chapter_id = urlparse(href).path.rstrip("/").split("/")[-1]
                 chapter_id = chapter_id[:-5] if chapter_id.lower().endswith(".html") else chapter_id
             if not chapter_id:
-                chapter_id = re.sub(r"\s+", "-", name)
+                chapter_id = _WS_RE.sub("-", name)
             if not chapter_id or chapter_id == slug or chapter_id in seen:
                 continue
             seen.add(chapter_id)
@@ -238,8 +233,95 @@ class NovelCool:
                 break
         return rows
 
+    def _catalogue_rows(self, chapter_url):
+        """Newer books ad-hijack novel-page chapter links; the chapter page
+        itself embeds a full catalogue (chp-catalogue-m-list) with real URLs."""
+        try:
+            soup = self._soup(chapter_url)
+        except Exception:
+            return []
+        catalogue = soup.select_one(".chp-catalogue-m-list")
+        if catalogue is None:
+            return []
+        rows = []
+        seen = set()
+        for anchor in catalogue.select("a[href]"):
+            match = _CHAPTER_PATH_RE.search(anchor.get("href") or "")
+            if not match:
+                continue
+            chapter_id = match.group(1)
+            if chapter_id in seen:
+                continue
+            seen.add(chapter_id)
+            title = self._clean(anchor.get("title"))
+            name_node = anchor.select_one(".chapter-item-title")
+            name = self._clean(name_node.get_text(" ", strip=True) if name_node else "") or title
+            rows.append({"id": chapter_id, "name": name or chapter_id})
+            if len(rows) >= 80:
+                break
+        return rows
+
+    @cached("novelcool_chapters_v4", ttl_seconds=3600)
+    def get_chapters(self, manga_id):
+        slug = self._clean(manga_id).strip("/")
+        try:
+            soup = self._soup(f"/novel/{slug}.html")
+        except Exception:
+            return []
+        rows = self._chapter_rows_from_soup(soup, slug)
+        real = [row for row in rows if row["id"].isdigit()]
+        if len(real) < 2:
+            # Chapter links ad-hijacked: resolve via the latest chapter's catalogue.
+            latest = ""
+            for anchor in soup.select("a[href]"):
+                href = anchor.get("href") or ""
+                if "novelcool.com" in urlparse(href).netloc.lower() and _CHAPTER_PATH_RE.search(href):
+                    latest = href
+                    break
+            if latest:
+                catalogue_rows = self._catalogue_rows(latest)
+                if len(catalogue_rows) >= 2:
+                    return catalogue_rows
+        return rows
+
+    @staticmethod
+    def _chapter_text(soup):
+        collecting = False
+        paras = []
+        for node in soup.find_all("p"):
+            classes = node.get("class") or []
+            if "chapter-start-mark" in classes:
+                collecting = True
+                continue
+            if "chapter-end-mark" in classes:
+                break
+            if collecting:
+                text = _WS_RE.sub(" ", node.get_text(" ", strip=True)).strip()
+                if text:
+                    paras.append(text)
+        return "\n\n".join(paras)
+
     def get_chapter_details(self, manga_id, chapter_id):
-        return {"id": self._clean(chapter_id), "pages": []}
+        slug = self._clean(manga_id).strip("/")
+        key = self._clean(chapter_id)
+        # Only pure numeric ids (or real /chapter/ URLs) resolve to a chapter
+        # page. Name-derived fallback ids such as "Daily-Chaldea-2779" must NOT
+        # resolve: their digit runs would fetch an unrelated chapter's text.
+        numeric_id = ""
+        if key.isdigit():
+            numeric_id = key
+        else:
+            path_match = _CHAPTER_PATH_RE.search(key)
+            if path_match:
+                numeric_id = path_match.group(1)
+        text = ""
+        if numeric_id:
+            try:
+                soup = self._soup(f"https://www.novelcool.com/chapter/x/{numeric_id}/")
+                text = self._chapter_text(soup)
+            except Exception:
+                text = ""
+        return {"id": key, "mangaId": slug, "pages": [], "text": text}
 
 
     def get_series_comments(self, manga_id, offset=0, limit=30):

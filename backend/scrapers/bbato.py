@@ -132,7 +132,7 @@ class Bbato:
     COVER_CDN = "https://cdn5.sags2mobile.com/thumb"
 
     def __init__(self):
-        self.base_url = "https://bbato.com"
+        self.base_url = "https://bato1.co.uk"
         self.domain = self.base_url
         self.timeout = 8
         self.session, self.cf_session, _ua = build_sessions(

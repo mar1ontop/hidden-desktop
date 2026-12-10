@@ -27,7 +27,9 @@ def _omega_series_comments(html: str, offset: int = 0, limit: int = 30):
         return None
     items = listing.find_all("li", recursive=False)
     if items:
-        raise RuntimeError("omega comment list was not parsed")
+        # Non-empty feed: not parsed by this fast path. Return None so the
+        # caller falls through to the generic parser instead of crashing.
+        return None
     return {"supported": True, "comments": [], "has_more": False}
 
 
@@ -208,7 +210,7 @@ class OmegaScans:
             text = response.text
         return make_soup(text)
 
-    @cached('get_home_page_sections_v2', ttl_seconds=14400)
+    @cached('omegascans_home_v3', ttl_seconds=14400)
     def get_home_page_sections(self):
         try:
             response = self._get("/")

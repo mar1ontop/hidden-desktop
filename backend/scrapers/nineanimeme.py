@@ -775,30 +775,34 @@ class NineAnimeMe:
                 if stream_url:
                     stream_referer = page_url
 
-            if not stream_url and embed_url:
+            target_cand = ""
+            megaplay_resolver = None
+            default_referer = ""
+            if embed_url:
                 target_cand = inner_embed or embed_url
                 cand_low = (target_cand or "").lower()
                 if "megavid" in cand_low:
                     megaplay_resolver, default_referer = resolve_megavid_stream, "https://megavid.buzz/"
                 elif any(x in cand_low for x in ("megaplay", "vidwish", "1anime")):
                     megaplay_resolver, default_referer = resolve_megaplay_stream, "https://megaplay.buzz/"
-                else:
-                    megaplay_resolver, default_referer = None, ""
-                if megaplay_resolver is not None:
-                    try:
-                        m_res = megaplay_resolver(target_cand, session=self.session or None, timeout=self.TIMEOUT)
-                        m_stream = m_res.get("stream_url") or ""
-                        if m_stream and not is_ssrf_blocked_url(m_stream):
-                            stream_url = m_stream
-                            stream_referer = m_res.get("stream_referer") or default_referer
-                            if m_res.get("subtitles"):
-                                subtitle_tracks = m_res["subtitles"]
-                                has_subs = True
-                                sub_lang = "en"
-                    except CloudflareBlockedError:
+            if megaplay_resolver is not None and (not stream_url or not subtitle_tracks):
+                try:
+                    m_res = megaplay_resolver(target_cand, session=self.session or None, timeout=self.TIMEOUT)
+                    m_stream = m_res.get("stream_url") or ""
+                    if m_stream and not is_ssrf_blocked_url(m_stream) and not stream_url:
+                        stream_url = m_stream
+                        stream_referer = m_res.get("stream_referer") or default_referer
+                    if m_res.get("subtitles"):
+                        subtitle_tracks = m_res["subtitles"]
+                        has_subs = True
+                        sub_lang = "en"
+                except CloudflareBlockedError:
+                    # Best-effort subtitle fetch: a challenge here must not kill
+                    # an already-resolved direct stream.
+                    if not stream_url:
                         raise
-                    except Exception:
-                        pass
+                except Exception:
+                    pass
 
             if "english sub" in html.lower() or "english-subbed" in html.lower() or "subbed" in html.lower():
                 has_subs = True

@@ -88,7 +88,6 @@ public partial class AnimePlayerWindow : Window
     private int _unsafeEmbedFallbackInFlight;
 
 
-    private int _aniWavesUnsafeProviderRecoveryAttempted;
     private int _loadGeneration;
     private int _embedObservedMedia;
     private CancellationTokenSource? _embedPlaybackWatchCts;
@@ -148,7 +147,6 @@ public partial class AnimePlayerWindow : Window
         "fonts.googleapis.com", "fonts.gstatic.com",
         "cdnjs.cloudflare.com", "ajax.googleapis.com", "code.jquery.com",
 
-        "aniwaves.ru", "www.aniwaves.ru", "static.aniwaves.ru", "aniwave.to",
         "miruro.ro", "www.miruro.ro",
         "aniwatchtv.ro", "www.aniwatchtv.ro", "aniwatch.to", "aniwatchtv.to",
         "animekai.beer", "www.animekai.beer", "animekai.to",
@@ -210,7 +208,7 @@ public partial class AnimePlayerWindow : Window
         "vidhide.com", "vidhidepro.com", "vidhidepre.com", "vidhidevip.com", "filelions.to", "filelions.online",
         "gogohd.net", "anihdplay.com", "playgo1.cc", "gogo-play.net", "embtaku.pro", "anitaku.to", "anitaku.so",
         "gogoanime.me.uk",
-        "aniwaves.ru", "aniwave.to", "miruro.ro", "aniwatchtv.ro", "aniwatch.to", "aniwatchtv.to", "hianime.to", "kaido.to",
+        "miruro.ro", "aniwatchtv.ro", "aniwatch.to", "aniwatchtv.to", "hianime.to", "kaido.to",
         "animekai.beer", "animekai.to", "anifast.co", "anifastcdn.info",
         "animegg.org",
         "streamzone1.site",
@@ -356,8 +354,7 @@ public partial class AnimePlayerWindow : Window
     internal static bool UsesPipeServerSelection(string? site)
     {
         var tag = (site ?? string.Empty).Trim();
-        return tag.Equals("aniwaves", StringComparison.OrdinalIgnoreCase)
-            || tag.Equals("aniwatch", StringComparison.OrdinalIgnoreCase)
+        return tag.Equals("aniwatch", StringComparison.OrdinalIgnoreCase)
             || tag.Equals("kaa", StringComparison.OrdinalIgnoreCase)
             || tag.Equals("animeheaven", StringComparison.OrdinalIgnoreCase)
             || tag.Equals("anikoto", StringComparison.OrdinalIgnoreCase)
@@ -649,7 +646,6 @@ public partial class AnimePlayerWindow : Window
         Volatile.Write(ref _unsafeEmbedFallbackInFlight, 0);
         if (resetUnsafeProviderRecovery)
         {
-            Volatile.Write(ref _aniWavesUnsafeProviderRecoveryAttempted, 0);
             Volatile.Write(ref _streamRefreshAttempted, 0);
         }
         ApplyPlayTitle();
@@ -850,6 +846,58 @@ public partial class AnimePlayerWindow : Window
   for(var i=0;i<v.textTracks.length;i++)watch(v.textTracks[i]);
   v.addEventListener('loadedmetadata',suppress);
   suppress();
+})();
+</script>
+""";
+
+    // Providers such as KickAssAnime serve SubRip (.srt) caption files, which
+    // Chromium silently ignores in <track> elements. Convert those to WebVTT
+    // via blob URLs so they render; failures keep the original URL untouched.
+    private const string SrtToVttCaptionScript = """
+<script>
+(function(){
+  var v=document.getElementById('v');
+  if(!v)return;
+  function needsConversion(src){
+    var path=String(src||'').split('?',1)[0].split('#',1)[0].toLowerCase();
+    return path.length>0&&path.slice(-4)!=='.vtt';
+  }
+  function srtToVtt(text){
+    var body=String(text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+    if(/^\s*WEBVTT/i.test(body))return body;
+    if(body.indexOf('-->')<0)return '';
+    body=body.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g,'$1.$2');
+    body=body.replace(/<\/?font[^>]*>/gi,'');
+    return 'WEBVTT\n\n'+body;
+  }
+  function convert(track){
+    if(!track||track.__vttConverted)return;
+    var src=track.getAttribute('src')||'';
+    if(!needsConversion(src))return;
+    track.__vttConverted=true;
+    fetch(src,{mode:'cors',credentials:'omit'}).then(function(resp){
+      if(!resp||!resp.ok)throw new Error('track-fetch');
+      return resp.text();
+    }).then(function(text){
+      var vtt=srtToVtt(text);
+      if(!vtt)return;
+      var url=URL.createObjectURL(new Blob([vtt],{type:'text/vtt'}));
+      var fresh=document.createElement('track');
+      fresh.kind=track.kind||'subtitles';
+      if(track.srclang)fresh.srclang=track.srclang;
+      if(track.label)fresh.label=track.label;
+      if(track.hasAttribute('default'))fresh.setAttribute('default','');
+      fresh.src=url;
+      track.parentNode.insertBefore(fresh,track.nextSibling);
+      track.remove();
+    }).catch(function(){});
+  }
+  function convertAll(){
+    var list=v.querySelectorAll('track[src]');
+    for(var i=0;i<list.length;i++)convert(list[i]);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',convertAll);
+  else convertAll();
 })();
 </script>
 """;
@@ -1166,6 +1214,7 @@ public partial class AnimePlayerWindow : Window
                 "<div id=\"msg\"></div>" +
                 BuildCleanPlayerStartupWatchdogScript(expectedLoadGeneration) +
                 SpriteCaptionGuardScript +
+                SrtToVttCaptionScript +
                 (hlsBoot ?? progressiveBoot ?? "") +
                 "</body></html>";
             // theme-audit-end
@@ -2088,14 +2137,6 @@ public partial class AnimePlayerWindow : Window
             return;
         }
 
-        if (string.Equals(_play.Site, "aniwaves", StringComparison.OrdinalIgnoreCase)
-            && _scraper is not null
-            && Interlocked.CompareExchange(ref _aniWavesUnsafeProviderRecoveryAttempted, 1, 0) == 0)
-        {
-            _ = RecoverAniWavesPlaybackAsync();
-            return;
-        }
-
         var expectedLoadGeneration = Volatile.Read(ref _loadGeneration);
         Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -2109,59 +2150,6 @@ public partial class AnimePlayerWindow : Window
             ShowPlayerError("Unsafe provider redirect blocked. Try another source.");
             NavigateToAppDocument(UnsafeEmbedFallbackHtml);
         }), DispatcherPriority.Normal);
-    }
-
-    private async Task RecoverAniWavesPlaybackAsync()
-    {
-        var expectedGeneration = Volatile.Read(ref _loadGeneration);
-        try
-        {
-            ShowPlayerLoading("Refreshing the AniWaves video source…");
-
-            var refreshed = await _scraper!.GetEpisodePlayInfoAsync(
-                _play.Site,
-                _play.SeriesId,
-                BuildPreferredPlayerEpisodeId(_play.EpisodeId),
-                _play.Title,
-                _playerLifetimeCts.Token).ConfigureAwait(false);
-
-            if (_closed || _playerLifetimeCts.IsCancellationRequested
-                || expectedGeneration != Volatile.Read(ref _loadGeneration))
-            {
-                return;
-            }
-
-            var hasSafeStream = !string.IsNullOrWhiteSpace(refreshed.StreamUrl)
-                && !IsKnownUnsafeEmbedRedirectUrl(refreshed.StreamUrl);
-            var hasSafeEmbed = IsTrustedEmbedPlayerUrl(refreshed.EmbedUrl)
-                && !IsKnownUnsafeEmbedRedirectUrl(refreshed.EmbedUrl);
-            if (!hasSafeStream && !hasSafeEmbed)
-            {
-                ShowUnsafeProviderFallback(expectedGeneration);
-                return;
-            }
-
-            var navigation = await Dispatcher.InvokeAsync(() =>
-            {
-                if (_closed || expectedGeneration != Volatile.Read(ref _loadGeneration))
-                {
-                    return Task.CompletedTask;
-                }
-
-                _play = refreshed;
-                return NavigateToCurrentPlayAsync(resetUnsafeProviderRecovery: false);
-            }, DispatcherPriority.Normal).Task.ConfigureAwait(false);
-            await navigation.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (_closed || _playerLifetimeCts.IsCancellationRequested)
-        {
-
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Warn("anime.player", $"AniWaves safe source refresh failed ({ex.GetType().Name}).");
-            ShowUnsafeProviderFallback(expectedGeneration);
-        }
     }
 
     private void ShowUnsafeProviderFallback(int expectedLoadGeneration)

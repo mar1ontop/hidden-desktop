@@ -1,9 +1,11 @@
 import base64
 import re
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from .cache import cached
 from ._cf import (
+    DEFAULT_UA,
+    _blocked_image_host,
     _read_response_body_capped,
     _safe_session_get,
     build_sessions,
@@ -11,13 +13,14 @@ from ._cf import (
     request_with_fallback,
 )
 from ._errors import CloudflareBlockedError
-from ._http import NON_CONTENT_IMAGE_SKIP, is_supported_image_payload, make_soup, response_text
+from ._http import NON_CONTENT_IMAGE_SKIP, is_ssrf_blocked_url, is_supported_image_payload, make_soup, response_text
 from ._time_utils import append_release_label
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 
 _SRCSET_WIDTH_RE = re.compile(r"(\d+)w")
 _SRCSET_DENSITY_RE = re.compile(r"([\d.]+)x")
 _SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
+_SCAN_SUFFIX_RE = re.compile(r"\s+scan\s+\d+$", re.IGNORECASE)
 _TRAILING_DIGIT_RE = re.compile(r"\d$")
 _BAD_TITLE_SELECTOR = ".chapter, .vol, .font-meta, .latest-chap"
 
@@ -55,7 +58,7 @@ class ManhwaTop:
         title = (raw_title or "").strip()
         if not title:
             title = str(manga_id).replace("-", " ").replace("_", " ").strip().title()
-        title = re.sub(r"\s+scan\s+\d+$", "", title, flags=re.IGNORECASE).strip()
+        title = _SCAN_SUFFIX_RE.sub("", title).strip()
         return title or str(manga_id)
 
     def _best_image_url(self, img):
@@ -804,9 +807,91 @@ class ManhwaTop:
 
         return {"id": chapter_id, "mangaId": manga_id, "pages": pages}
 
+    def _download_image_direct(self, url):
+        """Direct-session image fetch for CDN hosts that reject the pinned transport.
+
+        s3.manhwatop.com answers the pinned http.client transport with a 403
+        page while serving the same bytes to a normal session GET, so retry
+        failed downloads here with the SSRF guards kept in place.
+        """
+        payload = {"ok": False, "status_code": 0, "content_type": "", "data": ""}
+        target = str(url or "").strip()
+        if not target or target.startswith("data:"):
+            return payload
+        try:
+            parsed = urlparse(target)
+        except Exception:
+            return payload
+        if parsed.scheme not in ("http", "https"):
+            return payload
+        if _blocked_image_host(parsed.hostname or "") or is_ssrf_blocked_url(target):
+            return payload
+        for session in self._sessions:
+            if session is None:
+                continue
+            try:
+                user_agent = session.headers.get("User-Agent") or DEFAULT_UA
+            except Exception:
+                user_agent = DEFAULT_UA
+            headers = {
+                "User-Agent": user_agent,
+                "Accept": "image/webp,image/apng,image/png,image/jpeg,image/*,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9",
+                "Referer": f"{self.domain}/",
+                "Origin": self.domain,
+            }
+            current = target
+            for _ in range(5):
+                try:
+                    resp = session.get(
+                        current,
+                        headers=headers,
+                        timeout=self.timeout,
+                        stream=True,
+                        allow_redirects=False,
+                    )
+                except Exception:
+                    break
+                location = (resp.headers.get("Location") or "").strip()
+                if resp.status_code in (301, 302, 303, 307, 308) and location:
+                    try:
+                        resp.close()
+                    except Exception:
+                        pass
+                    current = urljoin(current, location)
+                    try:
+                        redirect_host = urlparse(current).hostname or ""
+                    except Exception:
+                        break
+                    if _blocked_image_host(redirect_host) or is_ssrf_blocked_url(current):
+                        break
+                    continue
+                try:
+                    payload["status_code"] = int(resp.status_code or 0)
+                except (TypeError, ValueError):
+                    payload["status_code"] = 0
+                payload["content_type"] = (resp.headers.get("Content-Type") or "").strip()
+                if resp.status_code != 200:
+                    try:
+                        resp.close()
+                    except Exception:
+                        pass
+                    break
+                body = _read_response_body_capped(resp)
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+                if body is None or not is_supported_image_payload(body, payload["content_type"]):
+                    break
+                payload["ok"] = True
+                payload["data"] = base64.b64encode(body).decode("ascii")
+                return payload
+        return payload
+
     def download_image(self, url):
         if "/api/common/resource/sync" not in (url or ""):
-            return download_image_with_sessions(
+            first = download_image_with_sessions(
                 self._sessions,
                 url,
                 referer=f"{self.domain}/",
@@ -814,6 +899,10 @@ class ManhwaTop:
                 timeout=self.timeout,
                 site_hint=self.SITE_TAG,
             )
+            if first.get("ok"):
+                return first
+            direct = self._download_image_direct(url)
+            return direct if direct.get("ok") else first
 
         payload = {
             "ok": False,

@@ -33,12 +33,12 @@ class Kaa(BaseHttpScraper):
     )
     _M3U8_RE = re.compile(r"https?://[^\s\"'<>\\]+\.m3u8[^\s\"'<>\\]*", re.I)
     _SUBTITLE_OBJ_RE = re.compile(
-        r'"language"\s*:\s*\[0,\s*"([^"]+)"\]\s*,\s*'
-        r'(?:"filename"\s*:\s*\[0,\s*"[^"]*"\]\s*,\s*)?'
-        r'"name"\s*:\s*\[0,\s*"([^"]+)"\]\s*,\s*'
+        r'"language"\s*:\s*\[0,\s*"([^"]+)"\][^{]*?'
+        r'"name"\s*:\s*\[0,\s*"([^"]+)"\][^{]*?'
         r'"src"\s*:\s*\[0,\s*"(https?://[^"]+)"\]',
         re.I,
     )
+    _SCHEMELESS_URL_RE = re.compile(r'"(?:https:)?/+([A-Za-z0-9])')
     _SERVER_ID_CLEAN_RE = re.compile(r"[^a-z0-9_-]")
 
     def __init__(self):
@@ -352,6 +352,9 @@ class Kaa(BaseHttpScraper):
             raise CloudflareBlockedError("Cloudflare blocked request")
         resp.raise_for_status()
         decoded = html_lib.unescape(response_text(resp))
+        # CatStream serializes protocol-relative ("//host/...") and triple-slash
+        # ("https:///host/...") URLs; normalize both before extracting.
+        decoded = self._SCHEMELESS_URL_RE.sub(r'"https://\1', decoded)
 
         stream_url = ""
         for match in self._M3U8_RE.finditer(decoded):

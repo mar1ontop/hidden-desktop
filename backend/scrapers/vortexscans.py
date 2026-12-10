@@ -94,7 +94,6 @@ class VortexScans(BaseHttpScraper):
         cards = []
         seen = set()
         try:
-            from ._http import make_soup
             for card in self._cards(make_soup(html or "")):
                 if card["id"].lower() in self._SKIP_SLUGS:
                     continue
@@ -124,7 +123,7 @@ class VortexScans(BaseHttpScraper):
             return []
         try:
             resp = self._get(f"/series?search={quote_plus(q)}")
-            cards = self._cards_from_html(resp.text or "")
+            cards = self._cards_from_html(response_text(resp) or "")
         except Exception:
             return []
         tokens = [part for part in _SEARCH_NORM_RE.sub(" ", q.lower()).split() if part]

@@ -17,6 +17,7 @@ _HERE_NEWIMGS_RE = re.compile(r"var\s+newImgs\s*=\s*\[(.*?)\]")
 _HERE_GUIDKEY_RE = re.compile(r"guidkey\s*=\s*(.*?);")
 _HERE_PIX_RE = re.compile(r'var\s+pix\s*=\s*"([^"]*)"')
 _HERE_PVALUE_RE = re.compile(r"var\s+pvalue\s*=\s*\[(.*?)\]")
+_CH_TITLE_RE = re.compile(r"^ch\.\d+", re.IGNORECASE)
 
 
 def parse_mangahere_comments(payload, offset=0, limit=30):
@@ -172,7 +173,7 @@ class MangaHere:
                 )
                 if title_a:
                     title = title_a.get("title", "") or title_a.get_text(strip=True)
-            if not title or re.match(r"^ch\.\d+", title, re.I):
+            if not title or _CH_TITLE_RE.match(title):
                 title = mid
             
             img = li.select_one(
@@ -203,7 +204,7 @@ class MangaHere:
                     continue
                 seen.add(mid)
                 title = a.get("title") or a.get_text(strip=True) or mid
-                if re.match(r"^ch\.\d+", title, re.I):
+                if _CH_TITLE_RE.match(title):
                     continue
                 img = a.select_one("img")
                 image = normalize_asset_url(img.get("src", "") if img else "", self.domain)
@@ -228,7 +229,7 @@ class MangaHere:
                         continue
                     seen.add(mid)
                     title = a.get("title") or a.get_text(strip=True) or mid
-                    if re.match(r"^ch\.\d+", title, re.I):
+                    if _CH_TITLE_RE.match(title):
                         continue
                     img = a.select_one("img")
                     image = normalize_asset_url(img.get("src", "") if img else "", self.domain)
@@ -250,7 +251,23 @@ class MangaHere:
             url = f"{self.domain}/manga/{manga_id}"
             soup = self._get_soup(url)
             title_node = soup.select_one("h1, .detail-info h1")
-            title = title_node.get_text(strip=True) if title_node else manga_id
+            title = title_node.get_text(strip=True) if title_node else ""
+            if not title:
+                og_title = soup.select_one('meta[property="og:title"]')
+                if og_title is not None and og_title.get("content"):
+                    title = str(og_title["content"]).strip()
+            if not title:
+                # e.g. "<Title> Manga - Read <Title> Online at MangaHere"
+                tab = soup.select_one("title")
+                if tab is not None:
+                    raw = tab.get_text(strip=True)
+                    for marker in (" Manga - Read", " - Read ", " Online at "):
+                        if marker in raw:
+                            raw = raw.split(marker, 1)[0].strip()
+                            break
+                    title = raw
+            if not title:
+                title = manga_id
             desc = ""
             for p in soup.select("p, .detail-info p"):
                 t = p.get_text(strip=True)

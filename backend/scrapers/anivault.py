@@ -352,12 +352,33 @@ class AniVault(BaseHttpScraper):
                 if preferred_streams:
                     streams = preferred_streams
             stream_url = ""
+            chosen_stream: dict = {}
             for stream in streams:
                 stream_url = safe_external_url(stream.get("url"), check_literal=True)
                 if stream_url:
+                    chosen_stream = stream if isinstance(stream, dict) else {}
                     break
             if not stream_url:
                 return unavailable_playback("AniVault did not provide a playable stream for this episode.")
+            subtitles: list[dict] = []
+            if audio == "sub":
+                captions = chosen_stream.get("captions") if isinstance(chosen_stream, dict) else None
+                if isinstance(captions, list):
+                    for cap in captions:
+                        if not isinstance(cap, dict):
+                            continue
+                        if str(cap.get("kind") or "").lower() not in {"subtitles", "subtitle", "captions", "caption"}:
+                            continue
+                        cap_url = safe_external_url(cap.get("src") or cap.get("url"), check_literal=True)
+                        if not cap_url:
+                            continue
+                        label = str(cap.get("label") or cap.get("language") or "English").strip() or "English"
+                        subtitles.append({
+                            "url": cap_url,
+                            "lang": str(cap.get("language") or label)[:32],
+                            "label": label[:64],
+                            "default": bool(cap.get("default")),
+                        })
             page = f"{self.domain}/watch/{series_id}/ep-{number}?track={audio}"
             return {
                 "pages": [],
@@ -366,6 +387,8 @@ class AniVault(BaseHttpScraper):
                 "streamReferer": _STREAM_REFERER,
                 "embedUrl": "",
                 "hasSubtitles": audio == "sub",
+                "subtitleLanguage": "en" if audio == "sub" else "",
+                "subtitles": subtitles,
                 "selectedServer": preferred,
             }
         except CloudflareBlockedError:

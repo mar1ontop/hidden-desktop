@@ -8,7 +8,7 @@ class CoffeeManga(MadaraScraper):
 
     def __init__(self):
         super().__init__(
-            base_url="https://coffeemanga.art",
+            base_url="https://www.coffeemanga.art",
             chapter_endpoint=2,
             directory_path="manga",
             site_tag="coffeemanga",

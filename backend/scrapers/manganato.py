@@ -12,6 +12,7 @@ from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_j
 
 
 _WS_RE = re.compile(r"\s+")
+_CLASS_ATTR_TAIL_RE = re.compile(r"\s*class\s*=\s*['\"]?[^'\"]*$", flags=re.IGNORECASE)
 _DASH_RE = re.compile(r"[-_]+")
 _SERIES_SLUG_RE = re.compile(r"[a-z0-9-]+")
 _CHAPTER_WORD_RE = re.compile(r"\bchapter\b", flags=re.IGNORECASE)
@@ -79,7 +80,7 @@ class MangaNato:
     def _clean_text(value):
         text = unescape(str(value or ""))
         text = _WS_RE.sub(" ", text).strip()
-        text = re.sub(r"\s*class\s*=\s*['\"]?[^'\"]*$", "", text, flags=re.IGNORECASE).strip()
+        text = _CLASS_ATTR_TAIL_RE.sub("", text).strip()
         return text
 
     @staticmethod

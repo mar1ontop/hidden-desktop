@@ -172,7 +172,10 @@ class KuraManga(BaseHttpScraper):
         pages = []
         try:
             soup = self._get_soup(f"/{slug}/{chapter}")
-            for img in soup.select("img"):
+            reader = soup.select_one("#chapterImages, .chapter-images")
+            imgs = reader.select("img") if reader is not None else soup.select("img")
+            seen = set()
+            for img in imgs:
                 src = (img.get("data-src") or img.get("src") or "").strip()
                 low = src.lower()
                 if not src or "logo" in low or "avatar" in low or "favicon" in low:
@@ -180,7 +183,8 @@ class KuraManga(BaseHttpScraper):
                 if not self._IMG_EXT_RE.search(low):
                     continue
                 full = self._absolutize(src)
-                if full and full not in pages:
+                if full and full not in seen:
+                    seen.add(full)
                     pages.append(full)
         except Exception:
             pass

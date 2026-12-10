@@ -37,7 +37,6 @@ SOURCE_DISPLAY_NAMES = {
     "9anime": "9anime",
     "nineanime": "9anime",
     "animegg": "AnimeGG",
-    "aniwaves": "AniWaves",
     "miruro": "Miruro",
     "aniwatch": "AniWatch",
     "animekai": "AnimeKai",

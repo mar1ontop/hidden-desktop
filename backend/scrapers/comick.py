@@ -193,6 +193,11 @@ class Comick:
                 continue
             if self._clean(row.get("lang") or "en") not in ("", "en"):
                 continue
+            groups = row.get("group_name") or []
+            if isinstance(groups, str):
+                groups = [groups]
+            if any("official" in str(group).lower() for group in groups):
+                continue
             seen.add(chapter_id)
             number = self._clean(row.get("chap"))
             name = self._clean(row.get("title"))

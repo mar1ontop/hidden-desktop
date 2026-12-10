@@ -8,6 +8,7 @@ from ._errors import CloudflareBlockedError
 from ._http import make_soup, response_text
 
 _WS_RE = re.compile(r"\s+")
+_NON_DIGIT_RE = re.compile(r"\D")
 _SKIP_CARD_TITLES = frozenset({"read preview", "order now", "add to cart", "see more"})
 
 
@@ -125,7 +126,7 @@ class VizMedia:
         except Exception:
             return {"supported": False, "comments": [], "has_more": False}
         product = soup.select_one("#product_row[site_product_id]") if hasattr(soup, "select_one") else None
-        product_id = re.sub(r"\D", "", str(product.get("site_product_id") if product is not None else ""))
+        product_id = _NON_DIGIT_RE.sub("", str(product.get("site_product_id") if product is not None else ""))
         if not product_id:
             return {"supported": False, "comments": [], "has_more": False}
         try:
@@ -186,7 +187,7 @@ class VizMedia:
                 if not isinstance(item, dict):
                     continue
                 chunk.append(str(item.get("comment") or ""))
-                comment_id = re.sub(r"\D", "", str(item.get("comment_id") or ""))
+                comment_id = _NON_DIGIT_RE.sub("", str(item.get("comment_id") or ""))
                 if comment_id:
                     next_anchor = comment_id
             if not chunk:
@@ -226,7 +227,7 @@ def _viz_last_comment_id(html: str) -> str:
     nodes = soup.select("li.comment") if hasattr(soup, "select") else []
     if not nodes:
         return ""
-    return re.sub(r"\D", "", str(nodes[-1].get("id") or ""))
+    return _NON_DIGIT_RE.sub("", str(nodes[-1].get("id") or ""))
 
 
 def parse_viz_comments(html, offset: int = 0, limit: int = 30, more: bool = False) -> dict:
@@ -241,7 +242,7 @@ def parse_viz_comments(html, offset: int = 0, limit: int = 30, more: bool = Fals
     parents = []
     seen = set()
     for node in soup.select("li.comment"):
-        key = re.sub(r"\D", "", str(node.get("id") or ""))
+        key = _NON_DIGIT_RE.sub("", str(node.get("id") or ""))
         if not key or key in seen or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", key):
             continue
         body = node.select_one(".o_comment-content")

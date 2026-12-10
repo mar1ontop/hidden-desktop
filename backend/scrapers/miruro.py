@@ -43,8 +43,6 @@ class Miruro:
 
     def __init__(self):
         self.domain = self.BASE_URL.rstrip("/")
-        self._host = (urlparse(self.domain).hostname or "miruro.ro").lower()
-        self._host_path_re = re.compile(re.escape(self._host) + r"/([^/?#]+)/?$", re.I)
         self.session, self.cf_session, _ua = build_sessions(
             self.SITE_TAG,
             f"{self.domain}/",
@@ -125,7 +123,8 @@ class Miruro:
         m_ep = _EPISODE_SLUG_RE.search(h)
         if m_ep:
             return m_ep.group(1).rstrip("/")
-        m_path = self._host_path_re.search(h)
+        host = (urlparse(self.domain).hostname or "miruro.ro").lower()
+        m_path = re.search(re.escape(host) + r"/([^/?#]+)/?$", h, re.I)
         if m_path:
             p = m_path.group(1)
             if p not in ['series', 'search', 'genre', 'anime', 'manga']:
@@ -507,6 +506,52 @@ class Miruro:
             return playbacks[0]
         return media[0] if media else ""
 
+    _ANIHOSHI_TRACK_RE = re.compile(
+        r'"label"\s*:\s*"([^"]+)"\s*,\s*"url"\s*:\s*"(https?://[^"]+)"', re.I)
+
+    def _anihoshi_subtitles(self, embed_url: str, emb_text: str, referer: str) -> list[dict]:
+        """Best-effort caption tracks for AniHoshi embeds (never raises)."""
+        tracks: list[dict] = []
+        base = (embed_url or "").strip().rstrip("/")
+        if base and "/" in base and self._is_safe_external_url(base):
+            api = base.rsplit("/", 1)[0] + "/source.json"
+            if self._is_safe_external_url(api):
+                try:
+                    payload = json.loads(response_text(
+                        self._request("GET", api, headers={"Referer": referer or embed_url})))
+                except Exception:
+                    payload = {}
+                items = payload.get("subtitles") if isinstance(payload, dict) else None
+                if isinstance(items, list):
+                    for item in items:
+                        if not isinstance(item, dict):
+                            continue
+                        file_url = str(item.get("url") or "").strip()
+                        if not file_url or not self._is_safe_external_url(file_url):
+                            continue
+                        label = str(item.get("label") or "English").strip() or "English"
+                        tracks.append({
+                            "url": file_url,
+                            "lang": label[:32],
+                            "label": label[:64],
+                            "default": bool(item.get("default")),
+                        })
+                    if tracks:
+                        return tracks
+        text = (emb_text or "").replace("\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
+        seen: set[str] = set()
+        for label, file_url in self._ANIHOSHI_TRACK_RE.findall(text):
+            file_url = file_url.strip()
+            if not file_url or file_url in seen or not self._is_safe_external_url(file_url):
+                continue
+            if not file_url.lower().split("?", 1)[0].endswith((".vtt", ".srt")):
+                continue
+            seen.add(file_url)
+            clean_label = (label or "English").strip() or "English"
+            tracks.append({"url": file_url, "lang": clean_label[:32],
+                           "label": clean_label[:64], "default": len(tracks) == 0})
+        return tracks
+
     def _resolve_megaplay_direct(self, embed_url: str) -> tuple[str, list[dict], str]:
         if "megavid" in (embed_url or "").lower():
             res = resolve_megavid_stream(embed_url, session=self.session, timeout=self.TIMEOUT)
@@ -617,6 +662,8 @@ class Miruro:
                             stream_url = direct_media
                             if not stream_referer:
                                 stream_referer = embed_url
+                        if "anihoshi" in (embed_url or "").lower() and not subtitles:
+                            subtitles = self._anihoshi_subtitles(embed_url, emb_text, url)
                     except CloudflareBlockedError:
                         raise
                     except Exception:

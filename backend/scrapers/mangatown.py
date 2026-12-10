@@ -267,7 +267,9 @@ class MangaTown:
             seen.add(chapter_id)
             name = self._clean(anchor.get_text(" ", strip=True)) or chapter_id
             rows.append({"id": chapter_id, "name": name})
-            if len(rows) >= 80:
+            # The series page lists every chapter (995+ on long series);
+            # only guard against pathological pages.
+            if len(rows) >= 2000:
                 break
         return rows
 

@@ -29,6 +29,7 @@ class AsuraScans:
     _CHAPTER_PREFIX_NUM_RE = re.compile(r"(?:chapter|ch)[-_]?(\d+(?:\.\d+)?)", re.IGNORECASE)
     _GENERIC_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)")
     _NONALNUM_RE = re.compile(r"[^a-z0-9]+")
+    _TAG_RE = re.compile(r"<[^>]+>")
 
     def __init__(self):
         self.domain = "https://asurascans.com"
@@ -492,7 +493,7 @@ class AsuraScans:
                     if data:
                         title = data.get('title') or series_id.replace('-', ' ').title()
                         desc_html = data.get('description') or ''
-                        description = html.unescape(re.sub(r'<[^>]+>', '', desc_html or '')).strip()
+                        description = html.unescape(self._TAG_RE.sub('', desc_html or '')).strip()
                         if not description:
                             description = "AsuraScans description unavailable."
                         
@@ -773,12 +774,14 @@ class AsuraScans:
             chapter = (payload.get("data") or {}).get("chapter") or {}
             raw_pages = chapter.get("pages") or []
             pages = []
+            seen = set()
             for item in raw_pages:
                 if isinstance(item, dict):
                     url = (item.get("url") or "").strip()
                 else:
                     url = str(item or "").strip()
-                if url and url not in pages:
+                if url and url not in seen:
+                    seen.add(url)
                     pages.append(url)
             return pages
         except Exception:
@@ -802,13 +805,15 @@ class AsuraScans:
                 response = self._get(f"/series/{series_id}/chapter/{chapter_id}")
 
             html_text = response.text.replace("&quot;", '"').replace('\\"', '"')
+            seen = set(pages)
             for u in self._IMG_URL_RE.findall(html_text):
                 low = u.lower()
                 if any(skip in low for skip in NON_CONTENT_IMAGE_SKIP):
                     continue
                 if self._RESIZED_IMG_RE.search(low):
                     continue
-                if u not in pages:
+                if u not in seen:
+                    seen.add(u)
                     pages.append(u)
 
             return {

@@ -10,9 +10,11 @@ from ._http import make_soup, response_text
 from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_json, from_link_selectors
 
 _WS_RE = re.compile(r"\s+")
+_DASH_RE = re.compile(r"[-_]+")
 _SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
 _CHAPTER_PREFIX_RE = re.compile(r"^chapter\s+", re.IGNORECASE)
 _IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)")
+_IMG_URL_RE = re.compile(r"https://[^\"'\s>]+\.(?:webp|png|jpg|jpeg)", flags=re.IGNORECASE)
 
 
 def parse_mgeko_comments(payload, offset=0, limit=30):
@@ -102,7 +104,7 @@ class Mgeko:
 
     @staticmethod
     def _humanize_slug(value):
-        text = re.sub(r"[-_]+", " ", str(value or "")).strip()
+        text = _DASH_RE.sub(" ", str(value or "")).strip()
         if not text:
             return "Untitled"
         return " ".join(part.capitalize() for part in text.split())
@@ -521,12 +523,7 @@ class Mgeko:
                 pages.append(full)
 
             if not pages:
-                found = re.findall(
-                    r"https://[^\"'\s>]+\.(?:webp|png|jpg|jpeg)",
-                    resp.text,
-                    flags=re.IGNORECASE,
-                )
-                for raw in found:
+                for raw in _IMG_URL_RE.findall(resp.text or ""):
                     full = self._full_url(raw)
                     low = full.lower()
                     if any(token in low for token in self._CHAPTER_IMAGE_SKIP_TOKENS):

@@ -13,6 +13,7 @@ class Elftoon(BaseHttpScraper):
     _WS_RE = re.compile(r"\s+")
     _IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)")
     _SLUG_FALLBACK_RE = re.compile(r"/series/comic/([a-z0-9-]{3,})")
+    _SEARCH_NORM_RE = re.compile(r"[^a-z0-9]+")
     _GENERIC_TITLES = frozenset({"manhua", "manhwa", "manga", "comic", "comics", "hot", "new", "series"})
 
     def _title_from_slug(self, slug):
@@ -105,7 +106,7 @@ class Elftoon(BaseHttpScraper):
                 break
         else:
             cards = []
-        tokens = [part for part in re.sub(r"[^a-z0-9]+", " ", q.lower()).split() if part]
+        tokens = [part for part in self._SEARCH_NORM_RE.sub(" ", q.lower()).split() if part]
         haystacks = [f"{card['title']} {card['id']}".lower() for card in cards]
         matched = [
             card for card, hay in zip(cards, haystacks)
@@ -118,9 +119,19 @@ class Elftoon(BaseHttpScraper):
         details = {"id": slug, "title": self._title_from_slug(slug), "image": "", "description": ""}
         try:
             soup = self._get_soup(f"/series/comic/{slug}")
-            heading = soup.select_one("h1")
-            if heading is not None:
-                details["title"] = heading.get_text(" ", strip=True) or details["title"]
+            for heading in soup.select("h1"):
+                text = heading.get_text(" ", strip=True) or ""
+                if not text:
+                    continue
+                classes = " ".join(heading.get("class") or []).lower()
+                if "noscript" in classes or text.lower() == "javascript required":
+                    continue
+                details["title"] = text
+                break
+            else:
+                og_title = soup.select_one('meta[property="og:title"]')
+                if og_title is not None and (og_title.get("content") or "").strip():
+                    details["title"] = og_title["content"].strip()
             meta = soup.select_one('meta[property="og:image"]')
             if meta is not None and meta.get("content"):
                 details["image"] = self._absolutize(meta["content"])

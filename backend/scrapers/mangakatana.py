@@ -185,7 +185,8 @@ class MangaKatana:
                 seen.add(cid)
                 uniq.append({"id": cid, "name": t or cid})
             uniq.reverse()
-            return uniq[:100]
+            # Series pages list every chapter; only guard pathological pages.
+            return uniq[:2000]
         except Exception:
             return []
 
@@ -243,14 +244,71 @@ class MangaKatana:
     def download_image(self, url):
         from ._cf import download_image_with_sessions
 
-        return download_image_with_sessions(
+        clean = (url or "").split("#", 1)[0]
+        result = download_image_with_sessions(
             self._sessions,
-            (url or "").split("#", 1)[0],
+            clean,
             referer=f"{self.domain}/",
             origin=self.domain,
             timeout=self.timeout,
             site_hint=self.SITE_TAG,
         )
+        if result.get("ok") or result.get("status_code") not in (200, 206):
+            return result
+        return self._download_octet_stream_fallback(clean, result)
+
+    def _download_octet_stream_fallback(self, url, failed):
+        """i*.mangakatana.com serves valid image bytes as
+        application/octet-stream, which the shared downloader rejects on
+        content-type. Re-fetch once and accept magic-sniffed images."""
+        import base64
+
+        from ._http import is_supported_image_payload, is_ssrf_blocked_url
+
+        try:
+            if not url or self.session is None or is_ssrf_blocked_url(url):
+                return failed
+            resp = self.session.get(
+                url,
+                timeout=self.timeout,
+                stream=True,
+                headers={"Referer": f"{self.domain}/"},
+            )
+            if resp.status_code not in (200, 206):
+                return failed
+            body = b""
+            try:
+                for chunk in resp.iter_content(65536):
+                    if chunk:
+                        body += chunk
+                    if len(body) > 12 * 1024 * 1024:
+                        return failed
+            finally:
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+            if not is_supported_image_payload(body, ""):
+                return failed
+            head = bytes(body[:16])
+            if head.startswith(b"\xff\xd8\xff"):
+                mime = "image/jpeg"
+            elif head.startswith(b"\x89PNG\r\n\x1a\n"):
+                mime = "image/png"
+            elif head.startswith((b"GIF87a", b"GIF89a")):
+                mime = "image/gif"
+            elif head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+                mime = "image/webp"
+            else:
+                mime = "application/octet-stream"
+            return {
+                "ok": True,
+                "status_code": resp.status_code,
+                "content_type": mime,
+                "data": base64.b64encode(body).decode("ascii"),
+            }
+        except Exception:
+            return failed
 
     def close(self):
         for sess in list(getattr(self, "_sessions", []) or [getattr(self, "session", None)]):

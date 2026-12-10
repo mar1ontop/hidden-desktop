@@ -12,6 +12,17 @@ from ._genres import append_marker, first_nonempty, from_labeled_rows, from_ld_j
 _PAGE_SKIP_TOKENS = ("logo", "icon", "thumb", "cover", "avatar", "blank", "data:image", ".svg")
 _WS_RE = re.compile(r"\s+")
 _MAX_SEARCH_WORKERS = 4
+_COMMENT_CHILD_ID_RE = re.compile(r"^comment-child-")
+_COMMENT_ID_RE = re.compile(r"comment-(\d+)")
+_ONCLICK_ID_RE = re.compile(r"['\"](\d+)['\"]")
+_BOOKMARK_ID_RE = re.compile(r"btn-bookmark-(\d+)")
+_SLUG_SUFFIX_RE = re.compile(r"-[a-z0-9]{2,8}$", re.IGNORECASE)
+_TRAILING_ID_RE = re.compile(r"/(\d+)/?$")
+_CDNXYZ_IMG_RE = re.compile(
+    r"https?://[^\"'<> \s]+(?:cdnxyz\.xyz|content\.cdnxyz\.xyz)[^\"'<> \s]*\.(?:webp|png|jpg|jpeg)",
+    re.IGNORECASE,
+)
+_COMMENTABLE_ID_RE = re.compile(r"commentable_id=(\d+)")
 
 
 def parse_vyvy_comments(html: str, fetch_child=None, offset: int = 0, limit: int = 30) -> dict:
@@ -22,7 +33,7 @@ def parse_vyvy_comments(html: str, fetch_child=None, offset: int = 0, limit: int
     soup = make_soup(html or "")
     parents = []
     for node in soup.select("div.media[id^=comment-]"):
-        if node.find_parent(id=re.compile(r"^comment-child-")) is not None:
+        if node.find_parent(id=_COMMENT_CHILD_ID_RE) is not None:
             continue
         item = _vyvy_row(node, _plain, _clamp_likes)
         if item is None:
@@ -65,7 +76,7 @@ def parse_vyvy_comments(html: str, fetch_child=None, offset: int = 0, limit: int
 
 
 def _vyvy_row(node, plain, clamp):
-    match = re.search(r"comment-(\d+)", str(node.get("id") or ""))
+    match = _COMMENT_ID_RE.search(str(node.get("id") or ""))
     if not match:
         return None
     text_node = node.select_one(f"#comment-text-{match.group(1)}")
@@ -73,7 +84,7 @@ def _vyvy_row(node, plain, clamp):
     if not text:
         return None
     author_node = node.select_one("a.user-name")
-    author = re.sub(r"\s+", " ", author_node.get_text(" ", strip=True) if author_node is not None else "").strip()
+    author = _WS_RE.sub(" ", author_node.get_text(" ", strip=True) if author_node is not None else "").strip()
     icon = node.select_one("i.fa-thumbs-up")
     likes = 0
     if icon is not None:
@@ -185,12 +196,12 @@ class VyvyManga:
 
         for node in element.select("[onclick*='Bookmark'], [onclick*='previewManga'], [class*='btn-bookmark-']"):
             onclick = node.get("onclick") or ""
-            match = re.search(r"['\"](\d+)['\"]", onclick)
+            match = _ONCLICK_ID_RE.search(onclick)
             if match:
                 return match.group(1)
 
             for class_name in node.get("class") or []:
-                match = re.search(r"btn-bookmark-(\d+)", class_name)
+                match = _BOOKMARK_ID_RE.search(class_name)
                 if match:
                     return match.group(1)
         return ""
@@ -315,7 +326,7 @@ class VyvyManga:
     @staticmethod
     def _slug_prefix_variants(slug):
         variants = []
-        base = re.sub(r"-[a-z0-9]{2,8}$", "", slug, flags=re.IGNORECASE)
+        base = _SLUG_SUFFIX_RE.sub("", slug)
         if base and base != slug:
             spaced = base.replace("-", " ")
             variants.extend([spaced.title(), spaced, base])
@@ -443,7 +454,7 @@ class VyvyManga:
             if len(parts) >= 3 and parts[-1].isdigit():
                 return parts[-1]
 
-        match = re.search(r"/(\d+)/?$", f"/{path}")
+        match = _TRAILING_ID_RE.search(f"/{path}")
         if match:
             return match.group(1)
 
@@ -816,11 +827,7 @@ class VyvyManga:
                         if pages:
                             break
                 if not pages:
-                    for m in re.findall(
-                        r"https?://[^\"'<> \s]+(?:cdnxyz\.xyz|content\.cdnxyz\.xyz)[^\"'<> \s]*\.(?:webp|png|jpg|jpeg)",
-                        resp.text,
-                        flags=re.IGNORECASE,
-                    ):
+                    for m in _CDNXYZ_IMG_RE.findall(resp.text):
                         u = self._full_url(m)
                         if not u or u in seen:
                             continue
@@ -874,7 +881,7 @@ class VyvyManga:
         if is_cloudflare_block(response):
             raise CloudflareBlockedError("Cloudflare blocked request")
         html = response_text(response) or ""
-        match = re.search(r"commentable_id=(\d+)", html)
+        match = _COMMENTABLE_ID_RE.search(html)
         if not match:
             return guarded_page_comments(lambda: response, offset=offset, limit=limit)
         try:

@@ -141,8 +141,23 @@ class JustAnime(BaseHttpScraper):
         if not text:
             return []
         try:
-            payload = self._api("/search/suggestions", {"query": text[:80]})
-            return self._cards(payload.get("data"), 40)
+            rows: list = []
+            for page in (1, 2):
+                payload = self._api("/search", {"query": text[:80], "page": str(page)})
+                batch = payload.get("results") if isinstance(payload.get("results"), list) else []
+                rows.extend(batch)
+                info = payload.get("pageInfo") if isinstance(payload.get("pageInfo"), dict) else {}
+                if not info.get("hasNextPage"):
+                    break
+            if not rows:
+                # Fallback to the suggestions endpoint (5 capped, paginated).
+                for page in (1, 2):
+                    payload = self._api("/search/suggestions", {"query": text[:80], "page": str(page)})
+                    batch = payload.get("data") if isinstance(payload.get("data"), list) else []
+                    if not batch:
+                        break
+                    rows.extend(batch)
+            return self._cards(rows, 40)
         except CloudflareBlockedError:
             raise
         except Exception:

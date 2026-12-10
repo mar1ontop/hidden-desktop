@@ -19,6 +19,10 @@ _OG_IMAGE_ALT_RE = re.compile(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+proper
 _OG_TITLE_RE = re.compile(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', re.IGNORECASE)
 _IMG_URL_RE = re.compile(r'https://[^"\'<>\s]+\.(?:webp|png|jpg|jpeg)', re.IGNORECASE)
 _NONALNUM_RE = re.compile(r"[^a-z0-9]+")
+_DIGITS_RE = re.compile(r"(\d+)")
+_CHAPTER_NUM_RE = re.compile(r"\bchapter\s+\d", re.IGNORECASE)
+_ALL_CHAPTERS_SUFFIX_RE = re.compile(r"\s*-\s*all\s+chapters.*$", re.IGNORECASE)
+_SEARCH_COVER_LOOKUP_CAP = 12
 
 
 class FlameComics:
@@ -567,7 +571,7 @@ class FlameComics:
                     try:
                         return (0, int(key))
                     except (TypeError, ValueError):
-                        match = re.search(r"(\d+)", str(key))
+                        match = _DIGITS_RE.search(str(key))
                         return (1, int(match.group(1)) if match else 0)
 
                 for k, v in sorted(images_dict.items(), key=_chapter_image_sort_key):
@@ -649,9 +653,9 @@ class FlameComics:
                 return
 
             title = str(row.get("title", "") or "").strip() or manga_id
-            title = re.sub(r"\s*-\s*all\s+chapters.*$", "", title, flags=re.IGNORECASE).strip() or title
+            title = _ALL_CHAPTERS_SUFFIX_RE.sub("", title).strip() or title
 
-            if re.search(r"\bchapter\s+\d", title, flags=re.IGNORECASE):
+            if _CHAPTER_NUM_RE.search(title):
                 return
             if not manga_id.isdigit() and "chapter" in title.lower():
                 return
@@ -700,7 +704,7 @@ class FlameComics:
                         if not manga_id:
                             continue
                         title = (a.get("title") or a.get_text(" ", strip=True) or manga_id).strip()
-                        if re.search(r"\bchapter\s+\d", title, flags=re.IGNORECASE):
+                        if _CHAPTER_NUM_RE.search(title):
                             continue
                         image = ""
                         img = a.select_one("img")
@@ -745,12 +749,15 @@ class FlameComics:
 
         ordered = sorted(ranked.values(), key=lambda entry: entry.get("score", 0), reverse=True)
         rows = [entry["row"] for entry in ordered[:200]]
-        for row in rows:
+        for index, row in enumerate(rows):
             image = row.get("image") or ""
             if not image or image.endswith("/thumbnail.jpg"):
-                row["image"] = self._normalize_image_url(
-                    row["id"], image, allow_cover_lookup=True
-                )
+                if index < _SEARCH_COVER_LOOKUP_CAP:
+                    row["image"] = self._normalize_image_url(
+                        row["id"], image, allow_cover_lookup=True
+                    )
+                else:
+                    row["image"] = self._cover_url(row["id"], "thumbnail.jpg")
         return rows
 
 

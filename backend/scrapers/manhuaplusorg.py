@@ -10,6 +10,9 @@ _IMG_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", flags=re.IGNORECASE
 _CHAPTER_ID_RE = re.compile(r"CHAPTER_ID\s*=\s*['\"]?(\d+)")
 _MANGA_ID_RE = re.compile(r"MANGA_ID\s*=\s*['\"]?(\d+)")
 _COMMENT_ID_RE = re.compile(r"(\d{1,40})")
+_WS_RE = re.compile(r"\s+")
+_TITLE_NOISE = frozenset({"manga", "manhua", "home"})
+_CHAPTER_CTA_TEXTS = frozenset({"read now", "start reading", "read newest", "continue reading"})
 _READER_SKIP_TOKENS = frozenset({
     "/uploads/covers/",
     "/themes/",
@@ -43,8 +46,8 @@ class ManhuaplusOrg(BaseHttpScraper):
                 title = (img.get("alt") or "").strip()
             if not title:
                 title = anchor.get_text(" ", strip=True)
-            title = re.sub(r"\s+", " ", title or "").strip()
-            if not title or title.lower() in {"manga", "manhua", "home"}:
+            title = _WS_RE.sub(" ", title or "").strip()
+            if not title or title.lower() in _TITLE_NOISE:
                 title = slug.replace("-", " ").title()
             seen.add(slug)
             image = ""
@@ -81,11 +84,30 @@ class ManhuaplusOrg(BaseHttpScraper):
         except Exception:
             return []
 
+    @staticmethod
+    def _page_matches_slug(soup, slug):
+        """Reject soft-404 pages: unknown slugs serve a generic page whose
+        og:url/canonical points at /home instead of /manga/{slug}."""
+        expected = f"/manga/{(slug or '').lower()}"
+        urls = []
+        og = soup.select_one('meta[property="og:url"]')
+        if og is not None:
+            urls.append(og.get("content") or "")
+        canon = soup.select_one('link[rel="canonical"]')
+        if canon is not None:
+            urls.append(canon.get("href") or "")
+        if not any(urls):
+            return True
+        return any(expected in (u or "").lower() for u in urls)
+
+    @cached("manhuaplusorg_details_v1", ttl_seconds=86400)
     def get_manga_details(self, manga_id):
         slug = (manga_id or "").strip().strip("/")
         details = {"id": slug, "title": slug.replace("-", " ").title(), "image": "", "description": ""}
         try:
             soup = self._get_soup(f"/manga/{slug}")
+            if not self._page_matches_slug(soup, slug):
+                return details
             heading = soup.select_one("h1")
             if heading is not None:
                 details["title"] = heading.get_text(" ", strip=True) or details["title"]
@@ -113,10 +135,12 @@ class ManhuaplusOrg(BaseHttpScraper):
             pass
         return details
 
+    @cached("manhuaplusorg_chapters_v1", ttl_seconds=1800)
     def get_chapters(self, manga_id):
         slug = (manga_id or "").strip().strip("/")
         chapters = []
         seen = set()
+        cta_only = set()
         try:
             soup = self._get_soup(f"/manga/{slug}")
             for anchor in soup.select("a[href*='/manga/']"):
@@ -126,10 +150,24 @@ class ManhuaplusOrg(BaseHttpScraper):
                 chapter_id = match.group(2)
                 if chapter_id in seen:
                     continue
+                text = _WS_RE.sub(" ", anchor.get_text(" ", strip=True) or "").strip()
+                if text.lower() in _CHAPTER_CTA_TEXTS:
+                    # Hero buttons ("Read Now", "Read newest") shadow the real
+                    # chapter names; skip them so the genuine list anchors win.
+                    cta_only.add(chapter_id)
+                    continue
                 seen.add(chapter_id)
                 chapters.append({
                     "id": chapter_id,
-                    "name": anchor.get_text(" ", strip=True) or chapter_id.replace("-", " "),
+                    "name": text or chapter_id.replace("-", " "),
+                })
+            for chapter_id in sorted(cta_only):
+                if chapter_id in seen:
+                    continue
+                seen.add(chapter_id)
+                chapters.append({
+                    "id": chapter_id,
+                    "name": chapter_id.replace("-", " ").title(),
                 })
         except Exception:
             return []

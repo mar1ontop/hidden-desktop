@@ -21,12 +21,12 @@ class Mangaball(_MangaballBase):
 
     def __init__(self):
         super().__init__()
-        self.domain = "https://mangaball.com"
+        self.domain = "https://mangaball.net"
         for sess in self._sessions:
             if sess is None:
                 continue
             try:
-                sess.cookies.set("show18PlusContent", "true", domain="mangaball.com")
+                sess.cookies.set("show18PlusContent", "true", domain="mangaball.net")
             except Exception:
                 pass
         self._slug_title_ids = {}

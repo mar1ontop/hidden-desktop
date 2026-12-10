@@ -10,8 +10,6 @@ from threading import RLock
 from time import monotonic
 from urllib.parse import urlsplit
 
-from ._http import is_ssrf_blocked_url
-
 class ConsumetHelper:
 
     _node_path_cache = None
@@ -131,6 +129,7 @@ class ConsumetHelper:
             try:
                 address = ipaddress.ip_address(host)
             except ValueError:
+                from scrapers._http import is_ssrf_blocked_url
                 if is_ssrf_blocked_url(raw):
                     return ""
                 return raw

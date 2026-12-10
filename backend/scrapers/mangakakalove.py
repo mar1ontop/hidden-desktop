@@ -98,7 +98,7 @@ class MangaKakaLove(BaseHttpScraper):
             haystack = f"{card['title']} {card['id']}".lower()
             if any(token in haystack for token in tokens):
                 matched.append(card)
-        return (matched or cards)[:30]
+        return matched[:30]
 
     def get_manga_details(self, manga_id):
         slug = (manga_id or "").strip().strip("/")

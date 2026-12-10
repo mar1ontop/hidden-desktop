@@ -22,6 +22,7 @@ _TAPAS_CDN_IMG_RE = re.compile(
     re.I,
 )
 _TAPAS_COMMENT_KEY_RE = re.compile(r"^top-comment-(\d{1,20})$")
+_LIKES_DIGITS_RE = re.compile(r"\d+")
 
 
 class Tapas:
@@ -341,7 +342,9 @@ class Tapas:
     def _episode_pages_from_api(self, chapter_id):
         pages = []
         try:
-            resp = self.session.get(
+            resp = request_with_fallback(
+                [self.session],
+                "GET",
                 f"{self.BASE_URL}/api/episode/images",
                 params={"episode_id": chapter_id},
                 timeout=self.timeout,
@@ -349,6 +352,7 @@ class Tapas:
                     "Accept": "application/json",
                     "Referer": f"{self.BASE_URL}/",
                 },
+                _site_hint=self.SITE_TAG,
             )
             if resp.status_code != 200:
                 return pages
@@ -530,7 +534,7 @@ def _tapas_likes(value) -> int:
     raw = str(value or "").strip()
     if raw.startswith("-"):
         return 0
-    match = re.search(r"\d+", raw)
+    match = _LIKES_DIGITS_RE.search(raw)
     if not match:
         return 0
     return min(1_000_000, int(match.group(0)))

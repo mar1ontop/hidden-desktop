@@ -863,21 +863,28 @@ class AniWatch:
             return "", ""
         return cleaned[:number_match.start()].strip("-"), number_match.group(1)
 
-    def _play_embeds(self, manga_id: str, chapter_id: str, page_url: str, embeds: list[str]) -> dict:
+    def _play_embeds(self, manga_id: str, chapter_id: str, page_url: str, embeds: list[str],
+                     strict_first: bool = False) -> dict:
         stream_url = ""
         subtitles: list[dict] = []
         found_embed = embeds[0] if embeds else ""
+        wants_subs = self._episode_audio_variant(chapter_id, manga_id) == "sub" and not strict_first
         for embed in embeds:
             try:
                 candidate_stream, candidate_subtitles = self._resolve_embed(embed, page_url)
             except CloudflareBlockedError:
-                raise
+                if not stream_url:
+                    raise
+                break
             except Exception:
                 continue
-            if candidate_stream:
+            if candidate_stream and not stream_url:
                 stream_url = candidate_stream
-                subtitles = candidate_subtitles
                 found_embed = embed
+            if candidate_subtitles and not subtitles:
+                subtitles = candidate_subtitles
+            if stream_url and (not wants_subs or subtitles):
+                found_embed = found_embed or embed
                 break
 
         if not stream_url and not found_embed:
@@ -923,7 +930,8 @@ class AniWatch:
             else self._server_embeds(servers_html, variant)
         )
         page_url = f"{self.domain}/{slug.strip('/')}/" if slug else f"{self.domain}/"
-        return self._play_embeds(manga_id, chapter_id, page_url, embeds)
+        return self._play_embeds(manga_id, chapter_id, page_url, embeds,
+                                 strict_first=bool(preferred_server))
 
     def _chapter_details_via_number(self, manga_id: str, chapter_id: str, preferred_server: str = "") -> dict | None:
         slug, _server = self._split_episode_server(chapter_id)

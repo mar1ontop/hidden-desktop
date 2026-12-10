@@ -7,6 +7,8 @@ from ._http import make_soup
 
 _SD_COVER_RE = re.compile(r"-[0-9]+x[0-9]+(\.\w+)$")
 _SEARCH_CLEAN_RE = re.compile(r"[^a-z0-9]+", re.IGNORECASE)
+_COMMENT_KEY_CLEAN_RE = re.compile(r"[^A-Za-z0-9_-]")
+_NON_DIGIT_RE = re.compile(r"\D")
 
 
 def parse_toonily_comments(payload, offset=0, limit=30):
@@ -23,7 +25,7 @@ def parse_toonily_comments(payload, offset=0, limit=30):
         item = _toonily_row(row, _plain)
         if item is None:
             continue
-        built.append((item, re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("parent_id") or ""))[:80]))
+        built.append((item, _COMMENT_KEY_CLEAN_RE.sub("", str(row.get("parent_id") or ""))[:80]))
         by_key[item["key"]] = item
     parents = []
     for item, parent_id in built:
@@ -41,7 +43,7 @@ def parse_toonily_comments(payload, offset=0, limit=30):
 def _toonily_row(row, plain):
     if not isinstance(row, dict) or row.get("is_deleted"):
         return None
-    key = re.sub(r"[^A-Za-z0-9_-]", "", str(row.get("id") or ""))[:80]
+    key = _COMMENT_KEY_CLEAN_RE.sub("", str(row.get("id") or ""))[:80]
     text = plain(str(row.get("content") or ""))
     if not key or not text:
         return None
@@ -201,7 +203,7 @@ class Toonily(MadaraScraper):
         except Exception:
             return {"supported": False, "comments": [], "has_more": False}
         node = soup.select_one("[data-post-id]") if hasattr(soup, "select_one") else None
-        post_id = re.sub(r"\D", "", str(node.get("data-post-id") if node is not None else ""))
+        post_id = _NON_DIGIT_RE.sub("", str(node.get("data-post-id") if node is not None else ""))
         if not post_id:
             return {"supported": False, "comments": [], "has_more": False}
         chapter = str(node.get("data-chapter") or "0")

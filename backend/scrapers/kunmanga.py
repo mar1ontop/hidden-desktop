@@ -140,6 +140,7 @@ class KunManga:
         except Exception:
             return {"id": slug, "title": slug, "description": "", "image": ""}
 
+    @cached("kunmanga_chapters_v1", ttl_seconds=1800)
     def get_chapters(self, manga_id):
         slug = (manga_id or "").strip().strip("/")
         if not slug:

@@ -333,32 +333,64 @@ class Anikoto(BaseHttpScraper):
             if row is None or not row.get(audio):
                 return unavailable_playback("Anikoto does not have that audio track for this episode.")
             group = self._groups_for(row["token"]).get(audio) or []
-            chosen = next((item for item in group if item["id"] == preferred), None) if preferred else None
-            if chosen is None and group:
-                chosen = group[0]
-            if chosen is None:
+            if not group:
                 return unavailable_playback("Anikoto did not provide a playable server for this episode.")
-            embed = self._embed_for(chosen["link"])
-            if not embed:
-                return unavailable_playback("Anikoto did not provide a safe embed for this episode.")
-            host = (urlparse(embed).hostname or "").lower()
+            if preferred:
+                # Honor an explicit server pick (player dropdown); no silent switching.
+                ordered = [item for item in group if item["id"] == preferred] or [group[0]]
+            else:
+                ordered = list(group)
+            embed = ""
             stream_url = ""
             subtitles: list[dict] = []
-            referer = "https://megaplay.buzz/" if "megaplay" in host else embed
-            if "megaplay" in host:
-                resolved = resolve_megaplay_stream(embed, session=self.session)
-                stream_url = safe_external_url(resolved.get("stream_url"), check_literal=True)
-                referer = safe_external_url(resolved.get("stream_referer"), check_literal=True) or referer
-                if audio == "sub":
-                    for track in resolved.get("subtitles") or []:
-                        if not isinstance(track, dict):
-                            continue
-                        track_url = safe_external_url(track.get("url"), check_literal=True)
-                        if track_url:
-                            subtitles.append({
-                                "url": track_url,
-                                "lang": str(track.get("lang") or "English")[:32] or "English",
-                            })
+            referer = ""
+            for item in ordered:
+                try:
+                    candidate_embed = self._embed_for(item["link"])
+                except CloudflareBlockedError:
+                    if not embed:
+                        raise
+                    break
+                except Exception:
+                    continue
+                if not candidate_embed:
+                    continue
+                candidate_host = (urlparse(candidate_embed).hostname or "").lower()
+                candidate_referer = "https://megaplay.buzz/" if "megaplay" in candidate_host else candidate_embed
+                candidate_stream = ""
+                candidate_subs: list[dict] = []
+                if "megaplay" in candidate_host:
+                    try:
+                        resolved = resolve_megaplay_stream(candidate_embed, session=self.session)
+                    except CloudflareBlockedError:
+                        if not embed:
+                            raise
+                        break
+                    except Exception:
+                        continue
+                    candidate_stream = safe_external_url(resolved.get("stream_url"), check_literal=True)
+                    candidate_referer = safe_external_url(
+                        resolved.get("stream_referer"), check_literal=True) or candidate_referer
+                    if audio == "sub":
+                        for track in resolved.get("subtitles") or []:
+                            if not isinstance(track, dict):
+                                continue
+                            track_url = safe_external_url(track.get("url"), check_literal=True)
+                            if track_url:
+                                candidate_subs.append({
+                                    "url": track_url,
+                                    "lang": str(track.get("lang") or "English")[:32] or "English",
+                                })
+                if not embed:
+                    embed, stream_url, referer = candidate_embed, candidate_stream, candidate_referer
+                if candidate_stream and not stream_url:
+                    embed, stream_url, referer = candidate_embed, candidate_stream, candidate_referer
+                if candidate_subs and not subtitles:
+                    subtitles = candidate_subs
+                if (stream_url or embed) and (audio != "sub" or subtitles or preferred):
+                    break
+            if not embed:
+                return unavailable_playback("Anikoto did not provide a safe embed for this episode.")
             has_subtitles = audio == "sub"
             clean_id = f"{slug}__{number}#{audio}"
             return {

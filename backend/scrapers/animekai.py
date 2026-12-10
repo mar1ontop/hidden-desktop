@@ -311,34 +311,62 @@ class AnimeKai:
             return self._unavailable_episodes("AnimeKai did not provide playable episode metadata.")
         return episodes
 
+    def _sample_available_variants(self, episodes: list[dict], series_url: str) -> set[str] | None:
+        """Probe one episode's embed list; None means the probe failed (fail open)."""
+        pid = ""
+        for ep in episodes[:3]:
+            pid = self._parse_episode_id(ep.get("id") or "")[0]
+            if pid:
+                break
+        if not pid:
+            return None
+        try:
+            resp = self._request("GET", f"{self.domain}/wp-json/zetaplayer/v2/tvep/{pid}",
+                                 headers={"Referer": series_url})
+            data = json.loads(response_text(resp))
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            return None
+        embeds = data.get("embed", []) if isinstance(data, dict) else []
+        if not embeds:
+            return None
+        return {v for v in (self._server_variant(item) for item in embeds) if v in {"sub", "dub"}}
+
     def get_episode_variants(self, manga_id: str):
         episodes = self.get_chapters(manga_id)
         if isinstance(episodes, dict) and "_error" in episodes:
             return episodes
         if not isinstance(episodes, list) or not episodes:
             return self._unavailable_episodes("AnimeKai did not provide playable episode metadata.")
-        sub_episodes = [
-            {
-                "id": f"{ep['id']}__vsub",
-                "name": ep["name"],
-                "url": ep.get("url", ""),
-            }
-            for ep in episodes
-        ]
-        dub_episodes = [
-            {
-                "id": f"{ep['id']}__vdub",
-                "name": ep["name"],
-                "url": ep.get("url", ""),
-            }
-            for ep in episodes
-        ]
+        mid = (manga_id or "").strip().strip("/")
+        try:
+            available = self._sample_available_variants(
+                [ep for ep in episodes if isinstance(ep, dict)],
+                f"{self.domain}/anime/{mid}/")
+        except CloudflareBlockedError:
+            raise
+        except Exception:
+            available = None
+        if not available:
+            available = {"sub", "dub"}
+        variants = []
+        for variant_id, label in (("sub", "Sub"), ("dub", "Dub")):
+            if variant_id not in available:
+                continue
+            variants.append({
+                "id": variant_id,
+                "label": label,
+                "episodes": [
+                    {"id": f"{ep['id']}__v{variant_id}", "name": ep["name"], "url": ep.get("url", "")}
+                    for ep in episodes
+                ],
+            })
+        if not variants:
+            return self._unavailable_episodes("AnimeKai did not provide playable episode metadata.")
         return {
-            "defaultVariant": "sub",
-            "variants": [
-                {"id": "sub", "label": "Sub", "episodes": sub_episodes},
-                {"id": "dub", "label": "Dub", "episodes": dub_episodes},
-            ],
+            "defaultVariant": "sub" if any(v["id"] == "sub" for v in variants) else variants[0]["id"],
+            "variants": variants,
         }
 
     def _resolve_megaplay_direct(self, embed_url: str) -> tuple[str, list[dict]]:
